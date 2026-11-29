@@ -14,6 +14,12 @@ typedef struct museum_station {
     const char* lines[5];
 } museum_station;
 
+/* A moby only the museum map has: its class and where it stands (x, y). */
+typedef struct museum_signature {
+    int oclass;
+    float x, y;
+} museum_signature;
+
 /* A round place on the floor: its middle, the floor's height and its radius. */
 typedef struct museum_zone {
     float x, y, z, r;

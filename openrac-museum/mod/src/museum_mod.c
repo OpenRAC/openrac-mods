@@ -2,7 +2,7 @@
  * Copyright (c) 2026 the OpenRAC contributors
  *
  * The OpenRAC Museum's mod (README.md): what the museum's exhibits do in the game. Only on the
- * museum's planet (its pack folder is the map's), on the PAL disc the map is made for.
+ * museum's planet (known by the map's own exhibit, is_museum), on the PAL disc the map is made for.
  *
  *   - The gold tiles: standing on one shows its exhibit's words in the HUD (museum_data.h).
  *   - The I-5 terminal: stepping on its pad puts the game in mode -1, Insomniac's debug menu; the
@@ -72,6 +72,7 @@ static int s_ready;
 /* Per level load (play_status.loads): whether this level is the museum. */
 static uint32_t s_loads = 0xFFFFFFFFu;
 static int s_in_museum;
+static int s_museum_checked;
 /* The tile shown now, -1 none. */
 static int s_station = -1;
 /* The I-5 pad: set once the menu opened, until the hero steps off. */
@@ -149,7 +150,13 @@ static void show_station(int k) {
     s_api->hud_text_set(s_mod, lines, 1 + st->line_count);
 }
 
-/* Whether this level is the museum: its pack folder is the museum map's. */
+/* Whether this level is the museum: a level pack is played, and its mobys hold the museum's own
+ * exhibit (MUSEUM_SIGNATURE: a class Pokitaru has not, where the map puts it). Known by the map's
+ * content, so a renamed folder or map file does not matter. */
+#define SIGNATURE_REACH 4.0f
+#define SIGNATURE_SCAN 1024
+static openrac_moby s_signature_scan[SIGNATURE_SCAN];
+
 static int is_museum(int level) {
     if (level != MUSEUM_LEVEL) {
         return 0;
@@ -158,7 +165,16 @@ static int is_museum(int level) {
     if (s_api->pack_folder(folder, sizeof folder) == 0) {
         return 0;
     }
-    return strstr(folder, "museum") != NULL;
+    const int n = s_api->moby_list(s_signature_scan, SIGNATURE_SCAN);
+    for (int i = 0; i < n && i < SIGNATURE_SCAN; ++i) {
+        const openrac_moby* m = &s_signature_scan[i];
+        const float dx = m->position[0] - MUSEUM_SIGNATURE.x;
+        const float dy = m->position[1] - MUSEUM_SIGNATURE.y;
+        if (m->oclass == MUSEUM_SIGNATURE.oclass && dx * dx + dy * dy < SIGNATURE_REACH * SIGNATURE_REACH) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* Takes the mod's words off the HUD. */
@@ -406,13 +422,16 @@ static void tick(void* user) {
     }
     if (status.loads != s_loads) {
         s_loads = status.loads;
-        s_in_museum = status.phase != OPENRAC_PLAY_LOADING && is_museum(status.level);
+        s_in_museum = 0;
+        s_museum_checked = 0;
         s_station = -1;
         s_flags_read = 0;
         s_i5_used = 0;
         museum_fx_new_level();
     }
-    if (!s_in_museum && status.level == MUSEUM_LEVEL && status.phase == OPENRAC_PLAY_PLAYING && s_loads == status.loads) {
+    /* Once a load, when the level's mobys are there. */
+    if (!s_museum_checked && status.phase == OPENRAC_PLAY_PLAYING) {
+        s_museum_checked = 1;
         s_in_museum = is_museum(status.level);
     }
     if (!s_in_museum) {

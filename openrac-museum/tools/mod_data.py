@@ -87,6 +87,9 @@ def render():
     out += ["};", ""]
     for name, (x, y, z, r) in sorted(exhibits.ZONES.items()):
         out.append(f"static const museum_zone MUSEUM_ZONE_{name.upper()} = {{{x:.2f}f, {y:.2f}f, {z:.2f}f, {r:.2f}f}};")
+    # How the mod knows the map: its first exhibit object, a class from another level.
+    first = exhibits.placements()[0]
+    out += ["", f"static const museum_signature MUSEUM_SIGNATURE = {{{first['class']}, {first['at'][0]:.2f}f, {first['at'][1]:.2f}f}};"]
     out += ["", "#endif", ""]
     return "\n".join(out)
 

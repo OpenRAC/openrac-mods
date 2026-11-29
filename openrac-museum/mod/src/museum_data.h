@@ -1262,4 +1262,6 @@ static const museum_zone MUSEUM_ZONE_EFFECTS = {620.00f, 544.00f, 238.62f, 1.10f
 static const museum_zone MUSEUM_ZONE_EFFECTS_CASE = {620.00f, 546.60f, 238.98f, 1.20f};
 static const museum_zone MUSEUM_ZONE_I5 = {602.82f, 537.18f, 231.12f, 1.20f};
 
+static const museum_signature MUSEUM_SIGNATURE = {164, 623.44f, 528.31f};
+
 #endif
