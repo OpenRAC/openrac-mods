@@ -75,10 +75,12 @@ by `python3 tools/fx.py`.
 ## Build the map file
 
 For maintainers. Needs Python 3 with numpy and Pillow, an OpenRAC checkout and an OpenRAC Editor
-checkout side by side and a disc image (PAL or NTSC-U):
+checkout side by side, a disc image (PAL or NTSC-U) and the levels OpenRAC extracted from it.
+The editor must be new enough to share maps that play straight in OpenRAC (its main branch); an
+older one is refused, as its maps cannot be added:
 
 ```
-python3 tools/build_map.py DISC.iso OUT_FOLDER --editor path/to/OpenRAC-Editor
+python3 tools/build_map.py DISC.iso OUT_FOLDER --levels path/to/OpenRAC/assets/port/rac1/pal --editor path/to/OpenRAC-Editor
 ```
 
 It reads levels 11 and 2 from the disc into a temporary folder, writes the museum there
