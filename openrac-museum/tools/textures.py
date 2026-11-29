@@ -538,7 +538,9 @@ def all_textures():
 DISC = {
     "om_grass": "terrain_0003.png",       # grass
     "om_cliff": "terrain_0012.png",       # rock with grass hanging over its top: the layered cliffs
-    "om_jungle": "terrain_0009.png",      # creepers over dark rock
+    # Creepers over dark rock. Not terrain_0009: that is the hanging creepers alone, clear (alpha 0)
+    # round them, drawn by the game in front of rock; as a wall it lets the sky through.
+    "om_jungle": "terrain_0011.png",
     "om_rock": "terrain_0017.png",        # bare rock, the peaks
     "om_wet_sand": "terrain_0027.png",    # rock with sand at its foot: the shore
     "om_basalt": "terrain_0016.png",
@@ -558,8 +560,13 @@ def from_disc(folder):
         return out
     for name, file in DISC.items():
         path = Path(folder) / file
-        if path.is_file():
-            out[name] = path.read_bytes()
+        if not path.is_file():
+            continue
+        # These pictures cover whole faces: one with clear texels would let the sky through.
+        if Image.open(path).convert("RGBA").getextrema()[3][0] < 255:
+            print(f"{file}: has clear texels, so {name} keeps the drawn picture")
+            continue
+        out[name] = path.read_bytes()
     return out
 
 
