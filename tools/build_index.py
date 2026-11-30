@@ -1102,8 +1102,10 @@ def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme:
 # ------------------------------------------------------------------------------------------------
 
 def check_dependencies(mods: dict[str, dict], log) -> None:
-    """Drops versions whose requires or conflicts name a mod not in the index (and mods left with no
-    version), until nothing changes."""
+    """Drops versions whose requires name a mod not in the index (and mods left with no version),
+    until nothing changes. A conflict with a mod not in the index stays: it can still be installed
+    by hand or have been delisted, and the launcher checks a conflict only against the mods that
+    are on."""
     changed = True
     while changed:
         changed = False
@@ -1111,7 +1113,7 @@ def check_dependencies(mods: dict[str, dict], log) -> None:
             mod = mods[mid]
             keep = []
             for v in mod["versions"]:
-                missing = [r["id"] for r in v["requires"] + v["conflicts"] if r["id"] not in mods]
+                missing = [r["id"] for r in v["requires"] if r["id"] not in mods]
                 if missing:
                     log(f"{mid}: skipped {v['version']}: it names {', '.join(sorted(set(missing)))}, not in the index")
                     changed = True
@@ -1452,7 +1454,8 @@ def validate_index(ix: dict, outside: set | frozenset = frozenset()) -> list[str
                     SETTING_KEY_RE.match(k) and isinstance(x, (bool, int, float, str)) for k, x in values.items()),
                      f"{vw}: requires {r.get('id')}: bad settings")
             for c in v.get("conflicts", []):
-                need(c.get("id") in known, f"{vw}: conflicts with {c.get('id')}, not in the index")
+                # A conflict may name a mod not in the index (installed by hand, delisted).
+                need(isinstance(c.get("id"), str) and ID_RE.match(c["id"]), f"{vw}: conflicts: bad id")
             need(isinstance(v.get("hooks"), list), f"{vw}: hooks")
             need(isinstance(v.get("tag"), str), f"{vw}: tag")
             need(is_time(v.get("released")), f"{vw}: released")

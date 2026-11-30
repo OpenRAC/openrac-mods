@@ -348,6 +348,29 @@ class Builder(unittest.TestCase):
         self.assertNotIn("starter-pack", [m["id"] for m in index["mods"]])
         self.assertTrue(any("no-such-mod" in w for w in warnings))
 
+    def test_conflict_with_unlisted_mod_keeps_version(self):
+        # lock-strafe 1.1.0 conflicts with button-swap; starter-pack requires it.
+        shutil.rmtree(self.fx.repo / "button-swap")
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        ls = mod(index, "lock-strafe")
+        self.assertEqual([v["version"] for v in ls["versions"]], ["2.0.0-beta.1", "1.1.0", "1.0.0"])
+        v = next(v for v in ls["versions"] if v["version"] == "1.1.0")
+        self.assertEqual(v["conflicts"], [{"id": "button-swap", "reason": "both take L2 and R2"}])
+        self.assertFalse(any(w.startswith("lock-strafe: skipped 1.1.0") for w in warnings), warnings)
+        self.assertNotIn("starter-pack", [m["id"] for m in index["mods"]])
+        self.assertIn("starter-pack: skipped 1.0.0: it names button-swap, not in the index", warnings)
+        self.assertEqual(b.validate_index(index), [])
+
+    def test_conflict_ids_checked_for_shape_only(self):
+        index, _, _ = self.fx.build()
+        ix = json.loads(json.dumps(index))
+        v = mod(ix, "lock-strafe")["versions"][0]
+        v["conflicts"] = [{"id": "delisted-mod", "reason": ""}]
+        self.assertEqual(b.validate_index(ix), [])
+        v["conflicts"] = [{"id": "Not An Id"}]
+        self.assertTrue(any("lock-strafe" in e and "conflicts" in e for e in b.validate_index(ix)))
+
     def test_pack_settings_checked_against_the_manifest(self):
         self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
 
