@@ -1102,8 +1102,9 @@ def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme:
 # ------------------------------------------------------------------------------------------------
 
 def check_dependencies(mods: dict[str, dict], log) -> None:
-    """Drops versions whose requires or conflicts name a mod not in the index (and mods left with no
-    version), until nothing changes."""
+    """Drops versions whose requires name a mod not in the index (and mods left with no version), until
+    nothing changes. A conflict with a mod not in the index is only dropped from the version: there is
+    nothing in the index to clash with."""
     changed = True
     while changed:
         changed = False
@@ -1111,7 +1112,11 @@ def check_dependencies(mods: dict[str, dict], log) -> None:
             mod = mods[mid]
             keep = []
             for v in mod["versions"]:
-                missing = [r["id"] for r in v["requires"] + v["conflicts"] if r["id"] not in mods]
+                gone = sorted({c["id"] for c in v["conflicts"] if c["id"] not in mods})
+                if gone:
+                    log(f"{mid}: {v['version']}: conflicts with {', '.join(gone)} dropped (not in the index)")
+                    v["conflicts"] = [c for c in v["conflicts"] if c["id"] in mods]
+                missing = [r["id"] for r in v["requires"] if r["id"] not in mods]
                 if missing:
                     log(f"{mid}: skipped {v['version']}: it names {', '.join(sorted(set(missing)))}, not in the index")
                     changed = True
