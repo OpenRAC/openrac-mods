@@ -286,7 +286,7 @@ def write_museum(projects, tools):
     (level_dir / "textures").mkdir(exist_ok=True)
     for png in (built / "textures").glob("*.png"):
         shutil.copyfile(png, level_dir / "textures" / png.name)
-    # The flight there: our planet and name in place of Pokitaru's.
+    # The flight there: our planet in place of Pokitaru's (the port draws the name).
     flight.write(level_dir / "textures")
     layout = json.loads((built / "layout.json").read_text(encoding="utf-8"))
 
