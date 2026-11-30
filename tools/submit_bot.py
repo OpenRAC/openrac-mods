@@ -472,7 +472,11 @@ class Bot:
                 self.item(True, f"{mid}: releases found; {vs} wait for a maintainer's review "
                                 "(native mods from other repositories: 1 h and an approval)")
             else:
-                self.item(bool(listed) or res["index"] is None, f"{mid}: a release with its archives is found",
+                # Say why the build left it out; a missing release is only one reason.
+                why = [w.removeprefix(f"{mid}: ") for w in res["logged"]
+                       if w.startswith(f"{mid}: ") and ("skipped" in w or "not listed" in w or "not published" in w)]
+                self.item(bool(listed) or res["index"] is None, f"{mid}: the index lists a release",
+                          "; ".join(md(w) for w in why[:3]) if why else
                           f"Push a tag {mid}-v<version>: the SDK's workflow publishes the archives and SHA256SUMS.")
         auto = False
         if repo_url != b.SOURCE and not danger and not confirm:
