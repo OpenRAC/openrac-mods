@@ -13,6 +13,9 @@ import island
 
 # Pokitaru's rock ties.
 ROCKS = {1513, 1514, 1515, 1519, 2395}
+# Pokitaru's leaning trees: their trunk stands at the edge of the crown's outline, so they get the
+# whole outline, not a shrunk one, or the trunk is left open.
+TREES = {1729}
 # Ties nobody reaches or that are only leaves: none.
 SKIP = {880, 1509, 1600, 1481, 1484, 1485, 1486, 1487, 1488, 1491, 1492, 1493}
 
@@ -83,6 +86,7 @@ def triangles(model, number, basis, at, palm=False):
     V, _ = model
     P = place(V, basis, at)
     rock = number in ROCKS
+    tree = number in TREES
     above = P[P[:, 2] > ground - 0.5]
     if len(above) < 3:
         return []
@@ -93,10 +97,10 @@ def triangles(model, number, basis, at, palm=False):
     h = hull(above[:, :2])
     if len(h) < 3:
         return []
-    h = simplify(h, 6 if rock else 5)
+    h = simplify(h, 6 if rock else 8 if tree else 5)
     # A little inside the outline: leaves and the rock's rounded sides stick out past what stops the hero.
     c = h.mean(0)
-    h = c + (h - c) * (0.85 if rock else 0.7)
+    h = c + (h - c) * (0.85 if rock else 0.95 if tree else 0.7)
     return [(t, 0x1F) for t in prism(h, ground - 1.0, top)]
 
 

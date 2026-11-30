@@ -55,14 +55,14 @@ def add_sign(geo, pictures, mats, key, title, sub, centre, facing, w=6, h=2.25, 
     s2 = np.array([-n2[1], n2[0]])
     c2 = np.array(centre[:2]) - n2 * 0.1
     geo.oriented_box("om_planks_dark", c2 - s2 * (w / 2 + 0.15), c2 + s2 * (w / 2 + 0.15), n2, 0.25,
-                     centre[2] - h / 2 - 0.15, centre[2] + h / 2 + 0.15, solid=False)
+                     centre[2] - h / 2 - 0.15, centre[2] + h / 2 + 0.15)
     if post:
         f = math.radians(facing)
         # Well behind the picture: half its width (0.25) nearer would poke through the letters.
         back = np.array(centre) - np.array([math.cos(f), math.sin(f), 0]) * 0.5
         ground = float(island.height(back[0], back[1]))
         geo.box("om_planks_dark", (back[0] - 0.25, back[1] - 0.25, min(ground, back[2]) - 1),
-                (back[0] + 0.25, back[1] + 0.25, back[2] + h / 2), solid=False)
+                (back[0] + 0.25, back[1] + 0.25, back[2] + h / 2))
 
 
 def waterfall_sheet(geo, angle, top_r, top_z, bottom_r, bottom_z, width, material, offset=0.0, bulge=6.0):

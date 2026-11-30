@@ -139,7 +139,7 @@ def deck_railing(geo):
             if t1 - t0 < 0.3:
                 continue
             pa, pb = a + d * t0, a + d * t1
-            geo.beam("om_planks", (*pa, rail_z), (*pb, rail_z), 0.3)
+            geo.beam("om_planks", (*pa, rail_z), (*pb, rail_z), 0.3, solid=True)
             geo.wall("om_planks", pa, pb, F0, F0 + 1.0, 0.2, solid=True)
 
 
@@ -236,7 +236,7 @@ def gallery_railing(geo):
                 continue
             p = a + d * t
             geo.cylinder("om_planks_light", (p[0], p[1]), 0.11, F1 + 1.15, F1 + 1.5, 8)
-        geo.beam("om_planks", (*a, F1 + 1.5), (*b, F1 + 1.5), 0.3)
+        geo.beam("om_planks", (*a, F1 + 1.5), (*b, F1 + 1.5), 0.3, solid=True)
 
 
 def colonnade(geo):
@@ -268,7 +268,7 @@ def grand_stair(geo):
             ya, yb = y_far + (y_near - y_far) * t0, y_far + (y_near - y_far) * t1
             z = F0 + STOREY * t1
             geo.box("om_planks_dark", (x0, min(ya, yb), z - 0.25), (x1, max(ya, yb), z + 0.05), solid=False)
-        geo.beam("om_planks_dark", (x0 + 0.2, y_far, F0 + 1.3), (x0 + 0.2, y_near, F1 + 1.3), 0.25)
+        geo.beam("om_planks_dark", (x0 + 0.2, y_far, F0 + 1.3), (x0 + 0.2, y_near, F1 + 1.3), 0.25, solid=True)
         for t in np.linspace(0, 1, 5):
             y = y_far + (y_near - y_far) * t
             geo.box("om_planks_dark", (x0 + 0.05, y - 0.12, F0 + STOREY * t), (x0 + 0.35, y + 0.12, F0 + STOREY * t + 1.3), solid=False)
