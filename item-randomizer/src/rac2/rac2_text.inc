@@ -1,0 +1,423 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (c) 2026 the OpenRAC contributors
+ *
+ * Going Commando's texts of what a shuffled place gives (included by rac2.c): where the game names
+ * the item it sells or pays, it names the seed's reward there instead, through the game's text of
+ * an id (rac2.text.by_id, Text_ById: every label, name and description the game prints asks it).
+ *
+ *   - The vendors: the row under the cursor, a slot not bought: its name (its weapon record's +0x08)
+ *     is the reward's, and its description (+0x46) the reward's own when it is an item.
+ *   - The NPCs' sales and the other givers: while a giver's update runs (giver()), a text that holds
+ *     the name of the item it gives holds the reward's name there instead (its prompt, its price
+ *     line), in the game's own words around it.
+ *   - The spaceship challenges' menus (Feltzin's, Hrugis Cloud's, Gorn's): a challenge's reward line
+ *     (the text after its title) names the reward of its place, in the game's words before the
+ *     number ("Reward: ").
+ *   - The hoverbike races' menus (Barlow's, Joba's): the first race's reward line, its "Reward:",
+ *     names its place's reward before the bolts the race pays too ("Reward: X + 2000 Bolts").
+ *   - The Giant Clank pads (Dobbo's, Damosel's) and Maktar's portal to the Jamming Array: their
+ *     notice (giant_clank_pad_update, portal_update) ends with " - Reward: X", the reward of the
+ *     place the challenge beyond them is, as the item randomizer's RAC1 Giant Clank has it; so do
+ *     the prompts of Dobbo's Facility Terminal (UpdateDobboPaidOfferNpc, its price's two) and of
+ *     Notak's worker bots' door (coin_gated_door_update: pay them, they open it, and their scene
+ *     gives Notak: Worker Bots), and of the NPCs who sell or trade an item: Joba's Shady Salesman
+ *     (UpdateJobaPurchaseController), Damosel's Hypnotist (UpdatePartsPurchaseNpc), Aranos Prison's
+ *     plumber (item_seller_update) and Todano's Qwark Statuette trader (UpdateTodanoItemTradeNpc).
+ *   - The arenas' challenge menus (Maktar's, Joba's): while one is on screen (its footer asked), a
+ *     challenge's title that names the item its place gives names the reward there instead.
+ *
+ * An item's name is the game's own (its record's text, in the disc's language); another reward's is
+ * r2_reward_name's. A text of the mod's is written into one of the port's eight text slots (ids
+ * 0x7F10 to 0x7F17, 96 bytes with the ending 0: Text_ById itself gives their addresses), in turn.
+ */
+
+static int32_t (*s_text_original)(int32_t id);
+static int32_t (*s_text_game)(int32_t id); /* Text_ById by its name, for the port's slots */
+static int s_text_slot;
+static int s_challenge_case = -1; /* the spaceship challenge whose title was asked last (0..3) */
+
+#define TEXT_SLOT 0x7F10
+#define TEXT_SLOTS 8
+#define TEXT_BYTES 96
+#define RECORD_NAME 0x08 /* a weapon record's name, i32 text id */
+#define RECORD_DESC 0x46 /* and its description, i16 */
+
+/* Text_ById's names, and the spaceship menus' texts, on each disc: each planet's four challenges'
+ * titles (the menu's cases in order) and the reward line ("Reward: %d", the same on the three). */
+static const struct {
+    const char* version;
+    const char* text_fn;
+    int reward_line;
+    int titles[3][4]; /* Feltzin, Hrugis Cloud, Gorn */
+    int race_reward;      /* the race menus' "Reward:" (race_draw_results_panel) */
+    uint32_t race_index;  /* g_selected_race_index, Barlow's (its code is Joba's too) */
+    int clank[3];         /* the Giant Clank pads' notices: Dobbo's, Damosel's, the help one */
+    int portal[2];        /* Maktar's portal to the Jamming Array: its two notices */
+    int terminal[2];      /* Dobbo's Facility Terminal: its prompts (too few bolts, enough) */
+    int bots[2];          /* Notak's worker bots' door: its prompts (too few bolts, enough) */
+    int shady[2];         /* Joba's Shady Salesman (the Levitator): his prompts */
+    int hypnotist[3];     /* Damosel's Hypnotist (the Hypnomatic): his prompts */
+    int plumber[2];       /* Aranos Prison's plumber (the Qwark Statuette): his prompts */
+    int trader[2];        /* Todano's trader (the Armor Magnetizer): without the statuette, with it */
+    int arena_footer;     /* the arenas' challenge menus' footer, on screen with them */
+} k_text_discs[] = {
+    {"ntsc", "func_00288FB8", 0x2FE0,
+     {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
+     0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F},
+    {"pal", "func_002898E8", 0xF04,
+     {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
+     0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64},
+    {"ntsc2", "func_002899F8", 0x2E76,
+     {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
+     0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5},
+};
+static int s_text_disc = -1;
+static uint32_t s_text_frame;       /* the ticks (text_tick) */
+static uint32_t s_arena_seen = ~0u; /* the tick an arena's challenge menu was last on screen */
+
+static void text_tick(void) {
+    ++s_text_frame;
+}
+
+/* An id among n. */
+static int text_among(int32_t id, const int* ids, int n) {
+    for (int k = 0; k < n; ++k) {
+        if (ids[k] == id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The game's text of an id, or null. */
+static const char* text_game(int32_t id) {
+    const int32_t at = s_text_original != NULL ? s_text_original(id) : 0;
+    return at > 0 ? (const char*)OPENRAC_G(s_api, (uint32_t)at) : NULL;
+}
+
+/* A text of the mod's, in the next of the port's slots: its game address (0 for none). */
+static int32_t text_put(const char* text) {
+    if (s_text_game == NULL) {
+        return 0;
+    }
+    const int32_t at = s_text_game(TEXT_SLOT + s_text_slot);
+    s_text_slot = (s_text_slot + 1) % TEXT_SLOTS;
+    if (at <= 0) {
+        return 0;
+    }
+    snprintf((char*)OPENRAC_G(s_api, (uint32_t)at), TEXT_BYTES, "%s", text);
+    return at;
+}
+
+/* An item's weapon record's text (its name, or its description), 0 for none. */
+static int32_t item_text_id(int item, int field) {
+    if (item < 0 || item >= R2_ITEM_COUNT) {
+        return 0;
+    }
+    const int32_t at = (int32_t)*byte_at(s_disc->subid + (uint32_t)item) * 0xE0;
+    if (field == RECORD_NAME) {
+        int32_t id;
+        memcpy(&id, field_at(s_disc->weapon_table, at + RECORD_NAME), 4);
+        return id;
+    }
+    int16_t id;
+    memcpy(&id, field_at(s_disc->weapon_table, at + RECORD_DESC), 2);
+    return id;
+}
+
+/* A reward's name, in the game's words when it is an item. */
+static void reward_text(r2_reward r, char* out, size_t size) {
+    if (r.kind == R2R_ITEM) {
+        const int32_t id = item_text_id(r.value, RECORD_NAME);
+        const char* name = id > 0 ? text_game(id) : NULL;
+        if (name != NULL && *name) {
+            snprintf(out, size, "%s", name);
+            return;
+        }
+    }
+    r2_reward_name(r, out, size);
+}
+
+/* Whether place i's reward is to be named: shuffled, not had yet. */
+static int text_place(int i) {
+    return i >= 0 && (size_t)i < r2_location_count && s_plan.shuffled[i] && !had(i);
+}
+
+/* `text` with every `from` in it as `to`, into out; 0 when it holds none. */
+static int text_swap(const char* text, const char* from, const char* to, char* out, size_t size) {
+    const size_t n = strlen(from);
+    if (n == 0 || strstr(text, from) == NULL) {
+        return 0;
+    }
+    size_t k = 0;
+    for (const char* p = text; *p && k + 1 < size;) {
+        if (strncmp(p, from, n) == 0) {
+            for (const char* q = to; *q && k + 1 < size; ++q) {
+                out[k++] = *q;
+            }
+            p += n;
+        } else {
+            out[k++] = *p++;
+        }
+    }
+    out[k] = 0;
+    return 1;
+}
+
+/* The vendor's row under the cursor, a slot of this seed not bought: its place, else -1. */
+static int text_vendor_place(void) {
+    if (!(s_plan.settings.rac2 & (R2O_MEGACORP | R2O_GADGETRON))
+        || (int32_t)get32(s_disc->screen) != VENDOR_SCREEN || field32(s_disc->vendor, VENDOR_KIND) != 0) {
+        return -1;
+    }
+    const int gadgetron = field32(s_disc->vendor, VENDOR_GADGETRON) != 0;
+    const int cursor = (int)field32(s_disc->vendor, VENDOR_CURSOR);
+    const int count = (int)field32(s_disc->vendor, VENDOR_COUNT);
+    if (cursor < 0 || cursor >= count || count > VENDOR_MAX) {
+        return -1;
+    }
+    int32_t e[6];
+    memcpy(e, field_at(s_disc->vendor, (int32_t)(VENDOR_LIST + (uint32_t)cursor * VENDOR_ENTRY)), sizeof e);
+    if (e[1] != 0 || e[5] != 0 || e[0] <= 0 || e[0] >= R2_ITEM_COUNT) {
+        return -1; /* ammunition, or an upgrade */
+    }
+    const int i = s_location_of[e[0]];
+    return vendor_slot(i, gadgetron) && text_place(i) ? i : -1;
+}
+
+/* The place of a kind and key whose reward is to be named, else -1. */
+static int text_place_of(int kind, int key) {
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == kind && r2_locations[i].key == key) {
+            return text_place((int)i) ? (int)i : -1;
+        }
+    }
+    return -1;
+}
+
+/* A notice of the game's with " - Reward: X" after it (RAC1's Giant Clank), place i's reward. */
+static int32_t text_with_reward(int32_t id, int i) {
+    const char* text = text_game(id);
+    if (text == NULL) {
+        return 0;
+    }
+    char name[TEXT_BYTES], out[TEXT_BYTES];
+    reward_text(s_plan.reward[i], name, sizeof name);
+    snprintf(out, sizeof out, "%s - Reward: %s", text, name);
+    return text_put(out);
+}
+
+/* The spaceship challenge place of the menu's case on this planet, else -1. */
+static int text_challenge_place(int menu_case) {
+    const int planet = s_level == 5 ? 0 : s_level == 10 ? 1 : s_level == 15 ? 2 : -1;
+    if (planet < 0 || menu_case < 1 || menu_case > 3) {
+        return -1; /* the first is the story's mission, no place */
+    }
+    const int key = planet * 3 + menu_case - 1;
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == R2K_CHALLENGE && r2_locations[i].key == key) {
+            return text_place((int)i) ? (int)i : -1;
+        }
+    }
+    return -1;
+}
+
+static int32_t text_hook(int32_t id) {
+    if (!rando_on() || (id >= TEXT_SLOT && id < TEXT_SLOT + TEXT_SLOTS)) {
+        return s_text_original(id);
+    }
+    char name[TEXT_BYTES], out[TEXT_BYTES];
+
+    // The spaceship challenges' menus: a title, then its reward line.
+    if (s_text_disc >= 0 && (s_level == 5 || s_level == 10 || s_level == 15)) {
+        const int planet = s_level == 5 ? 0 : s_level == 10 ? 1 : 2;
+        for (int k = 0; k < 4; ++k) {
+            if (k_text_discs[s_text_disc].titles[planet][k] == id) {
+                s_challenge_case = k;
+            }
+        }
+        if (id == k_text_discs[s_text_disc].reward_line) {
+            const int i = text_challenge_place(s_challenge_case);
+            const char* line = text_game(id);
+            if (i >= 0 && line != NULL) {
+                const char* number = strchr(line, '%');
+                const size_t keep = number != NULL ? (size_t)(number - line) : 0;
+                reward_text(s_plan.reward[i], name, sizeof name);
+                snprintf(out, sizeof out, "%.*s%s", (int)keep, line, name);
+                const int32_t at = text_put(out);
+                if (at > 0) {
+                    return at;
+                }
+            }
+        }
+    }
+
+    // The Giant Clank pads (Dobbo's to its orbit's Thug Leader, Damosel's to the Mothership) and
+    // Maktar's portal to the Jamming Array: their notice, with the reward after it.
+    if (s_text_disc >= 0) {
+        const int* clank = k_text_discs[s_text_disc].clank;
+        const int* portal = k_text_discs[s_text_disc].portal;
+        int i = -1;
+        if ((id == clank[0] || id == clank[2]) && s_level == R2_DOBBO) {
+            i = text_place_of(R2K_COORD, R2_JOBA); /* Dobbo: Defeat Thug Leader: Joba's coordinates */
+        } else if ((id == clank[1] || id == clank[2]) && s_level == R2_DAMOSEL) {
+            i = text_place_of(R2K_GIVE, R2_MAPPER); /* Damosel: Defeat Mothership: the Mapper */
+        } else if ((id == portal[0] || id == portal[1]) && s_level == R2_MAKTAR) {
+            i = text_place_of(R2K_COORD, R2_BARLOW); /* Maktar: Deactivate Jamming Array */
+        } else if ((id == k_text_discs[s_text_disc].terminal[0] || id == k_text_discs[s_text_disc].terminal[1])
+                   && s_level == R2_DOBBO) {
+            i = text_place_of(R2K_COORD, 10); /* Dobbo: Facility Terminal: Hrugis Cloud's coordinates */
+        } else if ((id == k_text_discs[s_text_disc].bots[0] || id == k_text_discs[s_text_disc].bots[1])
+                   && s_level == 6) {
+            i = text_place_of(R2K_COORD, 7); /* Notak: Worker Bots: Siberius's coordinates */
+        } else if (text_among(id, k_text_discs[s_text_disc].shady, 2) && s_level == R2_JOBA) {
+            i = text_place_of(R2K_GIVE, R2_LEVITATOR); /* Joba: Shady Salesman - Levitator */
+        } else if (text_among(id, k_text_discs[s_text_disc].hypnotist, 3) && s_level == R2_DAMOSEL) {
+            i = text_place_of(R2K_GIVE, R2_HYPNOMATIC); /* Damosel: Hypnotist */
+        } else if (text_among(id, k_text_discs[s_text_disc].plumber, 2) && s_level == R2_ARANOS_PRISON) {
+            i = text_place_of(R2K_DIRECT, R2_QWARK_STATUETTE); /* Aranos: Plumber - Qwark Statuette */
+        } else if (text_among(id, k_text_discs[s_text_disc].trader, 2) && s_level == 12) {
+            i = text_place_of(R2K_GIVE, R2_ARMOR_MAGNETIZER); /* Todano: Stuart Zurgo Trade */
+        }
+        if (i >= 0) {
+            const int32_t at = text_with_reward(id, i);
+            if (at > 0) {
+                return at;
+            }
+        }
+    }
+
+    // The arenas' challenge menus: while one is on screen, a title naming its place's item names
+    // the place's reward (Maktar's Electrolyzer, Joba's Gravity Boots and Infiltrator).
+    if (s_text_disc >= 0 && (s_level == R2_MAKTAR || s_level == R2_JOBA)) {
+        if (id == k_text_discs[s_text_disc].arena_footer) {
+            s_arena_seen = s_text_frame;
+        } else if (s_text_frame - s_arena_seen <= 1u) {
+            static const int k_maktar[] = {R2_ELECTROLYZER}, k_joba[] = {R2_GRAVITY_BOOTS, R2_INFILTRATOR};
+            const int* items = s_level == R2_MAKTAR ? k_maktar : k_joba;
+            const int count = s_level == R2_MAKTAR ? 1 : 2;
+            const char* text = text_game(id);
+            for (int k = 0; text != NULL && k < count; ++k) {
+                const int i = text_place_of(R2K_GIVE, items[k]);
+                const int32_t own = item_text_id(items[k], RECORD_NAME);
+                const char* own_name = i >= 0 && own > 0 ? text_game(own) : NULL;
+                if (own_name == NULL || !*own_name) {
+                    continue;
+                }
+                char from[TEXT_BYTES];
+                snprintf(from, sizeof from, "%s", own_name);
+                text = text_game(id);
+                reward_text(s_plan.reward[i], name, sizeof name);
+                if (text != NULL && text_swap(text, from, name, out, sizeof out)) {
+                    const int32_t at = text_put(out);
+                    if (at > 0) {
+                        return at;
+                    }
+                }
+            }
+        }
+    }
+
+    // The hoverbike races' menus: the first race's "Reward:", its place's reward before its bolts.
+    if (s_text_disc >= 0 && id == k_text_discs[s_text_disc].race_reward
+        && (s_level == R2_BARLOW || s_level == R2_JOBA) && s_api->relocate_level_data != NULL) {
+        const uint32_t at = s_api->relocate_level_data(R2_BARLOW, k_text_discs[s_text_disc].race_index);
+        int32_t race;
+        memcpy(&race, OPENRAC_G(s_api, at), 4);
+        const int i = race != 0 ? -1
+                      : s_level == R2_BARLOW ? text_place_of(R2K_COORD, R2_FELTZIN) /* the Transmission */
+                                             : text_place_of(R2K_GIVE, R2_CHARGE_BOOTS);
+        const char* word = text_game(id);
+        if (i >= 0 && word != NULL) {
+            reward_text(s_plan.reward[i], name, sizeof name);
+            snprintf(out, sizeof out, "%s %s +", word, name);
+            const int32_t put = text_put(out);
+            if (put > 0) {
+                return put;
+            }
+        }
+    }
+
+    // The vendor's row under the cursor: the reward's name, its description.
+    const int v = text_vendor_place();
+    if (v >= 0) {
+        const int item = r2_locations[v].key;
+        const r2_reward r = s_plan.reward[v];
+        if (id == item_text_id(item, RECORD_NAME)) {
+            reward_text(r, name, sizeof name);
+            const int32_t at = text_put(name);
+            if (at > 0) {
+                return at;
+            }
+        } else if (id == item_text_id(item, RECORD_DESC)) {
+            const int32_t desc = r.kind == R2R_ITEM ? item_text_id(r.value, RECORD_DESC) : 0;
+            if (desc > 0) {
+                return s_text_original(desc);
+            }
+            reward_text(r, name, sizeof name);
+            const int32_t at = text_put(name);
+            if (at > 0) {
+                return at;
+            }
+        }
+    }
+
+    // A giver's update (an NPC's sale, a prize): the item it gives named as its reward.
+    for (int k = 0; s_giving_items != NULL && k < s_giving_count; ++k) {
+        const int item = s_giving_items[k];
+        const int i = s_location_of[item];
+        if (!text_place(i)) {
+            continue;
+        }
+        const r2_reward r = s_plan.reward[i];
+        if (r.kind == R2R_ITEM && r.value == item) {
+            continue; /* it gives what it says */
+        }
+        const int32_t own = item_text_id(item, RECORD_NAME);
+        const char* own_name = own > 0 ? text_game(own) : NULL;
+        const char* text = text_game(id);
+        if (own_name == NULL || text == NULL) {
+            continue;
+        }
+        char from[TEXT_BYTES];
+        snprintf(from, sizeof from, "%s", own_name);
+        reward_text(r, name, sizeof name);
+        if (text_swap(text, from, name, out, sizeof out)) {
+            const int32_t at = text_put(out);
+            if (at > 0) {
+                return at;
+            }
+        }
+    }
+    return s_text_original(id);
+}
+
+static void text_install(const openrac_api* api, openrac_mod* mod) {
+    s_text_original = NULL;
+    s_text_game = NULL;
+    s_text_disc = -1;
+    s_text_slot = 0;
+    s_giving_items = NULL;
+    s_challenge_case = -1;
+    // Show what places give (rac2_show_rewards): off, the game's own words (no hook taken).
+    if (!api->setting_bool(mod, "rac2_show_rewards")) {
+        return;
+    }
+    for (size_t k = 0; k < sizeof k_text_discs / sizeof k_text_discs[0]; ++k) {
+        if (strcmp(k_text_discs[k].version, s_disc->version) == 0) {
+            s_text_disc = (int)k;
+        }
+    }
+    if (s_text_disc < 0 || api->function == NULL
+        || !try_hook(api, mod, "rac2.text.by_id", "i32(i32)", (void*)text_hook, (void**)&s_text_original)) {
+        log_line(OPENRAC_LOG_WARN, "item randomizer: the vendors, the NPCs and the spaceship challenges "
+                                   "name the game's items, not the rewards: this OpenRAC has no hook "
+                                   "point rac2.text.by_id");
+        s_text_original = NULL;
+        return;
+    }
+    s_text_game = (int32_t (*)(int32_t))api->function(k_text_discs[s_text_disc].text_fn);
+}

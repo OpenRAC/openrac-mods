@@ -32,7 +32,7 @@ and start a **new game**.
 | Logic | Standard | **Standard**: what you need is never behind a very expensive purchase, and each place is expected to be done with the weapons the game suggests there. **Relaxed**: what you need also comes early in the game, and never behind a purchase you have to save up for. **Expert**: what you need may be behind any purchase, even the most expensive, and you get by with any weapon |
 | Shuffle gadgets | on | The Heli-Pack, the Swingshot, the Magneboots, the Grindboots, ... from NPCs and pickups |
 | Shuffle weapons | on | The Suck Cannon, the Morph-o-Ray, the R.Y.N.O. |
-| Shuffle the vendor | on | Each weapon the vendor sells is a slot: buying it, at its price, gives what the seed put there |
+| Shuffle the vendor | on | RAC1: each weapon the vendor sells is a slot: buying it, at its price, gives what the seed put there (Going Commando: the two Randomize Vendor settings) |
 | Shuffle items | off | RAC1: shuffle every entry in the Items menu (listed below), independently of gadgets. Requires OpenRAC interface 1.16 or newer. |
 | Shuffle gold bolts | on | A gold bolt may be anywhere, and a gold bolt's place may hold a weapon or a useful extra, never something you need to go on. The pause screen counts the gold bolts you have found, wherever they were |
 | Shuffle gold-weapon cases | off | RAC1 only: shuffle ten gold upgrades and their cases; open the Novalis shop without New Game+ |
@@ -250,76 +250,142 @@ also respects the save/seed gate.
 The same mod plays Ratchet & Clank: Going Commando on its three discs: NTSC-U v1.01 (`SCUS_972.68`,
 the first release), PAL (`SCES_516.07`) and the Greatest Hits USA v2.00. The givers' hook points are
 the same on each (OpenRAC gives each disc's copy of them), and [src/rac2/discs2.h](src/rac2/discs2.h)
-has where each disc keeps the owned bytes, the vendor's table and the progress bytes; the placement
-and a seed code are the same on all three. Its code is in `src/rac2/`; the seed code, the settings and the data
-folder are shared with Ratchet & Clank, and a seed code plays the same placement on every machine.
+has where each disc keeps what the mod reads and writes; the placement and a seed code are the same
+on all three. Its code is in `src/rac2/`. The seed, Logic, New games only, Shuffle gadgets, Shuffle
+weapons and the spoiler log are shared with Ratchet & Clank; the settings below are Going
+Commando's own, and the launcher shows each game only its own. They are the Archipelago world's
+options (ArchipelagoRAC2's yaml), by the same names.
 
-**What is shuffled.**
+| Setting | Default | |
+|---|---|---|
+| Starting weapons | Vanilla | **Vanilla**: the Lancer and the Gravity Bomb. **Balanced**: two random weapons about as strong. **Non-Broken**: two besides the RYNO II and the Zodiac. **Unrestricted**: any two level-1 weapons. Where a starting weapon is shuffled, the Lancer or the Gravity Bomb takes its place |
+| Shuffle platinum bolts | on | The 40 platinum bolts join the pool. The platinum bolts you can spend are the ones you have had as rewards |
+| Mandatory items on platinum bolts | on | With platinum bolts shuffled: a platinum bolt's place may hold an item you need to go on. Off: only weapons, platinum bolts and bolt packs |
+| Randomize Megacorp Vendor | off | Each weapon the Megacorp vendor sells is a slot that gives something else. A planet's slots are for sale once you have its coordinates (or are on it), at every planet's vendor, the one you are at too. The slots for sale are listed first, then ammunition |
+| Show what places give | on | Going Commando: the game names what a shuffled place gives (off: the game's own words, a reward a surprise): a vendor's slot under the cursor (its name and description), an NPC's sale (its prompt), a spaceship challenge's reward line, the first hoverbike race's reward line ("Reward: X + 2000 Bolts"), the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's and Aranos Prison's plumber's prompts (" - Reward: X" after them), and the arenas' challenge titles (Maktar's Electrolyzer, Joba's Gravity Boots and Infiltrator). Aranos Prison's plumber and Todano's Qwark Statuette trade are places of Shuffle gadgets (the Qwark Statuette and the Armor Magnetizer join the pool; trading keeps the statuette). An item in the game's own words; needs the hook point `rac2.text.by_id` |
+| Randomize Gadgetron Vendor | off | The same for the Gadgetron vendor's slots, Barlow's: for sale once you have Barlow's coordinates |
+| Extra Spaceship Challenge Locations | off | Every spaceship challenge gives a reward (a bolt pack in the game's place) the first time you win it |
+| Shuffle coordinates | off | Every planet's coordinates join the pool, and the 20 places that give coordinates (Notak's telescreen too) give something else. A game starts at the Ship Shack with the coordinates of three random planets of Oozla, Maktar Nebula, Endako, Feltzin System, Notak and Todano (APRac2's starting planets) |
+| Start at the Ship Shack | off | A new game skips the tutorial: the tutorial's weapons are given, Oozla goes on the ship's map and you fly to Slim Cognito's Ship Shack. A game that plays the tutorial anyway goes to the Ship Shack when it leaves Aranos. Always on with Shuffle coordinates |
+| Skip Wupash Nebula | on | The Wupash Nebula ship section is skipped |
+| Enable Bolt Multiplier | off | The bolt multiplier works without New Game+ |
+| Remove Revisit Rewards Change | off | Enemies give the same bolts and experience when you come back to a planet |
+| Remove Kill Rewards Degradation | off | An enemy kind's rewards do not drop each time you kill one |
+| Free Challenge Selection | off | Every hoverbike and spaceship challenge can be chosen right away |
+| Nanotech / Weapon XP Multiplier | 100 | The experience for nanotech and weapon levels, in percent (20..600, 30..600) |
+| Extended Weapon Progression | off | Level-2 weapons upgrade to level 3 and 4 with experience, as in New Game+, each upgrade with the game's message (the RaC1 weapons' third versions their own). A weapon's experience bar is red while its version has experience to reach, else blue (needs the hook point `rac2.item.colors`) |
+| Ship Shack buttons | L1+R1+L2+R2+Start | Hold all buttons before the last +, then press the last, to fly to Slim Cognito's Ship Shack. `Off` turns it off |
 
-- *Shuffle gadgets*: the Dynamo (Oozla), the Tractor Beam (Oozla's Megacorp scientist), the Box
-  Breaker (Oozla's swamp), the Electrolyzer (Maktar's arena), the Swingshot and the Grindboots
-  (Clank's apartment on Endako), Clank's Heli-Pack, Thruster-Pack and Hydro-Pack (Endako), the
-  Thermanator (Barlow's inventor), the Glider (Tabora's mines), the Charge Boots, the Levitator, the
-  Gravity Boots and the Infiltrator (Joba), the Mapper and the Hypnomatic (Damosel).
-- *Shuffle weapons*: the Sheepinator (Todano), shuffled with the gadgets when both are on.
-- *Shuffle the vendor*: each weapon the vendor sells comes on sale from another planet (the game's
-  own planets, swapped among the weapons, so as many come on sale at each; the Lancer and the
-  Gravity Bomb stay the start's).
-- Never shuffled: the planets' coordinates (the story's order holds), the Qwark Statuette and
-  the Armor Magnetizer it is traded for, the starting Lancer and Gravity Bomb, platinum bolts and
-  Nanotech Boosts. The gold bolts', infobots', starting gear's and vendor hints' settings are
-  Ratchet & Clank's.
+The first seven are in the seed code; the rest are gameplay settings a party compares (the Ship Shack
+buttons are your own). APRac2's First Person Mode Glitch In Logic is not an option: the logic never
+counts on the glitch. Its Exclude Very Expensive Items is part of **Logic** here: on Relaxed and
+Standard the RYNO II's and the Zodiac's slots never hold what you need, on Expert they may.
 
-**Logic.** Each place needs what its planet's way there needs plus its own needs: Going Commando's
-needs follow the Archipelago world for the game (APRac2, MIT: its rules with no glitches in logic),
-the planets come in the story's order, and the game's own tests agree where the code has one
-(Endako's Swingshot area, Barlow's Thermanator area, the Hypnomatic's three parts). Standard and
-expert place the same way; relaxed keeps what you need out of the Hypnomatic maker's purchase.
-The spoiler log is `spoiler-rac2-<code>.txt` in the mod's data folder; a blank seed is remembered in
-`seed-rac2.txt`.
+**Logic.** [RAC2_LOGIC.md](RAC2_LOGIC.md) lists every place, what it needs and where what you need
+may be. The needs are the Archipelago world's (ArchipelagoRAC2, from APRac2, MIT) at its first
+glitch level, "No Glitches", made into `src/rac2/locations2.inc` by `tools/rac2_logic.py import`;
+the document is made from that table by `tools/rac2_logic.py doc`, and a test fails while it is out of
+date. The places are the Archipelago world's 124 locations, every one and no other, and the pool is
+its own: what the shuffled places give in the game, with the 10 Nanotech Boosts, the 2 OmniWrench
+upgrades and the 3 Hypnomatic Parts (their places are shuffled in every seed, as in APRac2). The
+starting weapons are a game's from its start, not places. Each place needs its planet's coordinates
+(Tabora and Aranos Prison also what landing there takes), and the places that give coordinates are
+places of their own: with Shuffle coordinates off they give the game's, so the planets keep the
+game's order. The Hypnotist needs the three parts. Two places differ from
+APRac2: *Maktar: Jamming Array - Platinum Bolt* also needs the Heli-Pack or the Thruster-Pack, and
+*Snivelak: Rescue Angela* takes no glitch. Where what you need may be:
 
-**How the game is changed** (`src/rac2/rac2.c`; the hook points are OpenRAC's `rac2.item.give`,
-`rac2.item.equip` and `rac2.moby.*.update`):
+- Relaxed: not at a purchase (the vendors' slots, the Hypnotist), except an item the game sells
+  itself (the Spiderbot Glove), and never at the RYNO II's or the Zodiac's slot.
+- Standard: purchases too, but not the RYNO II's or the Zodiac's slot.
+- Expert: anywhere.
+- A platinum bolt's place only with *Mandatory items on platinum bolts*.
 
-- GiveInventoryItem: a shuffled place gives its reward once, through the game's own routine (owned,
-  ammo, the vendor's list, quick select). A line over the game names the reward; the game's own
-  words still name the place's usual item.
-- EquipItem: most givers put their item in Ratchet's hand (or on him) right after the give: Todano's
-  Sheepinator, the Tractor Beam, the Thermanator, the Swingshot, the Mapper, ... Where a place gave
-  its reward instead, he takes the reward, and nothing when it is not yours to hold. (Up to 2.3.0
-  the Sheepinator pickup put a Sheepinator you did not own in his hand: it was in no list and gone
-  once put away.)
-- Twelve givers test their own item's owned byte before they give it (they would vanish or stop
-  selling once you have that item from elsewhere). While their update runs they are shown the
-  place's state instead; Endako's and Barlow's level starts, which place Ratchet by the Swingshot and
-  the Thermanator, too.
+Coordinates count as what you need, so the same rules keep them out of purchases on Relaxed.
+
+The spoiler log is `spoiler-rac2-<code>.txt` in the mod's data folder (a code's `:` written `_`); a
+blank seed gives **each new game its own seed** (with your settings), the one played last remembered in
+`seed-rac2.txt` and every one in `seeds-rac2.txt`, so a save loaded goes on with its own seed. A
+seed code or a word in the setting is every new game's seed. **Seed codes** for Going Commando start with `C` and two
+characters for its own settings (`C3K:4ZRJ-6HB7-H6Q5`). Codes from before 2.7 are refused: their
+placement cannot be made again. Start a new game, or clear the Seed setting.
+
+**How the game is changed** (`src/rac2/rac2.c`):
+
+- GiveInventoryItem (`rac2.item.give`): a shuffled place gives its reward once, through the game's
+  own routine (owned, ammo, the vendor's list, quick select). A line over the game names the reward.
+- EquipItem (`rac2.item.equip`): where a giver puts its item in Ratchet's hand after the give, he
+  takes the reward, and nothing when it is not yours to hold.
+- Twelve givers test their own item's owned byte before they give it (`rac2.moby.*.update`): while
+  their update runs they are shown the place's state instead; Endako's and Barlow's level starts too.
 - Endako sets the Grindboots and Clank's packs itself: on Endako, such a byte you do not hold is
   that place had now; it is taken back and the reward given.
+- Platinum bolts: the game keeps a byte per bolt picked up; one that turns on is that place had, and
+  its reward is given. The count the game reads (`rac2.collectibles.platinum_count`) is the
+  platinum bolts had as rewards.
+- The vendors (`rac2.vendor.build_list`, `rac2.vendor.price`): the list shows the slots the game
+  would sell now (its own stock and the planets reached) not yet bought, each with the slot
+  weapon's own model, at its price; buying one gives its reward.
+- The extra spaceship challenges: a challenge's first win (the game's own count) is that place had.
+- Nanotech Boosts and Hypnomatic Parts: the game keeps a byte per boost and per part picked up; one
+  that turns on is that place had. The hero's collection progress
+  (`rac2.hero.update_collection_progress`) counts the boosts had as rewards, the Hypnotist the parts
+  had as rewards, and a part's pickup (`rac2.moby.hypnomatic_part.update`) is shown no Hypnomatic.
+- The OmniWrench upgrades' sellers (`rac2.moby.tabora_wrench.update`,
+  `rac2.moby.prison_wrench.init`): while they run, the wrench shows the level each sells from (or
+  the one it sold, once had); a sale is that place had. An upgrade had raises the wrench a level.
+- Coordinates (`rac2.planet.unlock`): where the game puts a planet on the ship's map (a giver, a
+  scene, a challenge), that place is had and its reward given instead. Each level's load puts its
+  own planet there too; with Shuffle coordinates that passes only for a planet whose coordinates you
+  have (and the Ship Shack), so arriving somewhere by a scene does not unlock it.
+- Start at the Ship Shack: at a game's first tick on Aranos the tutorial's weapons are given, the
+  start's coordinates put on the map, and the hero flown to the Ship Shack (`play_travel`); a game
+  that leaves Aranos for another level is flown there from that level.
+- Starting weapons: at a new game's first tick the two weapons are given, and the Lancer and the
+  Gravity Bomb you did not start with are taken away; the tutorial's pickups of them give nothing.
 - Each level's start gives back any reward had that is missing (not in Aranos Prison, whose cell
   takes the packs away on purpose).
-- The vendor's table (the planet each weapon comes on sale from) is level data: each level's program
-  brings the game's own again, so the mod writes the seed's into it at every program load.
-- In a party (the multiplayer mod), the host's seed counts, as in Ratchet & Clank: the host's game
-  publishes its seed's code, and each member's game plays that placement until the party goes, then
-  its own again. These all need an OpenRAC whose Going Commando gives the mods its play calls before
-  they load (OpenRAC #416); an older one runs only the gives and the givers.
-- Which places are had is kept in the save itself, in progress bytes no code reads (chunk 5,
-  `0x1395B8 + 0xC0`..`+0xC7` on NTSC-U, `0x139638 + 0xC0` on PAL: the seed's tag and a bit per place), so a new game starts with none and
-  a loaded save carries its own.
+- The game tweaks are ArchipelagoRAC2's (`src/rac2/rac2_tweaks.inc`), on a game of this seed.
+- In a party, the host's seed counts, as in Ratchet & Clank.
+- Which NPC, pickup and wrench places are had (and that the starting weapons were given) is kept in the save itself, in progress bytes no code reads
+  (chunk 5, `0x1395B8 + 0xC0`..`+0xC7` on NTSC-U, `0x139638 + 0xC0` on PAL: the seed's tag and a bit
+  per place); the vendors' slots bought are in OpenRAC's mod save data with the seed's tag; platinum
+  bolts, challenges, Nanotech Boosts and Hypnomatic Parts are the game's own records.
 - New games only: a game is changed only when its progress has this seed's tag. A new game gets it
-  at its first tick in a level: New Game unpacks the disc's own starting save, whose clock (chunk 4,
-  stamped by the game each time it saves) is zero on all three discs, and no save on a card has a
-  zero clock. A save with no tag, or another seed's, is the game's own: every hook hands the game its
-  routine and the vendor keeps its table.
+  at its first tick in a level (its clock, chunk 4, is zero, and no save on a card has a zero clock).
 
-**Not yet.** Platinum bolts, Nanotech Boosts and the coordinates in the pools (Ratchet & Clank's gold
-bolts and infobots); the game's own "you got" words for the reward. Tests:
-`tests/rac2/solver_test.c` (every seed of every setting beatable, the tables) and
-`tests/rac2/load_test.c` (the library against a host and memory of its own, on each disc's addresses,
-with New games only's new game, tagged save, untagged save and another seed's save).
+**What it needs.** The gives and the givers work on the stable launcher. Shuffle platinum bolts and
+the two vendors need the hook points named above, which only the OpenRAC dev launcher has for now:
+with one of them on, an older OpenRAC refuses the mod and says which. The vendors also need mod save
+data (interface 1.16). Of the tweaks, Free Challenge Selection and Remove Revisit Rewards Change's
+revisit bolts and experience need mod API 1.40, Enable Bolt Multiplier `rac2.combat.count_kill` and
+Extended Weapon Progression `rac2.weapon.level_up`; without them that tweak is off, the log says so,
+and the rest plays on. Shuffle coordinates needs `rac2.planet.unlock` and mod save data (the
+coordinates' places had are kept there with the vendors' slots); Start at the Ship Shack needs the
+hook point too, and is off without it. Every seed needs the hook points of the Nanotech Boosts,
+the parts and the wrench sellers named above (the dev launcher's for now); an OpenRAC without them
+refuses the mod and says which.
+
+**Not yet.** The game's own "you got" words for the reward (a giver of coordinates still says its
+planet's). Tests: `tests/rac2/solver_test.c` (every
+seed of every setting beatable, the pool, where what you need may be, the codes) and
+`tests/rac2/load_test.c` (the library against a host and memory of its own, on each disc's
+addresses: the gives, the givers, platinum bolts, the vendors, the challenges, the starting
+weapons, the tweaks, the Ship Shack buttons, the Ship Shack start, the coordinates, the Nanotech
+Boosts, the wrench sellers and the parts, a party, old
+codes and New games only).
 
 ## History
 
+- 2.7.0: Going Commando takes the Archipelago world's logic (ArchipelagoRAC2's, No Glitches) and
+  its options: platinum bolts (with Mandatory items on platinum bolts), both vendors as slots, the
+  extra spaceship challenges, Starting weapons and the game tweaks, and the Ship Shack buttons.
+  Shuffle coordinates (APRac2's coordinates and starting planets) and Start at the Ship Shack (the
+  tutorial skipped). The places and the pool are APRac2's: its 124 locations, the Nanotech Boosts,
+  OmniWrench upgrades and Hypnomatic Parts among them; the starting weapons are no longer places.
+  Exclude Very Expensive Items is part of Logic (Expert lets the RYNO II's and the Zodiac's slots
+  hold what you need). Each game's settings show only in that game. Going Commando codes start with
+  `C`; its codes from before 2.7 are refused. [RAC2_LOGIC.md](RAC2_LOGIC.md) lists the logic.
 - 2.4.1: the data folder is the one OpenRAC gives the mod, so on Android the spoiler log and the
   seed are in the Files app (OpenRAC > Mod files); the remembered seed comes along from the old
   folder.

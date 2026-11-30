@@ -50,6 +50,12 @@ if(BUILD_TESTING)
   set_target_properties(item_randomizer_rac2_solver_test PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
   target_link_libraries(item_randomizer_rac2_solver_test PRIVATE item_randomizer_core)
   add_test(NAME item_randomizer_rac2_solver COMMAND item_randomizer_rac2_solver_test 300 1)
+  # RAC2_LOGIC.md is made from src/rac2/locations2.inc: it must say what the table does.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME item_randomizer_rac2_logic_doc
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/rac2_logic.py doc --check)
+  endif()
 
   # Many seeds of every setting, each checked beatable: tests/solver_test.c with a count and a
   # first seed.
