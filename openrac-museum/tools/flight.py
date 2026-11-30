@@ -1,37 +1,15 @@
 """The museum's own pictures, drawn here: on the flight there its planet (the globe the ship flies
-to, 128x128) and caption (256x32), and on the ship's planet list a view of the island (512x128).
-The port shows them in place of the template planet's (flight_picture.png, flight_caption.png and
-ship_picture.png in the level's textures)."""
+to, 128x128), and on the ship's planet list a view of the island (512x128). The port shows them in
+place of the template planet's (flight_picture.png and ship_picture.png in the level's textures).
+The flight's caption is the planet's name, which the port draws in the game's own font."""
 
 import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 import textures
-
-CAPTION = "OpenRAC Museum"
-# The game's caption blue.
-BLUE = (29, 123, 211)
-FONTS = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
-
-
-def caption():
-    """The name, centred, cap height about 12 pixels as the game's captions."""
-    font = next((ImageFont.truetype(f, 16) for f in FONTS if Path(f).is_file()), None) or ImageFont.load_default()
-    mask = Image.new("L", (256 * 4, 32 * 4))
-    big = font.font_variant(size=74) if hasattr(font, "font_variant") else font
-    d = ImageDraw.Draw(mask)
-    box = d.textbbox((0, 0), CAPTION, font=big)
-    w, h = box[2] - box[0], box[3] - box[1]
-    d.text(((1024 - w) // 2 - box[0], (128 - h) // 2 - box[1]), CAPTION, font=big, fill=255)
-    mask = mask.resize((256, 32), Image.LANCZOS)
-    out = Image.new("RGBA", (256, 32), BLUE + (0,))
-    out.putalpha(mask)
-    return out
-
 
 def picture():
     """A small sea planet with green islands, lit from the upper left, dark on the far side."""
@@ -132,7 +110,6 @@ def write(folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     picture().save(folder / "flight_picture.png")
-    caption().save(folder / "flight_caption.png")
     ship_picture().save(folder / "ship_picture.png")
 
 
