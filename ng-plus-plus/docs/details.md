@@ -134,8 +134,8 @@ version of a weapon (rows of its item table), one per screen:
 
 The mod takes the game's text and swaps in the tier's name for the version's name ("Got 12 Ultra
 Meteor Gun ammo" becomes "Got 12 Beta Meteor Gun ammo"), so every language and the ammo count stay.
-The game's messages put color codes around the name, even between its words ("Got 12 Ultra
-<code>Heavy <code>Lancer<code><code> ammo"), and some names end in a space the message doesn't
+The game's messages put color codes around the name, even between its words (`Got 12 Ultra <code>Heavy <code>Lancer<code><code> ammo`),
+and some names end in a space the message doesn't
 have: the mod matches the name through both and keeps the colors. A text that doesn't contain the
 version's name, or that two weapons share, stays as it is (the Mega Rocket's ammo message says
 "Ultra Megarocket Cannon" while its name is "Ultra Mega Rocket", so it keeps the game's text). In
