@@ -46,10 +46,13 @@ ENEMIES = {"puffoid", "psytcopus", "sandmouse_house"}
 ZONE_WORD = {"psytcopus": 79, "puffoid": 140}
 
 
-# The level's fog: a light sea haze (the sky's colour at the horizon) that starts past the island's
-# middle and deepens towards the far jungle, in place of Pokitaru's dark teal. Distances in 1/1024 units.
-HAZE = {"fog_colour": "[96, 160, 184]", "fog_near": "61440.0", "fog_far": "1843200.0",
-        "fog_near_intensity": "255.0", "fog_far_intensity": "110.0"}
+# The level's fog: a light sea haze (the sky's colour at the horizon) in place of Pokitaru's dark
+# teal, the same at every depth. The game fogs by depth along the view and gives each water patch
+# one value, so a fog that grows with depth slides over the far jungle as the camera turns and
+# shows the sea's patches. The far jungle's own haze is in its colours (ground.py). Distances in
+# 1/1024 units.
+HAZE = {"fog_colour": "[96, 160, 184]", "fog_near": "1024.0", "fog_far": "2048.0",
+        "fog_near_intensity": "255.0", "fog_far_intensity": "245.0"}
 
 
 def set_pvar(section, word, value):

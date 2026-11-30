@@ -203,6 +203,9 @@ def sea(radius=6000, rings=24, segments=64, z=island.SEA - 0.4, uv=24.0):
 
 # The jungle on the horizon: huge karst massifs in a ring round the island, (angle, distance,
 # radius, height). Nearer ones lower, the far ones towering, so the ring climbs into the haze.
+# FAR_SCALE draws the whole ring in (same size on screen): the game draws nothing past 2000 units
+# from the camera, so its far side must stay well inside that, or the cut shows as a wall of sky.
+FAR_SCALE = 0.4
 FAR = [(5, 1500, 420, 420), (32, 2300, 700, 950), (58, 1700, 380, 520), (84, 2700, 800, 1250),
        (110, 1600, 360, 380), (138, 2400, 720, 1050), (165, 1800, 460, 600), (192, 2900, 900, 1400),
        (220, 1550, 400, 460), (246, 2200, 650, 900), (272, 1750, 420, 560), (300, 2800, 850, 1300),
@@ -225,8 +228,8 @@ def massif(k, cx, cy, rad, hgt, rng):
             stairs = (np.floor(q) + island.smooth(0.7, 0.92, q - np.floor(q))) / tiers
             Z = np.maximum(Z, island.SEA - 40 + (ph + 40) * stairs)
         # The canopy: crowns of giant trees rolling over every flat top.
-        crowns = island.fbm(X, Y, 18.0, 3, k + 1) * 34.0
-        return Z + np.where(Z > island.SEA + 20, crowns, 0.0)
+        crowns = island.fbm(X, Y, 18.0 * FAR_SCALE, 3, k + 1) * 34.0 * FAR_SCALE
+        return Z + np.where(Z > island.SEA + 20 * FAR_SCALE, crowns, 0.0)
     return H
 
 
@@ -236,6 +239,8 @@ def far_islands():
     rng = np.random.default_rng(7)
     cx0, cy0 = island.CENTRE
     for k, (ang, dist, rad, hgt) in enumerate(FAR):
+        # A little lower than drawn in: nearer, they would tower over the island.
+        dist, rad, hgt = dist * FAR_SCALE, rad * FAR_SCALE, hgt * FAR_SCALE * 0.75
         cx = cx0 + math.cos(math.radians(ang)) * dist
         cy = cy0 + math.sin(math.radians(ang)) * dist
         H = massif(k, cx, cy, rad, hgt, rng)
@@ -244,7 +249,8 @@ def far_islands():
         xs = cx - rad * 1.3 + np.arange(n_grid + 1) * step
         ys = cy - rad * 1.3 + np.arange(n_grid + 1) * step
         X, Y = np.meshgrid(xs, ys, indexing="xy")
-        Z = H(X, Y)
+        # Nothing under the sea: the far water lets it show through, a pale band over the feet.
+        Z = np.maximum(H(X, Y), island.SEA - 0.3)
         hx = np.gradient(Z, step, axis=1); hy = np.gradient(Z, step, axis=0)
         N = np.stack([-hx, -hy, np.ones_like(hx)], -1)
         N /= np.linalg.norm(N, axis=-1, keepdims=True)
@@ -258,8 +264,8 @@ def far_islands():
         cn = Nf[tris].mean(1)
         cz = P[tris][:, :, 2].mean(1)
         # Hazier the farther: the ring fades into the sky.
-        haze = np.clip((dist - 1400) / 2200, 0, 1) * 0.15
-        col = shade(Nf) * (0.85 - haze) + 0.08 + haze * np.array([0.25, 0.32, 0.38])
+        haze = 0.25 + np.clip((dist / FAR_SCALE - 1400) / 2200, 0, 1) * 0.2
+        col = shade(Nf) * (0.85 - haze) + 0.08 + haze * np.array([0.45, 0.62, 0.72])
         # (Not the creepers' picture: its holes let the sky through at this size.)
         names = np.where(cn[:, 2] > 0.7, "om_grass", "om_cliff")
         names[(cz < island.SEA + 6) & (cn[:, 2] > 0.7)] = "om_sand"
