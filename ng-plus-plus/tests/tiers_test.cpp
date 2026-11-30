@@ -5,7 +5,7 @@
 // prices, experience, damage, ammo, tints, names and the enemies' curve, then the book's records,
 // its text form and which save's tiers a clock brings.
 //
-// Expected values are the README's tables and their arithmetic (a price is the Mega's times the
+// Expected values are docs/details.md's tables and their arithmetic (a price is the Mega's times the
 // tier's factor, rounded to two and a half digits), and the decompiled game's behaviour named in
 // src/save_book.h for the clock's cases.
 
@@ -505,7 +505,7 @@ int matching_level(int cycle) {
     return cycle <= 2 ? 4 : (cycle == 3 ? 6 : 8);
 }
 
-// Checks the enemies' curve: the README's table, its strength, more hits than 0.4.0's, and the
+// Checks the enemies' curve: docs/details.md's table, its strength, more hits than 0.4.0's, and the
 // tier a player can have by then needing at most half as many hits again as V4 in the first
 // challenge mode.
 void test_enemies() {

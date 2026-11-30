@@ -2,7 +2,7 @@
 // Copyright (c) 2026 the OpenRAC contributors
 //
 // The book of saves: the tiers NG++ keeps for each save the game made, by the save's clock, and
-// the rules that tell which save is in play when that clock moves (README.md, "Each save gets only
+// the rules that tell which save is in play when that clock moves (docs/details.md, "Each save gets only
 // its own tiers").
 //
 // The game stamps its save's clock (chunk 4 of the save) when it saves, at an autosave and as a

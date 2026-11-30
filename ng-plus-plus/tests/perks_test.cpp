@@ -5,7 +5,7 @@
 // perks, the RYNO II's split rockets, the Ice Gun, the armour, the modifiers and elites, and the
 // RYNO II's Ultima, its last step (src/tiers.cpp), then the book keeping the new level bytes.
 //
-// Expected values are the README's tables ("What each tier does") and the rules' own doc comments
+// Expected values are docs/details.md's tables ("What each tier does") and the rules' own doc comments
 // in src/perk_rules.h.
 
 #include <cstdint>

@@ -1,0 +1,17 @@
+{
+  "id": "rac2-challenge-bolt-streak",
+  "repo": "https://github.com/ModdedFun/rac2-challenge-bolt-streak",
+  "path": "",
+  "description": "Configure how damage affects the bolt streak, raise its cap and gain rate in later Challenge Mode runs, and see the full multiplier on the in-game HUD.",
+  "tags": [
+    "gameplay"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/ModdedFun/rac2-challenge-bolt-streak/issues",
+    "docs": "https://github.com/ModdedFun/rac2-challenge-bolt-streak#readme"
+  }
+}

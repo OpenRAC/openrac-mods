@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The ship's weapon tiers (README.md, "The ship"): eight steps past the ship's last upgrade, Alpha
+// The ship's weapon tiers (docs/details.md, "The ship"): eight steps past the ship's last upgrade, Alpha
 // to Omega, bought from Slim Cognito's Ship Shack for raritanium, as the game sells its own ship
 // parts. Each tier hits harder and fires faster; Gamma overcharges every fourth hit, Epsilon
 // finishes a damaged ship, Omega's hits arc to the next ship.

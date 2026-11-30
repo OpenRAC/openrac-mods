@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// Elite enemies and the challenge modes' modifiers (README.md, "Elites and modifiers"). From the
+// Elite enemies and the challenge modes' modifiers (docs/details.md, "Elites and modifiers"). From the
 // third challenge mode a share of the enemy copies (extra_enemies.h) are elites, and in the
 // arenas of Maktar and Joba every fourth enemy their waves spawn: drawn in obsidian (glossy black
 // with a violet glow; OpenRAC 1.24, energy violet on 1.25 without it), with kEliteHealth times the

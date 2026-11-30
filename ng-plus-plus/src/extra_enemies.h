@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// More enemies each new game (README.md, "More enemies"): from the second challenge mode, each
+// More enemies each new game (docs/details.md, "More enemies"): from the second challenge mode, each
 // enemy a level places gets a copy beside it as the level loads, two from the fourth. OpenRAC
 // makes the copies (interface 1.25: moby_copy_check and moby_copy, port/game/rac2/host/
 // enemy_copies.c): it says which enemies may be copied (never a boss, a turret, a mine, a spawner,
@@ -41,7 +41,7 @@ int extra_copies(int cycle);
 
 // One enemy of the per-planet table: a class a level's copies may be of, at most how many copies of
 // each, and what it is. Only the classes a hidden run of that level saw copied, woken, fighting,
-// killed, dropping its bolts once and gone like its original are listed (README.md, "More
+// killed, dropping its bolts once and gone like its original are listed (docs/details.md, "More
 // enemies").
 struct CopyEntry {
     int level;         // The game's level number (rac2-decomp: src/levels/NN_name).

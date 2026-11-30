@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// NG++ 0.5.0's rules past damage, ammo and colour (README.md, "What each tier does"): the weapons'
+// NG++ 0.5.0's rules past damage, ammo and colour (docs/details.md, "What each tier does"): the weapons'
 // perks at Gamma, Epsilon and Omega, the Lava Gun's Ice Gun, the armour tiers, the elite enemies,
 // the challenge modes' modifiers, overdrive and the hero's health from Omega weapons. Each perk is
 // cumulative and scales with the tier: subtle at Gamma, stronger at Epsilon, its signature at
@@ -128,7 +128,7 @@ inline constexpr float kPierceCone = 0.9f;
 inline constexpr int kFieldPulseTicks = 15;
 
 // Returns the perk of a hit of item `item` at `stage` (none for a weapon whose perks at that stage
-// need the fire, spawn or status hook points: README.md, "Needs a newer OpenRAC").
+// need the fire, spawn or status hook points: docs/details.md, "Needs a newer OpenRAC").
 HitPerk hit_perk(int item, Stage stage);
 
 // Returns the perk of a hit of the RYNO II at `tier` (tier_of: 9 Ultima): the survey's split

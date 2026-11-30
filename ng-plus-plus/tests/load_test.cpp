@@ -16,7 +16,7 @@
 // class; on 1.23 and 1.24 the guns left as the game draws them; on 1.22 nothing at all.
 //
 // The test's game holds made-up rows and texts in the game's layout (src/discs.h); the expected
-// values are the README's rules worked out for them.
+// values are docs/details.md's rules worked out for them.
 //
 // Run with the library's path: ng_plus_plus_load_test <ng_plus_plus.dylib|.so|.dll>.
 

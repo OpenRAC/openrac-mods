@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The game's pool of spawned mobys (README.md, "Why 0.4.4 asks for more room"): every bolt, shot,
+// The game's pool of spawned mobys (docs/details.md, "Why 0.4.4 asks for more room"): every bolt, shot,
 // effect and enemy copy is a moby from a pool of spare slots the level's file sets (200 to 400), and
 // a spawn with none free is lost. Interface 1.27's moby_pool_raise adds slots to the levels loaded
 // from then on, moby_pool_status counts them. Both are read from the port's table while the mods
