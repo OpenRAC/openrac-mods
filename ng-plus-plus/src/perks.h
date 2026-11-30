@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The weapons' perks in the game (README.md, "What each tier does"; the rules are perk_rules.h's).
+// The weapons' perks in the game (docs/details.md, "What each tier does"; the rules are perk_rules.h's).
 //
 // How a perk deals its damage: OpenRAC's moby_hit is rac1's only before 1.29 (rac2's port had no
 // post_hit and never ran the update gate, as of develop 6825416d5), so the mod posts its extra hits as the game

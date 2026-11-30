@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// NG++ 0.5.1's weapon tuning rules (README.md, "Weapon tuning"): the Tesla Claw's steady hits, the
+// NG++ 0.5.1's weapon tuning rules (docs/details.md, "Weapon tuning"): the Tesla Claw's steady hits, the
 // Zodiac's boss damage and the decoy's health. The game's code behind each is in
 // plans/ngpp/051-research.md of the swarm notes, summed up at each rule.
 //
@@ -34,7 +34,7 @@ inline constexpr int kTeslaHitTicks = 6;
 inline constexpr float kTeslaShare = 0.15f;
 
 // Returns the damage a second of the steady claw over the game's claw (one hit of 1 every
-// `game_frames`), for the README's and the tests' numbers.
+// `game_frames`), for docs/details.md's and the tests' numbers.
 float tesla_gain(float game_frames);
 
 // ---- Zodiac (item 43, its gun class 3784) ----

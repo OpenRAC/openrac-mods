@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The space combat missions across new games (README.md, "The ship"): Feltzin's, Hrugis's and
+// The space combat missions across new games (docs/details.md, "The ship"): Feltzin's, Hrugis's and
 // Gorn's missions (and Wupash's ship code) get more waves of enemy ships, tougher ships and more
 // elites with each challenge mode, and the ship's tiers (ship_upgrades.h) land their damage here.
 //

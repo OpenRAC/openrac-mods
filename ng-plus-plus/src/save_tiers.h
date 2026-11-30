@@ -29,7 +29,7 @@ using Levels = std::array<std::uint8_t, kItems>;
 // ---- The book's layout ----
 
 // The first line of tiers.txt in the book's layout now: the RYNO II's path Heavy, Alpha to Omega,
-// Ultima (README.md, "RYNO II") and the Zodiac's Heavy, Mega, Ultra, Alpha to Omega, Ultima. A book
+// Ultima (docs/details.md, "RYNO II") and the Zodiac's Heavy, Mega, Ultra, Alpha to Omega, Ultima. A book
 // without a marker is layout 1, whose RYNO II went Heavy, Ultima, Alpha to Omega, Omega Prime; one
 // marked "ngpp-tiers 2" is layout 2, whose Zodiac went Alpha to Omega; "ngpp-tiers 3" is layout 3
 // (0.6.14 to 0.6.17), whose Zodiac already had its Mega and Ultra but whose RYNO II went Heavy,

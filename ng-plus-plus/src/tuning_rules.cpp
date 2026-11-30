@@ -2,7 +2,7 @@
 // Copyright (c) 2026 the OpenRAC contributors
 //
 // NG++ 0.5.1's weapon tuning rules (tuning_rules.h). The tables below are the mod's balance:
-// change them here and in README.md's tables.
+// change them here and in docs/details.md's tables.
 
 #include "tuning_rules.h"
 

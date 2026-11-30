@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# NG++ (README.md): the mod's library (C++17, on the SDK's openrac/mod.hpp) and its tests.
+# NG++ (docs/details.md): the mod's library (C++17, on the SDK's openrac/mod.hpp) and its tests.
 #
 # Everything but the entry point is a static library of its own, so the tests can link the parts
 # they test: the rules and the book alone, the text resolver's substitution, and the built library

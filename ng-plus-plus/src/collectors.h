@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The collectors pay more each new game (README.md): Tabora's mystic, who buys crystals, and
+// The collectors pay more each new game (docs/details.md): Tabora's mystic, who buys crystals, and
 // Grelbin's trader, who buys moonstones, pay the run scale (bolt_rules.h: x1.5, x2.5, x4, x6 from
 // the second challenge mode) times the game's price, so they keep up with the tiers' prices.
 //

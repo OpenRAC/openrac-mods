@@ -2,7 +2,7 @@
 // Copyright (c) 2026 the OpenRAC contributors
 //
 // NG++'s perk, armour and elite rules (perk_rules.h). The tables below are the mod's balance:
-// change them here and in README.md's tables.
+// change them here and in docs/details.md's tables.
 
 #include "perk_rules.h"
 

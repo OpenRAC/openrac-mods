@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// NG++'s bolt rules, apart from the game (README.md, "Platinum and obsidian bolts and bolt
+// NG++'s bolt rules, apart from the game (docs/details.md, "Platinum and obsidian bolts and bolt
 // scaling"): how much more a drop pays in each challenge mode run, how much more a tough enemy
 // pays, how much of a drop comes as platinum and obsidian bolts, and the split of a drop into gold,
 // platinum and obsidian coins.

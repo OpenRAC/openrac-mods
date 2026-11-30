@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// NG++'s rules, apart from the game (README.md): the steps every weapon gets past its last real
+// NG++'s rules, apart from the game (docs/details.md): the steps every weapon gets past its last real
 // version, what each costs or needs and what it gives, and the enemies' curve across new games.
 //
 // Each weapon keeps its last real version in the game; the mod adds steps on top of it, counted by
@@ -193,7 +193,7 @@ std::string display_name(std::string_view base, Kind kind, int level);
 
 // Returns how much more health the enemies have in challenge mode cycle `cycle` (the save's
 // counter: 0 the first game, 1 the first challenge mode, which the game balances itself): 1.0 up to
-// cycle 1, past it a curve in step with the tiers a player has by then (README.md). `strength`
+// cycle 1, past it a curve in step with the tiers a player has by then (docs/details.md). `strength`
 // scales what is added past 1.0 (1.0 the curve as it is, 0 none).
 float enemy_health(int cycle, float strength);
 

@@ -28,7 +28,7 @@ constexpr int kThreeCopiesCycle = 4;
 // them (the port keeps 128 itself; this is the mod's own, above it, with the pool's status).
 constexpr int kKeepFree = 160;
 
-// The per-planet table (README.md, "More enemies"; filled from hidden test runs of each level).
+// The per-planet table (docs/details.md, "More enemies"; filled from hidden test runs of each level).
 constexpr CopyEntry kCopyTable[] = {
     // Aranos.
     {0, 2460, 3, "Aranos: enemy (class 2460)"},

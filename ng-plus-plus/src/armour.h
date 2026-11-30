@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The armour tiers (README.md, "Armor tiers"): past the game's best armour (Carbonox, armour 4,
+// The armour tiers (docs/details.md, "Armor tiers"): past the game's best armour (Carbonox, armour 4,
 // which the hero's damage reads from g_player_stats +0x18), eight tiers, Alpha Armor to Omega
 // Armor, sold at the armour vendor after Carbonox (armour_vendor.h). Each takes a share off every
 // hit on the hero on top of the game's armour, and from Gamma shocks the enemies near him when he

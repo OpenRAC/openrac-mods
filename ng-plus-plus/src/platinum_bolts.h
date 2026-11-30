@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// Platinum and obsidian bolts and bolt scaling (README.md): from challenge mode's second run, every
+// Platinum and obsidian bolts and bolt scaling (docs/details.md): from challenge mode's second run, every
 // drop pays more (bolt_rules.h's run scale and toughness), and part of it comes as platinum coins,
 // the game's own coins drawn as platinum and worth five times as much, and from then on, as hints
 // that grow with each run and the kill streak, as obsidian coins worth 25 times (OpenRAC 1.24).
