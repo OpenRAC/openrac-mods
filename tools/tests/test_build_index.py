@@ -358,9 +358,93 @@ class Builder(unittest.TestCase):
         warnings = []
         b.check_dependencies(mods, warnings.append)
         self.assertEqual(sorted(mods), ["a", "b", "d"])
-        self.assertEqual(mods["a"]["versions"][0]["conflicts"], [{"id": "b"}])
-        self.assertEqual(mods["d"]["versions"][0]["conflicts"], [])
-        self.assertIn("a: 1.0.0: conflicts with no-such-mod dropped (not in the index)", warnings)
+        # Kept: a player may still have a delisted mod installed.
+        self.assertEqual(mods["a"]["versions"][0]["conflicts"], [{"id": "b"}, {"id": "no-such-mod"}])
+        self.assertEqual(mods["d"]["versions"][0]["conflicts"], [{"id": "c"}])
+
+    def test_conflict_ids_checked_for_shape_only(self):
+        index, _, _ = self.fx.build()
+        v = mod(index, "lock-strafe")["versions"][0]
+        v["conflicts"] = [{"id": "delisted-mod"}]
+        self.assertEqual(b.validate_index(index), [])
+        v["conflicts"] = [{"id": "Bad Id"}]
+        self.assertTrue(any("bad id" in e for e in b.validate_index(index)))
+
+    # An author's own repo must not stop the hourly build for every other mod.
+
+    def head(self, data):
+        (self.fx.dir / "raw/ext-hud/HEAD/openrac-mod.json").write_bytes(data)
+
+    def test_broken_head_keeps_last_listing(self):
+        good, _, _ = self.fx.build()
+        self.fx.route(b.MEDIA_BASE + "index.json", good)
+        for data in (b"[]", b"null", b"{", b'{"id": "other"}', json.dumps(
+                {"id": "ext-hud", "version": "0.2.0", "api": "1.2", "conflicts": [{"id": "Bad Id"}]}).encode()):
+            self.head(data)
+            index, errors, warnings = self.fx.build()
+            self.assertEqual(errors, [], data)
+            self.assertEqual(mod(index, "ext-hud"), mod(good, "ext-hud"), data)
+            self.assertTrue(any(w.startswith("index/ext-hud.json: ") and w.endswith("kept its last listing")
+                                for w in warnings), (data, warnings))
+            self.assertEqual(b.validate_index(index), [])
+            _, errors, _ = self.fx.build(check=True)
+            self.assertTrue(any(e.startswith("index/ext-hud.json: ") for e in errors), (data, errors))
+
+    def test_broken_head_of_new_mod_not_listed(self):
+        self.head(b"[]")
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertNotIn("ext-hud", [m["id"] for m in index["mods"]])
+        self.assertIn("index/ext-hud.json: openrac-mod.json is not an object; not listed", warnings)
+
+    def test_release_manifest_not_an_object_skips_version(self):
+        for data in (b"[]", b'"x"', b"null"):
+            (self.fx.dir / "raw/ext-hud/v0.2.0/openrac-mod.json").write_bytes(data)
+            index, errors, warnings = self.fx.build()
+            self.assertEqual(errors, [])
+            self.assertIn("ext-hud: skipped v0.2.0: v0.2.0: openrac-mod.json is not an object", warnings)
+
+    def test_requires_itself_drops_version_not_index(self):
+        path = self.fx.dir / "raw/ext-hud/v0.2.0/openrac-mod.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), requires=[{"id": "ext-hud"}])))
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertNotIn("ext-hud", [m["id"] for m in index["mods"]])
+        self.assertIn("lock-strafe", [m["id"] for m in index["mods"]])
+        self.assertIn("dependency cycle: ext-hud -> ext-hud", warnings)
+        _, errors, _ = self.fx.build(check=True)
+        self.assertIn("dependency cycle: ext-hud -> ext-hud", errors)
+
+    def test_cycle_between_mods_breaks_only_the_cycle(self):
+        def version(v, requires=()):
+            return {"version": v, "requires": [{"id": r} for r in requires], "conflicts": []}
+        mods = {"a": {"versions": [version("2.0.0", ["b"]), version("1.0.0")]},
+                "b": {"versions": [version("1.0.0", ["a"])]},
+                "c": {"versions": [version("1.0.0", ["b"])]}}
+        self.assertEqual(b.find_cycle(mods), ["a", "b", "a"])
+        reported, warnings = [], []
+        b.break_cycles(mods, reported.append, warnings.append)
+        self.assertEqual(reported, ["dependency cycle: a -> b -> a"])
+        # a keeps 1.0.0; b and c, which only had versions in or after the cycle, are gone.
+        self.assertEqual({m: [v["version"] for v in x["versions"]] for m, x in mods.items()}, {"a": ["1.0.0"]})
+
+    def test_type_follows_the_newest_release(self):
+        path = self.fx.dir / "raw/ext-hud/v0.2.0/openrac-mod.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), format=1)))  # a data mod now
+        index, errors, _ = self.fx.build()
+        self.assertEqual(errors, [])
+        m = mod(index, "ext-hud")
+        self.assertEqual((m["type"], m["versions"][0]["api"]), ("data", None))
+        self.assertEqual(b.validate_index(index), [])
+
+    def test_archive_too_large_to_scan_is_held(self):
+        hold = {"cache": {}, "scans": 5}
+        v = {"tag": "v1.0.0", "platforms": {"linux-x86_64": {"asset": "x.zip", "sha256": "0" * 64,
+                                                             "size": b.SCAN_LIMIT + 1}}}
+        got = b.version_scan({"id": "big", "repo": "https://github.com/a/big"}, v, None, hold)
+        self.assertEqual(got, ([], [b.TOO_BIG]))
+        self.assertEqual(hold["scans"], 5)  # nothing downloaded, nothing spent
+        self.assertEqual(hold["cache"]["big@v1.0.0"]["danger"], [b.TOO_BIG])
 
     def test_pack_settings_checked_against_the_manifest(self):
         self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
