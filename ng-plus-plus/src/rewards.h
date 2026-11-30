@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// Prizes and prices that keep up with the richer new games (README.md, "Prizes and prices"): from
+// Prizes and prices that keep up with the richer new games (docs/details.md, "Prizes and prices"): from
 // the second challenge mode the hoverbike races' and the arenas' prizes pay the run scale
 // (bolt_rules.h: x1.5, x2.5, x4, x6, Generous half as much again), and the characters who sell
 // for bolts ask half the run scale's rise (x1.25, x1.75, x2.5, x3.5).

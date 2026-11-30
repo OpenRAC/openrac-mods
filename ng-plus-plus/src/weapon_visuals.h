@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The tiers' look on the weapons' own mobys (README.md, "How each weapon looks"): the gun in hand,
+// The tiers' look on the weapons' own mobys (docs/details.md, "How each weapon looks"): the gun in hand,
 // its shots, bombs, blasts, bots and turrets, and the Shield Charger's shield. Each tick, every live
 // moby of a weapon's classes (kVisualClasses) whose weapon wears a tier is drawn with OpenRAC's
 // energy material (interface 1.25) in the tier's colour (tiers.h's effect_rgb, Omega's rainbow and

@@ -12,7 +12,7 @@
 namespace ng_plus_plus {
 namespace {
 
-// clang-format off: one step per row, so the columns read as the README's table.
+// clang-format off: one step per row, so the columns read as docs/details.md's table.
 // The eight tiers: buy, then level. A bought tier's price is price()'s, from the weapon's Mega.
 constexpr Step kTierSteps[kTiers] = {
     {"Alpha",   How::Buy, 0,      1.50f, 1.10f, Tint::Lime},

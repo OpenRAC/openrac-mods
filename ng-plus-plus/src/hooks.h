@@ -4,7 +4,7 @@
 // The hook points NG++ takes that the SDK it builds against does not name yet, in the form of
 // openrac/games/rac2.hpp's types, and the port's text slots. OpenRAC added the vendor's and the
 // text's after SDK 1.14.6 and the bolts' in 1.23 (a `hook` row in each rac2 disc's libraries.tsv);
-// an OpenRAC without them still loads the mod, which then goes without what they give (README.md,
+// an OpenRAC without them still loads the mod, which then goes without what they give (docs/details.md,
 // "Not yet").
 
 #pragma once

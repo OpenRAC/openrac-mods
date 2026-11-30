@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// NG++ for Going Commando (README.md): the mod's entry point. It checks the disc, makes the mod's
+// NG++ for Going Commando (docs/details.md): the mod's entry point. It checks the disc, makes the mod's
 // state and takes the hook points, each handed to the part that owns it:
 //
 //   tiers.h        the rules: steps, prices, experience, damage, ammo, tints, the enemies' curve

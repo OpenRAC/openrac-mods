@@ -5,7 +5,7 @@
 // a drop's scale, the platinum and obsidian shares, the scaled amount and the split into gold,
 // platinum and obsidian coins.
 //
-// Expected values are the README's tables ("Platinum and obsidian bolts and bolt scaling") and
+// Expected values are docs/details.md's tables ("Platinum and obsidian bolts and bolt scaling") and
 // their arithmetic.
 
 #include <array>

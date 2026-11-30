@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The armour tiers at the armour vendor (README.md, "Armor tiers"). The armour vendor is the weapon
+// The armour tiers at the armour vendor (docs/details.md, "Armor tiers"). The armour vendor is the weapon
 // vendor's menu in mode 3: its list (rac2.armor_vendor.build_list) is rows {name, price, armour}, the game's armours above the one
 // worn; with Carbonox worn it has none, and the next tier is its row. The row's armour is 4, so the
 // game's own preview (rac2.vendor.preview) shows Ratchet in Carbonox, which the armour tiers repaint

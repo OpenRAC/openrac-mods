@@ -96,7 +96,7 @@ constexpr float kSplitYaw = 0.35f;
 constexpr float kEndClear = 2.0f;
 constexpr float kScatterClear = 1.0f;
 
-// The Gravity Bomb's mini bombs scatter a third of a second after its blast (README.md).
+// The Gravity Bomb's mini bombs scatter a third of a second after its blast (docs/details.md).
 constexpr int kGravityScatterTicks = 20;
 
 // How far (on the ground plane) from the hero a rocket of `oclass` lives: the game removes a

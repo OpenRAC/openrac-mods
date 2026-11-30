@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The perks that need OpenRAC 1.29's weapon calls (weapon_api.h; README.md, "What each tier
+// The perks that need OpenRAC 1.29's weapon calls (weapon_api.h; docs/details.md, "What each tier
 // does"): more shots of each weapon whose shot is a moby, fired again by the game's own spawn
 // (weapon_refire); what a shot does as it ends (on_shot_end): the RYNO II's split homing rockets,
 // the Gravity Bomb's and the Bomb Glove's mini bombs, the Seeker Gun's seekers seeking again, the
