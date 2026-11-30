@@ -1,6 +1,7 @@
-"""The flight to the museum: its planet picture (the globe the ship flies to, 128x128) and caption
-(256x32), drawn here. The port shows them on the flight in place of the template planet's
-(flight_picture.png and flight_caption.png in the level's textures)."""
+"""The museum's own pictures, drawn here: on the flight there its planet (the globe the ship flies
+to, 128x128) and caption (256x32), and on the ship's planet list a view of the island (512x128).
+The port shows them in place of the template planet's (flight_picture.png, flight_caption.png and
+ship_picture.png in the level's textures)."""
 
 import math
 from pathlib import Path
@@ -77,11 +78,62 @@ def picture():
     return img
 
 
+def ship_picture():
+    """The island from the sea: jungle towers far off, the museum on its hill, the sea in front.
+    The list shows about the left 300 columns, so the island stands there; the rest goes on."""
+    w, h = 512, 128
+    horizon = 86
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    rgb = np.array([96, 156, 214], np.float32) + (np.array([206, 228, 236], np.float32)
+                                                  - [96, 156, 214]) * (y / horizon).clip(0, 1)[..., None]
+    noise = textures.fractal(512, 74, octaves=5, base=6)
+    # Far jungle towers, hazy.
+    far = horizon - 14 - 30 * noise[40, x.astype(int)] ** 2.2
+    hazy = np.array([112, 150, 140], np.float32)
+    rgb[(y >= far) & (y < horizon)] = hazy
+    # The island: a green hill under the museum, rock at its foot.
+    cx = 150.0
+    hill = horizon - 34 * np.exp(-((x - cx) / 70.0) ** 2) - 6 * noise[90, x.astype(int)]
+    land = (y >= hill) & (y < horizon)
+    shade = (0.75 + 0.35 * noise[(y.astype(int) * 3) % 512, x.astype(int) % 512])[..., None]
+    rgb[land] = (np.array([62, 124, 52], np.float32) * shade)[land]
+    rock = land & (y > horizon - 6)
+    rgb[rock] = (np.array([96, 88, 80], np.float32) * shade)[rock]
+    # The sea, darker away from the shore, with glints.
+    sea = y >= horizon
+    depth = ((y - horizon) / (h - horizon)).clip(0, 1)[..., None]
+    water = np.array([58, 140, 170], np.float32) + (np.array([24, 70, 120], np.float32) - [58, 140, 170]) * depth
+    rgb[sea] = water[sea]
+    # Glints: short streaks along the waves, fewer further down.
+    dots = np.random.default_rng(75).random((h, w // 6 + 2))
+    streak = dots[y.astype(int), (x.astype(int) + y.astype(int) * 5 % 6) // 6]
+    glint = sea & (streak > 0.9 + 0.08 * depth[..., 0])
+    rgb[glint] = rgb[glint] * 0.4 + np.array([230, 240, 245]) * 0.6
+    img = Image.fromarray(rgb.clip(0, 255).astype(np.uint8), "RGB")
+    d = ImageDraw.Draw(img)
+    # The museum: wooden walls, a thatched roof, the gold sign.
+    top = int(horizon - 34)
+    d.rectangle([cx - 26, top - 12, cx + 26, top + 2], fill=(132, 88, 52))
+    d.polygon([(cx - 32, top - 12), (cx, top - 30), (cx + 32, top - 12)], fill=(196, 160, 92))
+    d.rectangle([cx - 10, top - 9, cx + 10, top - 3], fill=(244, 196, 74))
+    for k in (-18, 14):
+        d.rectangle([cx + k, top - 8, cx + k + 4, top - 2], fill=(52, 36, 24))
+    # Two palms on the shore.
+    for px in (cx - 52, cx + 48):
+        d.line([(px, horizon - 6), (px + 4, horizon - 26)], fill=(110, 80, 50), width=3)
+        for a in (-150, -110, -60, -20):
+            r = math.radians(a)
+            d.line([(px + 4, horizon - 26), (px + 4 + 12 * math.cos(r), horizon - 26 + 6 * math.sin(r) + 5)],
+                   fill=(40, 110, 46), width=3)
+    return img
+
+
 def write(folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     picture().save(folder / "flight_picture.png")
     caption().save(folder / "flight_caption.png")
+    ship_picture().save(folder / "ship_picture.png")
 
 
 if __name__ == "__main__":
