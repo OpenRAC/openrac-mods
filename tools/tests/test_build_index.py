@@ -348,6 +348,20 @@ class Builder(unittest.TestCase):
         self.assertNotIn("starter-pack", [m["id"] for m in index["mods"]])
         self.assertTrue(any("no-such-mod" in w for w in warnings))
 
+    def test_conflict_with_unlisted_mod_keeps_version(self):
+        def version(requires=(), conflicts=()):
+            return {"version": "1.0.0", "requires": list(requires), "conflicts": list(conflicts)}
+        mods = {"a": {"versions": [version(conflicts=[{"id": "b"}, {"id": "no-such-mod"}])]},
+                "b": {"versions": [version()]},
+                "c": {"versions": [version(requires=[{"id": "gone"}])]},
+                "d": {"versions": [version(conflicts=[{"id": "c"}])]}}
+        warnings = []
+        b.check_dependencies(mods, warnings.append)
+        self.assertEqual(sorted(mods), ["a", "b", "d"])
+        self.assertEqual(mods["a"]["versions"][0]["conflicts"], [{"id": "b"}])
+        self.assertEqual(mods["d"]["versions"][0]["conflicts"], [])
+        self.assertIn("a: 1.0.0: conflicts with no-such-mod dropped (not in the index)", warnings)
+
     def test_pack_settings_checked_against_the_manifest(self):
         self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
 
