@@ -377,6 +377,8 @@ codes and New games only).
 
 ## History
 
+- 2.7.4: Going Commando: leaving Maktar Nebula's arena with the Electrolyzer's challenge won but
+  no Electrolyzer (another place has it) puts the player by the taxi, not on the bridges' side.
 - 2.7.1: Going Commando: Maktar Nebula's jamming array gives its place's reward and plays its
   scene when the player has Barlow's coordinates already (the challenge is a level of its own).
 - 2.7.0: Going Commando takes the Archipelago world's logic (ArchipelagoRAC2's, No Glitches) and

@@ -1001,6 +1001,123 @@ static int hero_alive(void) {
            || (s_api->hero_pose(&pose) == OPENRAC_HOOK_OK && pose.health > 0);
 }
 
+/* ---- Maktar's arena: the way out without the Electrolyzer ----
+ *
+ * The arena's controller (class 2905) puts the player who leaves its challenge menu (Triangle, in
+ * its menu, states 6 and 7: arena_cancel_challenge_menu) on the bridges' side once the Electrolyzer's challenge
+ * (challenge 0) is won, its win count in the story's byte 0x31; else by the taxi. The bridges need
+ * the Electrolyzer. With that challenge won but the Electrolyzer not had (another place gave it),
+ * the byte reads 0 while the menu is open and can take a Triangle (pressed within its 60 ticks,
+ * PadPressedWithin(0x10, 0x3C)), from that press until the player is out: by the taxi. A Cross puts
+ * the byte back before the game reads it, and Left and Right (the list's moves and its pick read the
+ * byte too). With the
+ * Electrolyzer, the game's own way: out by the bridges. */
+#define ARENA_CONTROLLER_CLASS 2905
+#define ARENA_MENU_STATE 6u  /* and 7, the list */
+#define ARENA_WON_BYTE 0x31u
+#define ARENA_PRESS_TICKS 60u
+#define ARENA_MOBYS 2048
+
+static uint32_t s_arena_ticks;                     /* each_tick's count */
+static uint32_t s_arena_triangle = 0x80000000u;    /* the tick Triangle went down at */
+static uint32_t s_arena_cross = 0x80000000u;       /* and Cross */
+static uint8_t s_arena_buttons = 0xFF;             /* the last report's buttons (active low) */
+static uint8_t s_arena_moves = 0xFF;               /* and its d-pad byte (Right 0x20, Left 0x80) */
+static int s_arena_held = -1;                      /* the won byte while it reads 0, or -1 */
+static uint32_t s_arena_told = 0xFFFFFFFFu;        /* the Triangle the log last told of */
+
+/* The controller's state, or -1 with none in the level. */
+static int arena_state(void) {
+    static openrac_moby mobys[ARENA_MOBYS];
+    if (s_api->moby_list == NULL) {
+        return -1;
+    }
+    int n = s_api->moby_list(mobys, ARENA_MOBYS);
+    if (n > ARENA_MOBYS) {
+        n = ARENA_MOBYS;
+    }
+    for (int k = 0; k < n; ++k) {
+        if (mobys[k].oclass == ARENA_CONTROLLER_CLASS && !(mobys[k].flags & OPENRAC_MOBY_DEAD)) {
+            return (int)mobys[k].state;
+        }
+    }
+    return -1;
+}
+
+static void arena_release(void) {
+    if (s_arena_held >= 0) {
+        uint8_t* won = byte_at(s_disc->progress + ARENA_WON_BYTE);
+        if (*won == 0) {
+            *won = (uint8_t)s_arena_held;
+        }
+        s_arena_held = -1;
+    }
+}
+
+/* With a Triangle the menu can take (and no Cross it would take first), the challenge won and no
+ * Electrolyzer: the won byte reads 0 while the menu is open, until the player is out. */
+static void arena_check(int level) {
+    const int wanted = level == R2_MAKTAR && rando_on()
+                       && s_arena_ticks - s_arena_triangle <= ARENA_PRESS_TICKS
+                       && s_arena_ticks - s_arena_cross > ARENA_PRESS_TICKS;
+    if (!wanted) {
+        arena_release();
+        return;
+    }
+    const int state = arena_state();
+    if (state != (int)ARENA_MENU_STATE && state != (int)ARENA_MENU_STATE + 1) {
+        arena_release();
+        if (s_arena_told != s_arena_triangle && state > 1) {
+            char line[120];
+            snprintf(line, sizeof line, "item randomizer: Maktar's arena: Triangle, its controller in state %d", state);
+            log_line(OPENRAC_LOG_INFO, line);
+            s_arena_told = s_arena_triangle;
+        }
+        return;
+    }
+    if (s_arena_held >= 0) {
+        return;
+    }
+    uint8_t* won = byte_at(s_disc->progress + ARENA_WON_BYTE);
+    if (*won == 0 || real_owned(R2_ELECTROLYZER)) {
+        return;
+    }
+    s_arena_held = *won;
+    *won = 0;
+    if (s_arena_told != s_arena_triangle) {
+        log_line(OPENRAC_LOG_INFO, "item randomizer: Maktar's arena: no Electrolyzer, out by the taxi");
+        s_arena_told = s_arena_triangle;
+    }
+}
+
+static void arena_pad(const uint8_t* report, int size, int level) {
+    if (size < 2) {
+        return;
+    }
+    const uint8_t buttons = report[1];
+    if (!(buttons & 0x40u) && (s_arena_buttons & 0x40u)) {
+        s_arena_cross = s_arena_ticks;
+        arena_release(); /* before the game reads the Cross: the list's pick */
+    }
+    const int moved = (~report[0] & 0xA0u & s_arena_moves) != 0;
+    s_arena_moves = report[0];
+    if (!(buttons & 0x10u) && (s_arena_buttons & 0x10u)) {
+        s_arena_triangle = s_arena_ticks;
+    }
+    s_arena_buttons = buttons;
+    if (moved) {
+        arena_release(); /* Left or Right, this tick: the list's moves */
+    } else {
+        arena_check(level);
+    }
+}
+
+/* At each tick's end: held on while the menu is open after a Triangle, else the byte as it was. */
+static void arena_tick(void) {
+    ++s_arena_ticks;
+    arena_check(s_level);
+}
+
 static void pad_hook(void* user, int port, uint8_t* report, int size) {
     (void)user;
     if (port != 0) {
@@ -1009,12 +1126,13 @@ static void pad_hook(void* user, int port, uint8_t* report, int size) {
     openrac_play_status st;
     memset(&st, 0, sizeof st);
     st.size = sizeof st;
-    const int allowed = s_api->play_status(&st) == OPENRAC_HOOK_OK
-                        && st.phase == OPENRAC_PLAY_PLAYING && st.level >= 0
+    const int known = s_api->play_status(&st) == OPENRAC_HOOK_OK;
+    const int allowed = known && st.phase == OPENRAC_PLAY_PLAYING && st.level >= 0
                         && st.level != R2_SHIP_SHACK && hero_alive();
     if (ship_shortcut_report(&s_shack_keys, report, size, allowed)) {
         s_shack_pending = 1;
     }
+    arena_pad(report, size, known ? st.level : -1);
 }
 
 static void shack_tick(const openrac_play_status* st) {
@@ -1255,6 +1373,7 @@ static void start_tick(void) {
 
 static void each_tick(void* user) {
     (void)user;
+    arena_tick();
     if (s_notice_ticks > 0 && --s_notice_ticks == 0) {
         s_api->play_notice(s_mod, NULL);
     }
