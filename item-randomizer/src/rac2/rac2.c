@@ -1080,6 +1080,14 @@ static void unlock_hook(int32_t level) {
  * map's list of planets (the menu's order) is the game's own, never touched. */
 static void (*s_trigger)(uint32_t moby);
 
+/* Whether place i's scene runs on this level: its planet's, and for Maktar Nebula's jamming array
+ * (Barlow's coordinates) the Jamming Array, a level of its own the challenge is flown to. */
+static int scene_on(int i, int level) {
+    const r2_location* l = &r2_locations[i];
+    return l->level == level
+           || (level == R2_JAMMING_ARRAY && l->level == R2_MAKTAR && l->key == R2_BARLOW);
+}
+
 /* With the reward trigger's hook point (rac2.moby.item_reward_trigger.update), the planet bytes of
  * this level's places not had are off only while a trigger's update runs, then as they were (or,
  * the place had now, the player's): the ship's map is never short of a planet. */
@@ -1089,7 +1097,7 @@ static void trigger_hook(uint32_t moby) {
     if (rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
         for (int p = 0; p < 32; ++p) {
             const int i = s_coord_of[p];
-            if (i >= 0 && r2_locations[i].level == s_level && !had(i)) {
+            if (i >= 0 && scene_on(i, s_level) && !had(i)) {
                 uint8_t* on = byte_at(s_disc->map + (uint32_t)p);
                 was[p] = *on;
                 *on = 0;
@@ -1118,7 +1126,7 @@ static void coords_hold(int level) {
             continue;
         }
         uint8_t* on = byte_at(s_disc->map + (uint32_t)p);
-        if (r2_locations[i].level == level && !had(i)) {
+        if (scene_on(i, level) && !had(i)) {
             *on = 0;
         } else if (*on == 0 && planet_had(p)) {
             *on = 1;

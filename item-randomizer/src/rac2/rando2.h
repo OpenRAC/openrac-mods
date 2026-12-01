@@ -85,6 +85,7 @@ enum {
     R2_DAMOSEL = 18,
     R2_YEEDIL = 20,
     R2_SHIP_SHACK = 24,
+    R2_JAMMING_ARRAY = 26, /* Maktar Nebula's challenge, a level of its own */
     R2_LEVEL_COUNT = 31,
 };
 

@@ -377,6 +377,8 @@ codes and New games only).
 
 ## History
 
+- 2.7.1: Going Commando: Maktar Nebula's jamming array gives its place's reward and plays its
+  scene when the player has Barlow's coordinates already (the challenge is a level of its own).
 - 2.7.0: Going Commando takes the Archipelago world's logic (ArchipelagoRAC2's, No Glitches) and
   its options: platinum bolts (with Mandatory items on platinum bolts), both vendors as slots, the
   extra spaceship challenges, Starting weapons and the game tweaks, and the Ship Shack buttons.
