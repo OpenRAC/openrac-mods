@@ -136,6 +136,12 @@ static void game_giver(uint32_t moby) {
     }
 }
 
+/* The game's New Game: what the port's rac2.save.new_game goes on to. */
+static int s_new_games;
+static void game_new_game(void) {
+    ++s_new_games;
+}
+
 /* ---- the host ---- */
 
 static void host_log(openrac_mod* mod, int level, const char* text) {
@@ -179,10 +185,17 @@ static int host_hook(openrac_mod* mod, const char* name, const char* signature, 
     s_hooks[s_hook_count].signature = signature;
     s_hooks[s_hook_count].replacement = replacement;
     ++s_hook_count;
-    *original = strcmp(name, "rac2.item.give") == 0    ? (void*)game_give
-                : strcmp(name, "rac2.item.equip") == 0 ? (void*)game_equip
-                                                       : (void*)game_giver;
+    *original = strcmp(name, "rac2.item.give") == 0       ? (void*)game_give
+                : strcmp(name, "rac2.item.equip") == 0    ? (void*)game_equip
+                : strcmp(name, "rac2.save.new_game") == 0 ? (void*)game_new_game
+                                                          : (void*)game_giver;
     return OPENRAC_HOOK_OK;
+}
+/* A port with the hook point rac2.save.new_game (OpenRAC 1.1.1): hook_entry finds it. */
+static void* host_hook_entry(const char* name, const char* signature) {
+    return strcmp(name, "rac2.save.new_game") == 0 && strcmp(signature, "void()") == 0
+               ? (void*)game_new_game
+               : NULL;
 }
 static int host_on_frame(openrac_mod* mod, openrac_frame_fn fn, void* user) {
     (void)mod, (void)user;
@@ -610,6 +623,67 @@ static void new_games_only(openrac_mod_load_fn load, openrac_mod* mod, const r2_
     s_new_game_only = 0;
 }
 
+/* A port with rac2.save.new_game: a new game made at the title's memory card prompt is saved to
+ * the card before its first level, so its clock is stamped; New Game tags it before that save, so
+ * the save carries the tag. A save loaded (no New Game) stays the game's own. */
+static void new_game_on_card(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    memset(s_memory, 0, MEMORY_SIZE);
+    s_hook_count = 0;
+    s_frame = NULL;
+    s_failed[0] = 0;
+    s_new_game_only = 1;
+    s_seed = "going commando";
+    openrac_api api = make_api(disc->version);
+    api.hook_entry = host_hook_entry;
+    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && s_hook_count == 15 && s_frame != NULL);
+    void (*new_game)(void) = (void (*)(void))hook_named("rac2.save.new_game");
+    CHECK(new_game != NULL);
+    if (s_frame == NULL || new_game == NULL) {
+        return;
+    }
+    const rando_options o = {s_seed, 1, 1, 0, 0, 1, 1, "standard"};
+    rando_settings st;
+    rando_settings_of(&o, NULL, 0, &st);
+    st.pools &= (uint8_t)(POOL_GADGETS | POOL_WEAPONS | POOL_VENDOR);
+    st.keep_start = 1;
+    r2_plan plan;
+    CHECK(r2_solve(&st, &plan) == 0);
+    char code[RANDO_CODE_SIZE];
+    rando_encode(&plan.settings, code);
+    const uint32_t tag = rando_seed_tag(code);
+
+    // A save loaded: stamped clock, no tag, no New Game: never tagged.
+    game_state(1, 0);
+    tick(1, 10);
+    CHECK(get32(MARK_TAG) == 0);
+
+    // New Game tags the game at once, before the game saves it to the card (its clock stamped)
+    // ahead of the first level: the save carries the tag.
+    s_new_games = 0;
+    game_state(0, 0);
+    new_game();
+    CHECK(s_new_games == 1); /* the game's own New Game ran */
+    CHECK(get32(MARK_TAG) == tag);
+    static const uint8_t k_stamped[8] = {0, 0x08, 0x21, 0, 0, 0x02, 0x12, 0x26};
+    memcpy(s_memory + s_disc->clock, k_stamped, 8);
+    const uint32_t saved_tag = get32(MARK_TAG); /* what the card's save holds */
+    tick(0, 11);
+    CHECK(get32(MARK_TAG) == tag);
+    CHECK(get32(STOCK_TABLE + 4u) == (uint32_t)plan.stock[0]);
+
+    // That save loaded (stamped clock, the tag it carries): the seed's game.
+    game_state(1, saved_tag);
+    tick(1, 12);
+    CHECK(get32(MARK_TAG) == tag && get32(STOCK_TABLE + 4u) == (uint32_t)plan.stock[0]);
+
+    // Then an untagged save loaded: not taken over.
+    game_state(1, 0);
+    tick(1, 13);
+    CHECK(get32(MARK_TAG) == 0 && vendor_is_games());
+    s_new_game_only = 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: rac2_load_test <library>\n");
@@ -636,6 +710,7 @@ int main(int argc, char** argv) {
     for (size_t d = 0; d < sizeof k_r2_discs / sizeof k_r2_discs[0]; ++d) {
         play_disc(load, mod, &k_r2_discs[d]);
         new_games_only(load, mod, &k_r2_discs[d]);
+        new_game_on_card(load, mod, &k_r2_discs[d]);
     }
 
     if (s_failures == 0) {

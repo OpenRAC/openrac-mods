@@ -45,9 +45,13 @@
  *
  * New games only (the setting new_game_only, on by default): the mod changes a game only when its
  * progress carries this seed's tag, so a playthrough started without it is never randomized partway.
- * A new game gets the tag at its first tick in a level: New Game (NewGameInit) unpacks the disc's
- * own starting save, whose clock (chunk 4, stamped by the game each time it saves) is zero, and no
- * save on a card has a zero clock. A save loaded brings its own tag (or none) with its chunk 5.
+ * Where the port has the hook point rac2.save.new_game (OpenRAC 1.1.1), New Game tags the game
+ * itself: a new game made at the title's memory card prompt is saved to the card before its first
+ * level, so its clock (chunk 4, stamped by the game each time it saves) cannot tell it from a save,
+ * and tagged before that save, the save carries the tag. On an older port a new game gets the tag
+ * at its first tick in a level when its clock is zero (New Game, NewGameInit, unpacks the disc's
+ * own starting save, whose clock is zero). A save loaded brings its own tag (or none) with its
+ * chunk 5.
  * Without the tag (a game started without the mod, or with another seed) every hook hands the
  * game its own routine and the vendor keeps its table; the log says why, once. With the setting
  * off a save with no tag is taken over from where it is, as before 2.4.0.
@@ -98,6 +102,8 @@ static uint32_t s_stock_loads = 0xFFFFFFFFu; /* the program load the vendor's ta
 static int s_stock_written;                  /* the table holds a seed's levels */
 static int s_stock_on = -1;                  /* whether the last stocking had the vendor shuffled */
 static int s_new_game_only;                  /* the setting: only a game the seed's tag marks */
+static void (*s_new_game)(void);             /* the game's New Game (rac2.save.new_game), or null */
+static int s_new_game_started;               /* New Game ran since the last tick in a level */
 static uint32_t s_own_tag;                   /* this game's own seed's tag (a party's host's aside) */
 static uint32_t s_told_tag;                  /* the tag the log last spoke of */
 static int s_told = -1;                      /* what the log last said of it (GATE_*), -1 nothing */
@@ -212,6 +218,15 @@ static void gate_tell(int what, uint32_t tag) {
  * the setting off, so does a game with none. Then the log says what the game in progress is. */
 static void gate_tick(void) {
     const uint32_t tag = get32(MARK_TAG);
+
+    // New Game tagged it already (new_game_hook): only the log is left.
+    if (s_new_game_started) {
+        s_new_game_started = 0;
+        if (tag_ours(tag)) {
+            gate_tell(GATE_NEW, tag);
+            return;
+        }
+    }
 
     if (tag == 0 && (never_saved() || !s_new_game_only)) {
         set32(MARK_TAG, seed_tag());
@@ -487,6 +502,18 @@ static void endako_sets(void) {
     }
 }
 
+/* New Game (rac2.save.new_game): the game reset from the disc's starting save for a new campaign,
+ * before its first level. A new game made at the title's memory card prompt is saved to the card
+ * right after (its clock stamped), so it is tagged here, before that save: the save carries the
+ * tag, and loading it goes on with the seed. Loading a save does not call it. */
+static void new_game_hook(void) {
+    s_new_game();
+    if (get32(MARK_TAG) == 0) {
+        set32(MARK_TAG, seed_tag());
+        s_new_game_started = 1;
+    }
+}
+
 static void each_tick(void* user) {
     (void)user;
     if (s_notice_ticks > 0 && --s_notice_ticks == 0) {
@@ -736,6 +763,17 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
     }
 
     if (shuffles || rules || (s_plan.settings.pools & POOL_VENDOR)) {
+        // New Game, where this port has its hook point: asked of hook_entry first, as taking one
+        // the port lacks refuses the whole mod (OpenRAC 1.1.0 has none).
+        s_new_game = NULL;
+        s_new_game_started = 0;
+        if (api->api_minor >= 21 && api->hook_entry != NULL
+            && api->hook_entry("rac2.save.new_game", "void()") != NULL
+            && api->hook(mod, "rac2.save.new_game", "void()", (void*)new_game_hook,
+                         (void**)&s_new_game)
+                   != OPENRAC_HOOK_OK) {
+            return 1;
+        }
         api->on_frame(mod, each_tick, NULL);
     }
 

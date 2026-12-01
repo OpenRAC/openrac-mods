@@ -307,9 +307,13 @@ The spoiler log is `spoiler-rac2-<code>.txt` in the mod's data folder; a blank s
   `0x1395B8 + 0xC0`..`+0xC7` on NTSC-U, `0x139638 + 0xC0` on PAL: the seed's tag and a bit per place), so a new game starts with none and
   a loaded save carries its own.
 - New games only: a game is changed only when its progress has this seed's tag. A new game gets it
-  at its first tick in a level: New Game unpacks the disc's own starting save, whose clock (chunk 4,
-  stamped by the game each time it saves) is zero on all three discs, and no save on a card has a
-  zero clock. A save with no tag, or another seed's, is the game's own: every hook hands the game its
+  as New Game makes it, where OpenRAC has the hook point `rac2.save.new_game` (OpenRAC 1.1.1): a
+  new game made at the title's memory card prompt is saved to the card before its first level, so
+  the clock (chunk 4, stamped by the game each time it saves) cannot tell it from a save. Up to
+  2.6.18 the clock was the only test, and such a new game played as the game does. On an older
+  OpenRAC (no such hook point) the clock is still the test: New Game unpacks the disc's own
+  starting save, whose clock is zero on all three discs, and the first tick in a level with a zero
+  clock tags it. A save with no tag, or another seed's, is the game's own: every hook hands the game its
   routine and the vendor keeps its table.
 
 **Not yet.** Platinum bolts, Nanotech Boosts and the coordinates in the pools (Ratchet & Clank's gold
