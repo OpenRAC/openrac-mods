@@ -61,6 +61,7 @@
     "rac2.moby.race_controller.update",
     "rac2.moby.mapper_return.update",
     "rac2.moby.hypnomatic_maker.update",
+    "rac2.planet.unlock",
     "rac1.moby.item_offer.update",
     "rac1.save.update_state",
     "rac1.save.restore_data",

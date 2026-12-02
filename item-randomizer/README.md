@@ -297,8 +297,13 @@ The spoiler log is `spoiler-rac2-<code>.txt` in the mod's data folder; a blank s
   that place had now; it is taken back and the reward given.
 - Each level's start gives back any reward had that is missing (not in Aranos Prison, whose cell
   takes the packs away on purpose).
-- The vendor's table (the planet each weapon comes on sale from) is level data: each level's program
-  brings the game's own again, so the mod writes the seed's into it at every program load.
+- The vendor sells what its list holds (`g_inventoryOrder`, kept with the save). At each level's
+  load the game adds to it every weapon whose table level is at most the level loaded, before any
+  tick, from the table the level's program has just brought: the game's own (up to 2.6.18 the mod
+  only wrote the seed's table, too late, so the vendor kept the game's weapons). The mod now puts
+  the list right in `rac2.planet.unlock`, which the load calls right after: of the sixteen vendor
+  weapons, those owned and those whose seed level is at most the highest level on the ship's map.
+  So a weapon comes on sale once its planet is on the map, as in Ratchet & Clank.
 - In a party (the multiplayer mod), the host's seed counts, as in Ratchet & Clank: the host's game
   publishes its seed's code, and each member's game plays that placement until the party goes, then
   its own again. These all need an OpenRAC whose Going Commando gives the mods its play calls before

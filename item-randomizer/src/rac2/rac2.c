@@ -481,6 +481,91 @@ static void stock_vendor(uint32_t loads) {
     s_stock_written = shuffled;
 }
 
+/* The vendor's list (g_inventoryOrder): what the vendor sells is read from it, not from the
+ * table. At each level's load the game adds to it every weapon whose table level is at most the
+ * level loaded (level_grant_starting_items, in level_init_systems), and the list is kept with the
+ * save. That runs before any tick, with the table the level's program has just brought, the
+ * game's own: so the mod puts the list right just after it, in Planet_Unlock, which the level's
+ * load calls next for the level loaded (and coordinate sellers and story scenes call too). */
+#define VENDOR_SLOTS 32
+#define MAP_LEVELS 28
+
+static void (*s_unlock)(int32_t level); /* the game's Planet_Unlock (rac2.planet.unlock) */
+
+/* The highest level on the ship's map, at least `level`. */
+static int highest_level(int level) {
+    const uint8_t* flags = byte_at(s_disc->map_flags);
+    int top = level;
+
+    for (int l = MAP_LEVELS - 1; l > top; --l) {
+        if (flags[l] != 0) {
+            top = l;
+            break;
+        }
+    }
+    return top;
+}
+
+/* The vendor weapon's row in the table, -1 for an item that is not one. */
+static int vendor_row(int item) {
+    for (int k = 0; k < R2_VENDOR_COUNT; ++k) {
+        if (r2_vendor_stock[k].item == item) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+/* The list as the seed's table would have made it, up to `top`: of the sixteen vendor weapons,
+ * one owned or whose seed level is at most `top` is in it (as the game puts it: 0x40 when owned),
+ * the others are not; every other entry stays, in its order, and the list ends with 0xFF, with no
+ * hole (the vendor reads up to the first). Doing it again changes nothing. */
+static void vendor_list_set(int top) {
+    uint8_t* list = byte_at(s_disc->vendor_list);
+    uint8_t kept[VENDOR_SLOTS];
+    int n = 0;
+
+    for (int i = 0; i < VENDOR_SLOTS; ++i) {
+        const int item = list[i] & 0x3F;
+        const int k = vendor_row(item);
+
+        if (list[i] != 0xFF
+            && (k < 0 || *owned(item) != 0 || (int)s_plan.stock[k] <= top)) {
+            kept[n++] = list[i];
+        }
+    }
+
+    for (int k = 0; k < R2_VENDOR_COUNT && n < VENDOR_SLOTS; ++k) {
+        const int item = r2_vendor_stock[k].item;
+        int in = 0;
+
+        if ((int)s_plan.stock[k] > top) {
+            continue;
+        }
+        for (int i = 0; i < n; ++i) {
+            in |= (kept[i] & 0x3F) == item;
+        }
+        if (!in) {
+            kept[n++] = (uint8_t)(item | (*owned(item) != 0 ? 0x40 : 0));
+        }
+    }
+
+    for (int i = 0; i < VENDOR_SLOTS; ++i) {
+        list[i] = i < n ? kept[i] : 0xFF;
+    }
+}
+
+/* Planet_Unlock: after the game's own (at a level's load, right after it filled the vendor's list
+ * from its own table), the list the seed's table would have made. */
+static void unlock_hook(int32_t level) {
+    s_unlock(level);
+
+    if (level >= 0 && level < MAP_LEVELS && rando_on()
+        && (s_plan.settings.pools & POOL_VENDOR) != 0) {
+        vendor_list_set(highest_level(level));
+    }
+}
+
 /* The four Endako sets itself: one the player does not hold is its location had now. */
 static void endako_sets(void) {
     static const int items[] = {R2_GRINDBOOTS, R2_HELI_PACK, R2_THRUSTER_PACK, R2_HYDRO_PACK};
@@ -772,6 +857,12 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
             && api->hook(mod, "rac2.save.new_game", "void()", (void*)new_game_hook,
                          (void**)&s_new_game)
                    != OPENRAC_HOOK_OK) {
+            return 1;
+        }
+        // The vendor's list, put right after each level's load fills it (vendor_list_set).
+        if (api->hook(mod, "rac2.planet.unlock", "void(i32)", (void*)unlock_hook,
+                      (void**)&s_unlock)
+            != OPENRAC_HOOK_OK) {
             return 1;
         }
         api->on_frame(mod, each_tick, NULL);

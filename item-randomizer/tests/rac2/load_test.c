@@ -142,6 +142,13 @@ static void game_new_game(void) {
     ++s_new_games;
 }
 
+/* The game's Planet_Unlock: the level's byte on the ship's map. */
+static void game_unlock(int32_t level) {
+    if (level >= 0 && level < 28) {
+        s_memory[s_disc->map_flags + (uint32_t)level] = 1;
+    }
+}
+
 /* ---- the host ---- */
 
 static void host_log(openrac_mod* mod, int level, const char* text) {
@@ -188,6 +195,7 @@ static int host_hook(openrac_mod* mod, const char* name, const char* signature, 
     *original = strcmp(name, "rac2.item.give") == 0       ? (void*)game_give
                 : strcmp(name, "rac2.item.equip") == 0    ? (void*)game_equip
                 : strcmp(name, "rac2.save.new_game") == 0 ? (void*)game_new_game
+                : strcmp(name, "rac2.planet.unlock") == 0 ? (void*)game_unlock
                                                           : (void*)game_giver;
     return OPENRAC_HOOK_OK;
 }
@@ -299,11 +307,11 @@ static void play_disc(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
 
     // The give and the twelve givers, then the tick.
     openrac_api api = make_api(disc->version);
-    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && s_hook_count == 14 && s_frame != NULL);
+    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && s_hook_count == 15 && s_frame != NULL);
     for (int i = 0; i < s_hook_count; ++i) {
         CHECK(strncmp(s_hooks[i].name, "rac2.", 5) == 0);
     }
-    if (s_frame == NULL || s_hook_count != 14) {
+    if (s_frame == NULL || s_hook_count != 15) {
         return;
     }
 
@@ -453,7 +461,7 @@ static void play_disc(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
     s_hook_count = 0;
     s_seed = "party-member";
     s_vendor = 0;
-    CHECK(load(&party, mod) == 0 && s_hook_count == 14 && strcmp(s_published, host_code) != 0);
+    CHECK(load(&party, mod) == 0 && s_hook_count == 15 && strcmp(s_published, host_code) != 0);
     rando_settings host;
     CHECK(rando_decode(host_code, &host));
     r2_plan host_plan;
@@ -528,8 +536,8 @@ static void new_games_only(openrac_mod_load_fn load, openrac_mod* mod, const r2_
     s_new_game_only = 1;
     s_seed = "going commando";
     openrac_api api = make_api(disc->version);
-    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && s_hook_count == 14 && s_frame != NULL);
-    if (s_frame == NULL || s_hook_count != 14) {
+    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && s_hook_count == 15 && s_frame != NULL);
+    if (s_frame == NULL || s_hook_count != 15) {
         return;
     }
 
@@ -636,7 +644,7 @@ static void new_game_on_card(openrac_mod_load_fn load, openrac_mod* mod, const r
     s_seed = "going commando";
     openrac_api api = make_api(disc->version);
     api.hook_entry = host_hook_entry;
-    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && s_hook_count == 15 && s_frame != NULL);
+    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && s_hook_count == 16 && s_frame != NULL);
     void (*new_game)(void) = (void (*)(void))hook_named("rac2.save.new_game");
     CHECK(new_game != NULL);
     if (s_frame == NULL || new_game == NULL) {
@@ -684,6 +692,124 @@ static void new_game_on_card(openrac_mod_load_fn load, openrac_mod* mod, const r
     s_new_game_only = 0;
 }
 
+/* A level's load as the game does it: the level's program brings the game's own table, the game
+ * adds to the vendor's list each weapon whose table level is at most the level (into its slot or
+ * the first free one, 0x40 when owned), then calls Planet_Unlock for the level (the mod's hook). */
+static void level_load(int level) {
+    uint8_t* list = s_memory + s_disc->vendor_list;
+    games_vendor_table();
+    for (int k = 0; k < R2_VENDOR_COUNT; ++k) {
+        const int item = r2_vendor_stock[k].item;
+        if (r2_vendor_stock[k].level > level) {
+            continue;
+        }
+        for (int i = 0; i < 32; ++i) {
+            if ((list[i] & 0x3F) == item || list[i] == 0xFF) {
+                list[i] = (uint8_t)(item | (s_memory[OWNED + (uint32_t)item] ? 0x40 : 0));
+                break;
+            }
+        }
+    }
+    if (level != 0) {
+        ((void (*)(int32_t))hook_named("rac2.planet.unlock"))(level);
+    }
+}
+
+/* Whether the vendor's list holds the item, and has no 0xFF before an entry. */
+static int listed(int item) {
+    const uint8_t* list = s_memory + s_disc->vendor_list;
+    int found = 0, ended = 0;
+    for (int i = 0; i < 32; ++i) {
+        if (list[i] == 0xFF) {
+            ended = 1;
+            continue;
+        }
+        CHECK(!ended);
+        found |= (list[i] & 0x3F) == item;
+    }
+    return found;
+}
+
+/* The vendor's list after each level's load is the one the seed's table makes, up to the highest
+ * level on the ship's map: on a level loaded for the first time, back on an earlier one, and with
+ * a weapon owned. A game that is not the seed's keeps the game's own list. */
+static void vendor_list(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    memset(s_memory, 0, MEMORY_SIZE);
+    s_hook_count = 0;
+    s_frame = NULL;
+    s_failed[0] = 0;
+    s_new_game_only = 1;
+    s_seed = "going commando";
+    openrac_api api = make_api(disc->version);
+    CHECK(load(&api, mod) == 0 && s_failed[0] == 0 && hook_named("rac2.planet.unlock") != NULL);
+    if (s_frame == NULL || hook_named("rac2.planet.unlock") == NULL) {
+        return;
+    }
+    const rando_options o = {s_seed, 1, 1, 0, 0, 1, 1, "standard"};
+    rando_settings st;
+    rando_settings_of(&o, NULL, 0, &st);
+    st.pools &= (uint8_t)(POOL_GADGETS | POOL_WEAPONS | POOL_VENDOR);
+    st.keep_start = 1;
+    r2_plan plan;
+    CHECK(r2_solve(&st, &plan) == 0);
+
+    // A level whose game's weapons the seed moves (so the test sees a difference).
+    int moved = -1;
+    for (int k = 0; k < R2_VENDOR_COUNT && moved < 0; ++k) {
+        if (plan.stock[k] > r2_vendor_stock[k].level) {
+            moved = k;
+        }
+    }
+    CHECK(moved >= 0);
+    if (moved < 0) {
+        return;
+    }
+    const int low = r2_vendor_stock[moved].level;
+    const int high = plan.stock[moved];
+
+    // A new game: the tag at its first tick on Aranos, the Lancer and the Gravity Bomb its own.
+    game_state(0, 0);
+    uint8_t* list = s_memory + s_disc->vendor_list;
+    memset(list, 0xFF, 32);
+    s_memory[OWNED + R2_LANCER] = 1;
+    s_memory[OWNED + R2_GRAVITY_BOMB] = 1;
+    level_load(0);
+    tick(0, 50);
+
+    // Each level loaded in turn up to `low`: the seed's weapons up to it, never the moved one.
+    for (int l = 1; l <= low; ++l) {
+        level_load(l);
+        for (int k = 0; k < R2_VENDOR_COUNT; ++k) {
+            CHECK(listed(r2_vendor_stock[k].item) == (plan.stock[k] <= l));
+        }
+    }
+    CHECK(!listed(r2_vendor_stock[moved].item));
+
+    // Its seed level loaded: on sale; back on `low` again: still on sale (the highest level).
+    level_load(high);
+    CHECK(listed(r2_vendor_stock[moved].item));
+    level_load(low);
+    CHECK(listed(r2_vendor_stock[moved].item));
+    for (int k = 0; k < R2_VENDOR_COUNT; ++k) {
+        CHECK(listed(r2_vendor_stock[k].item) == (plan.stock[k] <= high));
+    }
+    // Doing it again changes nothing.
+    uint8_t before[32];
+    memcpy(before, list, 32);
+    ((void (*)(int32_t))hook_named("rac2.planet.unlock"))(low);
+    CHECK(memcmp(before, list, 32) == 0);
+
+    // A game not the seed's (a save with no tag): the game's own list, as it filled it.
+    game_state(1, 0);
+    tick(1, 51);
+    memset(list, 0xFF, 32);
+    memset(s_memory + s_disc->map_flags, 0, 28);
+    level_load(low);
+    CHECK(listed(r2_vendor_stock[moved].item));
+    s_new_game_only = 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: rac2_load_test <library>\n");
@@ -711,6 +837,7 @@ int main(int argc, char** argv) {
         play_disc(load, mod, &k_r2_discs[d]);
         new_games_only(load, mod, &k_r2_discs[d]);
         new_game_on_card(load, mod, &k_r2_discs[d]);
+        vendor_list(load, mod, &k_r2_discs[d]);
     }
 
     if (s_failures == 0) {
