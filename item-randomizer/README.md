@@ -377,6 +377,18 @@ codes and New games only).
 
 ## History
 
+- 2.7.7: Going Commando: landing on Maktar Nebula with the Electrolyzer (from another place) no
+  longer puts the player by the bridges' Electrolyzer puzzle: the level's start sees it not owned.
+- 2.7.6: Going Commando: a spaceship challenge's results name the reward it gave the first time
+  ("You won Zodiac."), in place of its bolts or, for a planet's first challenge, its coordinates.
+  Endako's Rescue Clank places count only when the rescue gives the packs (its own update,
+  rac2.moby.endako_rescue.update): a Thruster-Pack or Heli-Pack owned from elsewhere no longer
+  counts as the rescue at Endako's landing.
+- 2.7.5: Going Commando: Show what places give works on OpenRAC's text slots, whose addresses
+  are above 0x80000000 (the mod took them for none and kept the game's words everywhere); the
+  first spaceship challenge on Feltzin, Hrugis Cloud and Gorn (the story's) names its place's
+  reward on its "Reward:" line too, as the other challenges do; the rewards that aren't items
+  are named with a capital ("A Platinum Bolt", "A Bolt Pack").
 - 2.7.4: Going Commando: leaving Maktar Nebula's arena with the Electrolyzer's challenge won but
   no Electrolyzer (another place has it) puts the player by the taxi, not on the bridges' side.
 - 2.7.1: Going Commando: Maktar Nebula's jamming array gives its place's reward and plays its

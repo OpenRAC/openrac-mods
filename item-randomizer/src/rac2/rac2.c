@@ -597,7 +597,14 @@ static void give_hook(int32_t id) {
     }
 }
 
+/* Maktar's landing (maktar_landing): the Electrolyzer's byte hidden, and the player's. */
+static int s_maktar_hidden;
+static uint8_t s_maktar_real;
+
 static int real_owned(int item) {
+    if (item == R2_ELECTROLYZER && s_maktar_hidden) {
+        return s_maktar_real;
+    }
     for (int k = s_standin_count - 1; k >= 0; --k) {
         if (s_standins[k].item == item) {
             return s_standins[k].real;
@@ -822,6 +829,41 @@ GIVER(Moby_BoxBreakerPickup_Update, R2_BOX_BREAKER)
 GIVER(Moby_ThermanatorSeller_Update, R2_THERMANATOR)
 GIVER(Moby_TodanoTrader_Update, R2_ARMOR_MAGNETIZER)
 
+/* Endako's rescue of Clank (Moby_EndakoRescue_Update) writes the Heli-Pack's and the Thruster-Pack's
+ * owned bytes itself, not through the give. While it runs each shows had when its place is (as a
+ * giver's); a byte it raises is that place had now. The player's own pack (another place's reward)
+ * is his again after: owning it is not the rescue. */
+static void (*orig_Moby_EndakoRescue_Update)(uint32_t);
+static void hook_endako_rescue(uint32_t moby) {
+    static const int items[] = {R2_HELI_PACK, R2_THRUSTER_PACK};
+    if (!rando_on()) {
+        orig_Moby_EndakoRescue_Update(moby);
+        return;
+    }
+    int place[2];
+    uint8_t real[2], fresh[2], shown[2];
+    for (int k = 0; k < 2; ++k) {
+        const int i = s_location_of[items[k]];
+        place[k] = i >= 0 && r2_locations[i].kind == R2K_DIRECT ? i : -1;
+        real[k] = *owned(items[k]);
+        fresh[k] = *byte_at(NEW_FLAG + (uint32_t)items[k]);
+        shown[k] = place[k] >= 0 ? (uint8_t)had(place[k]) : real[k];
+        *owned(items[k]) = shown[k];
+    }
+    orig_Moby_EndakoRescue_Update(moby);
+    for (int k = 0; k < 2; ++k) {
+        const int raised = *owned(items[k]) > shown[k];
+        if (place[k] < 0) {
+            continue; /* not shuffled: the game's own */
+        }
+        *owned(items[k]) = real[k];
+        *byte_at(NEW_FLAG + (uint32_t)items[k]) = fresh[k];
+        if (raised && !had(place[k])) {
+            check(place[k]);
+        }
+    }
+}
+
 /* Todano's trader (UpdateTodanoItemTradeNpc): the Qwark Statuette for the Armor Magnetizer. His update
  * is a giver's (the magnetizer shown had when his place is: he is gone then); the trade takes the
  * statuette (its owned byte cleared before GiveInventoryItem), which the player keeps here, as
@@ -961,6 +1003,7 @@ static const giver_hook k_givers[] = {
     {"rac2.moby.hypnomatic_part.update", (void*)hook_part, (void**)&orig_part},
     {"rac2.moby.tabora_wrench.update", (void*)hook_tabora_wrench, (void**)&orig_tabora_wrench},
     {"rac2.moby.prison_wrench.init", (void*)hook_prison_wrench, (void**)&orig_prison_wrench},
+    {"rac2.moby.endako_rescue.update", (void*)hook_endako_rescue, (void**)&orig_Moby_EndakoRescue_Update},
 };
 
 static int need_hook(const openrac_api* api, openrac_mod* mod, const char* id, const char* sig,
@@ -1237,6 +1280,58 @@ static void trigger_hook(uint32_t moby) {
     }
 }
 
+/* Maktar Nebula's level start (its hint controller, func_L02_00409D78) puts the hero by the bridges'
+ * Electrolyzer puzzle in the level's first three frames when the Electrolyzer is owned, the puzzle
+ * not done and the hero where the ship lands: in the game the Electrolyzer is only won in the arena
+ * there. Had from another place, it took the player from his ship at every landing. So while the
+ * level loads, and for MAKTAR_HIDE_TICKS of play after, the Electrolyzer shows not owned; then it is
+ * the player's again (with any he got meanwhile). */
+#define MAKTAR_HIDE_TICKS 30
+static int s_maktar_from = -1;
+static uint32_t s_maktar_loads = ~0u;
+static int s_maktar_ticks;
+
+static void maktar_release(void) {
+    if (!s_maktar_hidden) {
+        return;
+    }
+    s_maktar_hidden = 0;
+    if (s_maktar_real > *owned(R2_ELECTROLYZER)) {
+        *owned(R2_ELECTROLYZER) = s_maktar_real;
+    }
+}
+
+static void maktar_landing(const openrac_play_status* st) {
+    const int from = s_maktar_from;
+    s_maktar_from = st->level;
+    if (!rando_on() || st->level != R2_MAKTAR) {
+        maktar_release();
+        return;
+    }
+    if (!s_maktar_hidden && (from != R2_MAKTAR || st->loads != s_maktar_loads)) {
+        s_maktar_real = *owned(R2_ELECTROLYZER);
+        s_maktar_ticks = 0;
+        if (s_maktar_real) {
+            s_maktar_hidden = 1;
+            *owned(R2_ELECTROLYZER) = 0;
+            // The level's frame count then (NTSC-U v1.01's g_frame_l02_counter): below 3, in time.
+            long frame = -1;
+            if (strcmp(s_disc->version, "ntsc") == 0 && s_api->relocate_level_data != NULL
+                && s_api->loaded_level != NULL && s_api->loaded_level() == R2_MAKTAR) {
+                frame = (long)(int32_t)get32(s_api->relocate_level_data(R2_MAKTAR, 0x001B30C8u));
+            }
+            char line[160];
+            snprintf(line, sizeof line, "item randomizer: Maktar's landing: the Electrolyzer hidden from "
+                                        "the bridges' puzzle start (level frame %ld)", frame);
+            log_line(OPENRAC_LOG_INFO, line);
+        }
+    }
+    s_maktar_loads = st->loads;
+    if (s_maktar_hidden && st->phase == OPENRAC_PLAY_PLAYING && ++s_maktar_ticks >= MAKTAR_HIDE_TICKS) {
+        maktar_release();
+    }
+}
+
 static void coords_hold(int level) {
     for (int p = 0; p < 32; ++p) {
         const int i = s_coord_of[p];
@@ -1293,6 +1388,9 @@ static void endako_sets(void) {
 
         if (i < 0 || r2_locations[i].kind != R2K_DIRECT || *owned(item) == 0 || reward_had(item)) {
             continue;
+        }
+        if ((item == R2_HELI_PACK || item == R2_THRUSTER_PACK) && orig_Moby_EndakoRescue_Update != NULL) {
+            continue; /* the rescue's own update says (hook_endako_rescue) */
         }
 
         *owned(item) = 0;
@@ -1385,6 +1483,7 @@ static void each_tick(void* user) {
         return;
     }
     s_level = st.level;
+    maktar_landing(&st);
     // Each tick, a level loading too: before the level draws the hero, not after.
     if (rando_on() && ((get32(MARK_BITS) >> MARK_START) & 1u)) {
         tutorial_drop();
@@ -1429,7 +1528,7 @@ static void each_tick(void* user) {
         // Each level's start: every reward had is held, the starting weapons too.
         for (size_t i = 0; st.level != R2_ARANOS_PRISON && i < r2_location_count; ++i) {
             const r2_reward r = s_plan.reward[i];
-            if (live(i) && r.kind == R2R_ITEM && r.value > 0 && had((int)i) && *owned(r.value) == 0) {
+            if (live(i) && r.kind == R2R_ITEM && r.value > 0 && had((int)i) && real_owned(r.value) == 0) {
                 give_item(r.value);
             }
         }

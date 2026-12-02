@@ -62,7 +62,7 @@ static uint32_t vendor_root(void);
 #define MARK_TAG (s_disc->progress + 0xC0u)
 #define MARK_BITS (s_disc->progress + 0xC4u)
 #define MEMORY_SIZE 0x00300000u
-#define BASE_HOOKS 23 /* the give, the equip, the fifteen givers, the collection progress, New Game, the hero's update and the text lookup and the plumber and Todano's trader */
+#define BASE_HOOKS 24 /* the give, the equip, the sixteen givers (Endako's rescue too), the collection progress, New Game, the hero's update and the text lookup and the plumber and Todano's trader */
 
 static uint8_t* s_memory;
 static char s_failed[256];

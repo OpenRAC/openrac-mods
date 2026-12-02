@@ -35,6 +35,8 @@ static int32_t (*s_text_original)(int32_t id);
 static int32_t (*s_text_game)(int32_t id); /* Text_ById by its name, for the port's slots */
 static int s_text_slot;
 static int s_challenge_case = -1; /* the spaceship challenge whose title was asked last (0..3) */
+static int s_won_place = -1;      /* its place, when it was still to be had then (its results name it) */
+static int s_won_level = -1;      /* the level s_won_place was picked on */
 
 #define TEXT_SLOT 0x7F10
 #define TEXT_SLOTS 8
@@ -60,19 +62,20 @@ static const struct {
     int plumber[2];       /* Aranos Prison's plumber (the Qwark Statuette): his prompts */
     int trader[2];        /* Todano's trader (the Armor Magnetizer): without the statuette, with it */
     int arena_footer;     /* the arenas' challenge menus' footer, on screen with them */
+    int won_line;         /* the spaceship challenges' results: "You won %d bolts." */
 } k_text_discs[] = {
     {"ntsc", "func_00288FB8", 0x2FE0,
      {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
      0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
-     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6},
     {"pal", "func_002898E8", 0xF04,
      {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
      0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB},
     {"ntsc2", "func_002899F8", 0x2E76,
      {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
      0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C},
 };
 static int s_text_disc = -1;
 static uint32_t s_text_frame;       /* the ticks (text_tick) */
@@ -95,7 +98,7 @@ static int text_among(int32_t id, const int* ids, int n) {
 /* The game's text of an id, or null. */
 static const char* text_game(int32_t id) {
     const int32_t at = s_text_original != NULL ? s_text_original(id) : 0;
-    return at > 0 ? (const char*)OPENRAC_G(s_api, (uint32_t)at) : NULL;
+    return at != 0 ? (const char*)OPENRAC_G(s_api, (uint32_t)at) : NULL;
 }
 
 /* A text of the mod's, in the next of the port's slots: its game address (0 for none). */
@@ -105,7 +108,7 @@ static int32_t text_put(const char* text) {
     }
     const int32_t at = s_text_game(TEXT_SLOT + s_text_slot);
     s_text_slot = (s_text_slot + 1) % TEXT_SLOTS;
-    if (at <= 0) {
+    if (at == 0) {
         return 0;
     }
     snprintf((char*)OPENRAC_G(s_api, (uint32_t)at), TEXT_BYTES, "%s", text);
@@ -210,11 +213,29 @@ static int32_t text_with_reward(int32_t id, int i) {
     return text_put(out);
 }
 
+/* The coordinates each planet's first spaceship challenge (the story's) gives (locations2.inc); its
+ * results say so with the game's "Downloaded coordinates for:" text, id 0x11EF + the level on all
+ * three discs. */
+static const int k_story_coords[3] = {6, 12, 16};
+#define TEXT_COORDS_DOWNLOADED 0x11EF
+
+/* A reward's name inside a sentence: "a Platinum Bolt", an item's as it is. */
+static void reward_in_sentence(r2_reward r, char* out, size_t size) {
+    reward_text(r, out, size);
+    if (r.kind != R2R_ITEM && (strncmp(out, "A ", 2) == 0 || strncmp(out, "An ", 3) == 0)) {
+        out[0] = 'a';
+    }
+}
+
 /* The spaceship challenge place of the menu's case on this planet, else -1. */
 static int text_challenge_place(int menu_case) {
     const int planet = s_level == 5 ? 0 : s_level == 10 ? 1 : s_level == 15 ? 2 : -1;
-    if (planet < 0 || menu_case < 1 || menu_case > 3) {
-        return -1; /* the first is the story's mission, no place */
+    if (planet < 0 || menu_case < 0 || menu_case > 3) {
+        return -1;
+    }
+    if (menu_case == 0) {
+        /* the first is the story's mission: its place gives the next planet's coordinates */
+        return text_place_of(R2K_COORD, k_story_coords[planet]);
     }
     const int key = planet * 3 + menu_case - 1;
     for (size_t i = 0; i < r2_location_count; ++i) {
@@ -237,6 +258,24 @@ static int32_t text_hook(int32_t id) {
         for (int k = 0; k < 4; ++k) {
             if (k_text_discs[s_text_disc].titles[planet][k] == id) {
                 s_challenge_case = k;
+                s_won_place = text_challenge_place(k);
+                s_won_level = s_level;
+            }
+        }
+        // Its results, after the first win: "You won X." for the bolts (or the story's coordinates).
+        const int won = s_won_place >= 0 && s_won_level == s_level
+                        && ((s_challenge_case >= 1 && id == k_text_discs[s_text_disc].won_line)
+                            || (s_challenge_case == 0 && id == TEXT_COORDS_DOWNLOADED + k_story_coords[planet]));
+        if (won) {
+            const char* line = text_game(k_text_discs[s_text_disc].won_line);
+            const char* number = line != NULL ? strchr(line, '%') : NULL;
+            if (number != NULL) {
+                reward_in_sentence(s_plan.reward[s_won_place], name, sizeof name);
+                snprintf(out, sizeof out, "%.*s%s.", (int)(number - line), line, name);
+                const int32_t at = text_put(out);
+                if (at != 0) {
+                    return at;
+                }
             }
         }
         if (id == k_text_discs[s_text_disc].reward_line) {
@@ -248,7 +287,7 @@ static int32_t text_hook(int32_t id) {
                 reward_text(s_plan.reward[i], name, sizeof name);
                 snprintf(out, sizeof out, "%.*s%s", (int)keep, line, name);
                 const int32_t at = text_put(out);
-                if (at > 0) {
+                if (at != 0) {
                     return at;
                 }
             }
@@ -284,7 +323,7 @@ static int32_t text_hook(int32_t id) {
         }
         if (i >= 0) {
             const int32_t at = text_with_reward(id, i);
-            if (at > 0) {
+            if (at != 0) {
                 return at;
             }
         }
@@ -313,7 +352,7 @@ static int32_t text_hook(int32_t id) {
                 reward_text(s_plan.reward[i], name, sizeof name);
                 if (text != NULL && text_swap(text, from, name, out, sizeof out)) {
                     const int32_t at = text_put(out);
-                    if (at > 0) {
+                    if (at != 0) {
                         return at;
                     }
                 }
@@ -349,7 +388,7 @@ static int32_t text_hook(int32_t id) {
         if (id == item_text_id(item, RECORD_NAME)) {
             reward_text(r, name, sizeof name);
             const int32_t at = text_put(name);
-            if (at > 0) {
+            if (at != 0) {
                 return at;
             }
         } else if (id == item_text_id(item, RECORD_DESC)) {
@@ -359,7 +398,7 @@ static int32_t text_hook(int32_t id) {
             }
             reward_text(r, name, sizeof name);
             const int32_t at = text_put(name);
-            if (at > 0) {
+            if (at != 0) {
                 return at;
             }
         }
@@ -387,7 +426,7 @@ static int32_t text_hook(int32_t id) {
         reward_text(r, name, sizeof name);
         if (text_swap(text, from, name, out, sizeof out)) {
             const int32_t at = text_put(out);
-            if (at > 0) {
+            if (at != 0) {
                 return at;
             }
         }
@@ -402,6 +441,8 @@ static void text_install(const openrac_api* api, openrac_mod* mod) {
     s_text_slot = 0;
     s_giving_items = NULL;
     s_challenge_case = -1;
+    s_won_place = -1;
+    s_won_level = -1;
     // Show what places give (rac2_show_rewards): off, the game's own words (no hook taken).
     if (!api->setting_bool(mod, "rac2_show_rewards")) {
         return;

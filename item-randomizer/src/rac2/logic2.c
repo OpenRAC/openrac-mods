@@ -71,22 +71,22 @@ void r2_reward_name(r2_reward r, char* buf, size_t size) {
             snprintf(buf, size, "%s", r2_item_name(r.value));
             break;
         case R2R_PLATINUM:
-            snprintf(buf, size, "a Platinum Bolt");
+            snprintf(buf, size, "A Platinum Bolt");
             break;
         case R2R_BOLTS:
-            snprintf(buf, size, "a bolt pack");
+            snprintf(buf, size, "A Bolt Pack");
             break;
         case R2R_COORD:
             snprintf(buf, size, "%s Coordinates", r2_level_name(r.value));
             break;
         case R2R_NANOTECH:
-            snprintf(buf, size, "a Nanotech Boost");
+            snprintf(buf, size, "A Nanotech Boost");
             break;
         case R2R_WRENCH:
-            snprintf(buf, size, "an OmniWrench Upgrade");
+            snprintf(buf, size, "An OmniWrench Upgrade");
             break;
         case R2R_PART:
-            snprintf(buf, size, "a Hypnomatic Part");
+            snprintf(buf, size, "A Hypnomatic Part");
             break;
         default:
             snprintf(buf, size, "nothing");
