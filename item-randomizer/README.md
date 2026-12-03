@@ -377,6 +377,8 @@ codes and New games only).
 
 ## History
 
+- 2.7.8: Going Commando: a spaceship planet's first challenge names its reward before its
+  first win too: its menu draws no reward line then, so its description ends with "Reward: X".
 - 2.7.7: Going Commando: landing on Maktar Nebula with the Electrolyzer (from another place) no
   longer puts the player by the bridges' Electrolyzer puzzle: the level's start sees it not owned.
 - 2.7.6: Going Commando: a spaceship challenge's results name the reward it gave the first time

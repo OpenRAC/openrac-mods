@@ -261,8 +261,11 @@ static int32_t game_text(int32_t id) {
     if (id >= 0x7F10 && id < 0x7F18) {
         return (int32_t)(TEXT_SLOTS_BASE + (uint32_t)(id - 0x7F10) * 96u);
     }
-    char text[96];
-    if (id >= 0x1000 && id < 0x1000 + R2_ITEM_COUNT) {
+    char text[128];
+    if (id == 0x2FDB || id == 0xEFF || id == 0x2E71) {
+        /* Feltzin's first challenge's description: longer than a slot, as Hrugis Cloud's is */
+        snprintf(text, sizeof text, "Story%0*d", 110, 0);
+    } else if (id >= 0x1000 && id < 0x1000 + R2_ITEM_COUNT) {
         snprintf(text, sizeof text, "Item%d", id - 0x1000);
     } else if (id >= 0x2000 && id < 0x2000 + R2_ITEM_COUNT) {
         snprintf(text, sizeof text, "Desc%d", id - 0x2000);
@@ -276,7 +279,7 @@ static int32_t game_text(int32_t id) {
         snprintf(text, sizeof text, "T%X", (unsigned)id);
     }
     const uint32_t at = TEXT_BASE + (uint32_t)(s_text_ring++ % 16) * 128u;
-    snprintf((char*)s_memory + at, 96, "%s", text);
+    snprintf((char*)s_memory + at, 128, "%s", text);
     return (int32_t)at;
 }
 static openrac_gaddr host_relocate_level(int level, openrac_gaddr a) {
@@ -1648,6 +1651,27 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         } else {
             CHECK(strcmp(text_at(text(k_menu[k].line)), "Reward: %d bolts") == 0);
         }
+    }
+    // The first challenge: its menu draws no reward line before its first win, so its description
+    // ends with the reward of its place (Feltzin's: Notak's coordinates), in two slots for its length.
+    static const struct { const char* version; int story; } k_story[] = {
+        {"ntsc", 0x2FDB}, {"pal", 0xEFF}, {"ntsc2", 0x2E71}};
+    for (size_t k = 0; k < 3; ++k) {
+        const int place = location_of(R2K_COORD, 6);
+        if (strcmp(k_story[k].version, disc->version) != 0 || place < 0) {
+            continue;
+        }
+        CHECK(plan.shuffled[place]);
+        char story[256];
+        expected_name(plan.reward[place], want, sizeof want);
+        snprintf(story, sizeof story, "Story%0*d Reward: %s", 110, 0, want);
+        CHECK(strlen(story) >= 96);
+        const int32_t at = text(k_story[k].story);
+        CHECK(strcmp(text_at(at), story) == 0);
+        // The mod's next texts do not land on its second half.
+        text(k_menu[k].title);
+        text(k_menu[k].line);
+        CHECK(strcmp(text_at(at), story) == 0);
     }
     // The Giant Clank pads and Maktar's portal to the Jamming Array: their notice, then the reward.
     static const struct { const char* version; int dobbo, damosel, portal, race; uint32_t race_index; int terminal, bots; } k_ids[] = {

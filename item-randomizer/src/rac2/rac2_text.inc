@@ -12,7 +12,8 @@
  *     line), in the game's own words around it.
  *   - The spaceship challenges' menus (Feltzin's, Hrugis Cloud's, Gorn's): a challenge's reward line
  *     (the text after its title) names the reward of its place, in the game's words before the
- *     number ("Reward: ").
+ *     number ("Reward: "). The first challenge's menu draws that line only for a replay's bolts, so
+ *     before its first win its description ends with it, in two slots side by side for its length.
  *   - The hoverbike races' menus (Barlow's, Joba's): the first race's reward line, its "Reward:",
  *     names its place's reward before the bolts the race pays too ("Reward: X + 2000 Bolts").
  *   - The Giant Clank pads (Dobbo's, Damosel's) and Maktar's portal to the Jamming Array: their
@@ -63,19 +64,21 @@ static const struct {
     int trader[2];        /* Todano's trader (the Armor Magnetizer): without the statuette, with it */
     int arena_footer;     /* the arenas' challenge menus' footer, on screen with them */
     int won_line;         /* the spaceship challenges' results: "You won %d bolts." */
+    int story_text[3];    /* each planet's first challenge's description: its menu draws no reward
+                           * line before the first win, so the reward goes after this */
 } k_text_discs[] = {
     {"ntsc", "func_00288FB8", 0x2FE0,
      {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
      0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
-     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}},
     {"pal", "func_002898E8", 0xF04,
      {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
      0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}},
     {"ntsc2", "func_002899F8", 0x2E76,
      {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
      0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}},
 };
 static int s_text_disc = -1;
 static uint32_t s_text_frame;       /* the ticks (text_tick) */
@@ -112,6 +115,25 @@ static int32_t text_put(const char* text) {
         return 0;
     }
     snprintf((char*)OPENRAC_G(s_api, (uint32_t)at), TEXT_BYTES, "%s", text);
+    return at;
+}
+
+/* A text of the mod's longer than a slot, in two of them side by side: the port keeps its slots in
+ * one block (host/options.c), which this checks by their addresses; where they are not, one slot's. */
+static int32_t text_put_long(const char* text) {
+    if (s_text_game == NULL) {
+        return 0;
+    }
+    if (s_text_slot == TEXT_SLOTS - 1) {
+        s_text_slot = 0;
+    }
+    const int32_t at = s_text_game(TEXT_SLOT + s_text_slot);
+    const int32_t next = s_text_game(TEXT_SLOT + s_text_slot + 1);
+    if (at == 0 || (uint32_t)next != (uint32_t)at + TEXT_BYTES) {
+        return text_put(text);
+    }
+    s_text_slot = (s_text_slot + 2) % TEXT_SLOTS;
+    snprintf((char*)OPENRAC_G(s_api, (uint32_t)at), 2 * TEXT_BYTES, "%s", text);
     return at;
 }
 
@@ -273,6 +295,24 @@ static int32_t text_hook(int32_t id) {
                 reward_in_sentence(s_plan.reward[s_won_place], name, sizeof name);
                 snprintf(out, sizeof out, "%.*s%s.", (int)(number - line), line, name);
                 const int32_t at = text_put(out);
+                if (at != 0) {
+                    return at;
+                }
+            }
+        }
+        // The first challenge's menu draws a reward line only for a replay's bolts, so before its
+        // first win its description says the reward, with the game's own "Reward: " in front.
+        if (id == k_text_discs[s_text_disc].story_text[planet]) {
+            const int i = text_challenge_place(0);
+            const char* text = text_game(id);
+            const char* line = text_game(k_text_discs[s_text_disc].reward_line);
+            if (i >= 0 && text != NULL && line != NULL) {
+                const char* number = strchr(line, '%');
+                const size_t keep = number != NULL ? (size_t)(number - line) : 0;
+                char story[2 * TEXT_BYTES];
+                reward_text(s_plan.reward[i], name, sizeof name);
+                snprintf(story, sizeof story, "%s %.*s%s", text, (int)keep, line, name);
+                const int32_t at = text_put_long(story);
                 if (at != 0) {
                     return at;
                 }
