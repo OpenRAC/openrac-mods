@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "id": "rac2-dead-aim",
+    "versions": [
+      "0.3.0"
+    ],
+    "reason": "The scan found something a maintainer did not clear."
+  }
+]
