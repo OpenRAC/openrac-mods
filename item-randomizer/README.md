@@ -377,6 +377,11 @@ codes and New games only).
 
 ## History
 
+- 2.7.9: Going Commando with Shuffle coordinates: coordinates had from a platinum bolt, a
+  Nanotech Boost or a spaceship challenge are on the ship's map's list again. The mod's map upkeep
+  turned the planet's byte on before the game's unlock ran, and the game appends only a planet whose
+  byte is off; the list is now mended each tick (a save that lost them gets them back, and a planet
+  listed twice keeps its first place).
 - 2.7.8: Going Commando: a spaceship planet's first challenge names its reward before its
   first win too: its menu draws no reward line then, so its description ends with "Reward: X".
 - 2.7.7: Going Commando: landing on Maktar Nebula with the Electrolyzer (from another place) no

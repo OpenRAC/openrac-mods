@@ -1238,7 +1238,7 @@ static void unlock_hook(int32_t level) {
  * when its planet is on the ship's map already: a starting planet's, or one another place gave.
  * So on the level of a place not had, its planet's byte of the map is off (the scene then plays
  * and its unlock is that place had); elsewhere a planet the player has is on the map again. The
- * map's list of planets (the menu's order) is the game's own, never touched. */
+ * map's list of planets (the menu's order) is the game's own, but for map_mend's mending. */
 static void (*s_trigger)(uint32_t moby);
 
 /* Whether place i's scene runs on this level: its planet's, and for Maktar Nebula's jamming array
@@ -1344,6 +1344,52 @@ static void coords_hold(int level) {
         } else if (*on == 0 && planet_had(p)) {
             *on = 1;
         }
+    }
+}
+
+/* The ship's map's list (r2_disc.map_order): the game's MarkLevelAvailable appends a planet only
+ * when its byte is off, so a planet whose byte the mod turned on (coords_hold, trigger_hook) before
+ * its unlock ran was never listed, and one whose byte it turned off while listed was listed twice.
+ * Each tick the list is mended: a planet listed twice keeps its first place, and a planet the
+ * player has whose byte is on is listed. The game lists only levels below 0x15 and the Ship Shack;
+ * Aranos (0) is the list's empty entry. */
+#define MAP_ORDER_COUNT 28
+
+static int map_listed(int planet) {
+    return planet > 0 && (planet < 0x15 || planet == R2_SHIP_SHACK);
+}
+
+static void map_mend(void) {
+    int32_t list[MAP_ORDER_COUNT], kept[MAP_ORDER_COUNT];
+    uint32_t seen = 0;
+    int count = 0, changed = 0;
+    for (int k = 0; k < MAP_ORDER_COUNT; ++k) {
+        list[k] = (int32_t)get32(s_disc->map_order + (uint32_t)k * 4u);
+        kept[k] = 0;
+    }
+    for (int k = 0; k < MAP_ORDER_COUNT; ++k) {
+        const int32_t p = list[k];
+        if (p == 0) {
+            continue;
+        }
+        if (p > 0 && p < 32 && ((seen >> p) & 1u)) {
+            changed = 1; /* a second place: dropped */
+            continue;
+        }
+        if (p > 0 && p < 32) {
+            seen |= 1u << p;
+        }
+        kept[count++] = p;
+    }
+    for (int p = 1; p < 32 && count < MAP_ORDER_COUNT; ++p) {
+        if (map_listed(p) && !((seen >> p) & 1u) && *byte_at(s_disc->map + (uint32_t)p) != 0 && planet_had(p)) {
+            kept[count++] = p;
+            seen |= 1u << p;
+            changed = 1;
+        }
+    }
+    for (int k = 0; changed && k < MAP_ORDER_COUNT; ++k) {
+        set32(s_disc->map_order + (uint32_t)k * 4u, (uint32_t)kept[k]);
     }
 }
 
@@ -1492,6 +1538,9 @@ static void each_tick(void* user) {
     // (Only for an OpenRAC without the reward trigger's hook point: with it, trigger_hook.)
     if (s_trigger == NULL && rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
         coords_hold(st.level);
+    }
+    if (rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
+        map_mend();
     }
     shack_tick(&st);
 

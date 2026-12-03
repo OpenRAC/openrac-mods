@@ -1673,6 +1673,42 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         text(k_menu[k].line);
         CHECK(strcmp(text_at(at), story) == 0);
     }
+    // The ship's map's list: a planet whose coordinates are had and whose byte is on (the mod's map
+    // upkeep turned it on before the game's unlock, which then appends nothing) is listed by the next
+    // tick, and a planet listed twice keeps its first place. The place: one whose scene gives a
+    // planet's coordinates and whose reward is coordinates too, not one the checks below use.
+    {
+        int place = -1;
+        for (size_t i = 0; i < r2_location_count && place < 0; ++i) {
+            const r2_location* l = &r2_locations[i];
+            const int v = plan.reward[i].value;
+            if (l->kind == R2K_COORD && plan.shuffled[i] && plan.reward[i].kind == R2R_COORD && v > 0
+                && v < 0x15 && v != 5 && !(plan.start_planets & R2_PLANET(v)) && l->key != 5
+                && l->key != R2_JOBA && l->key != R2_BARLOW && l->key != 10 && l->key != 7 && l->key != 6) {
+                place = (int)i;
+            }
+        }
+        CHECK(place >= 0);
+        if (place >= 0) {
+            const int planet = plan.reward[place].value;
+            for (uint32_t k = 0; k < 28; ++k) {
+                set32(disc->map_order + k * 4u, 0);
+            }
+            set32(disc->map_order, R2_SHIP_SHACK);
+            set32(disc->map_order + 4u, 5);
+            set32(disc->map_order + 8u, R2_SHIP_SHACK);
+            s_memory[disc->map + (uint32_t)planet] = 1;
+            tick(5, 503);
+            CHECK(get32(disc->map_order) == R2_SHIP_SHACK && get32(disc->map_order + 4u) == 5);
+            CHECK(get32(disc->map_order + 8u) == 0); /* the duplicate dropped; the planet not had yet */
+            ((void (*)(int32_t))hook_named("rac2.planet.unlock"))(r2_locations[place].key); /* its scene */
+            s_memory[disc->map + (uint32_t)planet] = 1;
+            tick(5, 504);
+            CHECK(get32(disc->map_order + 8u) == (uint32_t)planet && get32(disc->map_order + 12u) == 0);
+            tick(5, 505);
+            CHECK(get32(disc->map_order + 8u) == (uint32_t)planet && get32(disc->map_order + 12u) == 0);
+        }
+    }
     // The Giant Clank pads and Maktar's portal to the Jamming Array: their notice, then the reward.
     static const struct { const char* version; int dobbo, damosel, portal, race; uint32_t race_index; int terminal, bots; } k_ids[] = {
         {"ntsc", 0x27C6, 0x27ED, 0x27B0, 0x2F7D, 0x001B0904u, 0x27D2, 0x27CF},
