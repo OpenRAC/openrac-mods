@@ -271,6 +271,10 @@ static int32_t game_text(int32_t id) {
         snprintf(text, sizeof text, "Desc%d", id - 0x2000);
     } else if (id == PROMPT_TEXT) {
         snprintf(text, sizeof text, "Buy the Item%d for %%d bolts?", R2_THERMANATOR);
+    } else if (id == 0x27BB || id == 0x130D) {
+        snprintf(text, sizeof text, "\x12 Buy \x0cItem%d\x08 for %%d bolts", R2_LEVITATOR); /* Shady's prompt */
+    } else if (id == 0x27D9 || id == 0x132B) {
+        snprintf(text, sizeof text, "You need %%d more \x0cItem%d\x08 parts.", R2_HYPNOMATIC);
     } else if (id == 0x3000) {
         snprintf(text, sizeof text, "Win the Item%d", R2_ELECTROLYZER); /* an arena challenge's title */
     } else if (id == 0x2FE0 || id == 0xF04 || id == 0x2E76) {
@@ -1732,7 +1736,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             CHECK(place >= 0 && plan.shuffled[place]);
             if (place >= 0) {
                 expected_name(plan.reward[place], want, sizeof want);
-                snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
+                snprintf(line, sizeof line, "T%X - \x01Reward: %s", (unsigned)id, want);
                 CHECK(strcmp(text_at(text(id)), line) == 0);
             }
             // The same notice elsewhere is the game's.
@@ -1759,8 +1763,29 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                 CHECK(place >= 0 && plan.shuffled[place]);
                 if (place >= 0) {
                     expected_name(plan.reward[place], want, sizeof want);
-                    snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
+                    snprintf(line, sizeof line, "T%X - \x01Reward: %s", (unsigned)id, want);
                     CHECK(strcmp(text_at(text(id)), line) == 0);
+                }
+            }
+            // A prompt naming its item in colour names the reward there; the Hypnotist's count of parts
+            // keeps its item and has the reward after it.
+            static const struct { const char* version; int buy, parts; } k_colour[] = {
+                {"ntsc", 0x27BB, 0x27D9}, {"pal", 0x130D, 0x132B}, {"ntsc2", 0x130D, 0x132B}};
+            if (strcmp(k_colour[v].version, disc->version) == 0) {
+                const int shady = location_of(R2K_GIVE, R2_LEVITATOR);
+                const int hypno = location_of(R2K_GIVE, R2_HYPNOMATIC);
+                if (shady >= 0 && hypno >= 0) {
+                    tick(11, 641);
+                    expected_name(plan.reward[shady], want, sizeof want);
+                    if (plan.reward[shady].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+                        want[0] = 'a';
+                    }
+                    snprintf(line, sizeof line, "\x12 Buy \x0c%s\x08 for %%d bolts", want);
+                    CHECK(strcmp(text_at(text(k_colour[v].buy)), line) == 0);
+                    tick(18, 642);
+                    expected_name(plan.reward[hypno], want, sizeof want);
+                    snprintf(line, sizeof line, "You need %%d more \x0cItem%d\x08 parts. - \x01Reward: %s", R2_HYPNOMATIC, want);
+                    CHECK(strcmp(text_at(text(k_colour[v].parts)), line) == 0);
                 }
             }
             tick(12, 640);
@@ -1768,7 +1793,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             CHECK(trade >= 0 && plan.shuffled[trade]); /* Todano's trade: a place now */
             if (trade >= 0) {
                 expected_name(plan.reward[trade], want, sizeof want);
-                snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)k_npc[v].trader, want);
+                snprintf(line, sizeof line, "T%X - \x01Reward: %s", (unsigned)k_npc[v].trader, want);
                 CHECK(strcmp(text_at(text(k_npc[v].trader)), line) == 0);
             }
             // An arena's challenge menu on screen (its footer): a title naming the Electrolyzer names

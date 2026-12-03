@@ -223,6 +223,14 @@ static int text_place_of(int kind, int key) {
     return -1;
 }
 
+/* A reward's name inside a sentence: "a Platinum Bolt", an item's as it is. */
+static void reward_in_sentence(r2_reward r, char* out, size_t size) {
+    reward_text(r, out, size);
+    if (r.kind != R2R_ITEM && (strncmp(out, "A ", 2) == 0 || strncmp(out, "An ", 3) == 0)) {
+        out[0] = 'a';
+    }
+}
+
 /* A notice of the game's with " - Reward: X" after it (RAC1's Giant Clank), place i's reward. */
 static int32_t text_with_reward(int32_t id, int i) {
     const char* text = text_game(id);
@@ -230,8 +238,20 @@ static int32_t text_with_reward(int32_t id, int i) {
         return 0;
     }
     char name[TEXT_BYTES], out[TEXT_BYTES];
+    // A prompt that names the item it sells in colour ("Buy \x0cLevitator\x08 for %d bolts") names
+    // the reward there instead: the prompt's bar is one line, and the reward after it ran off its
+    // edge. Not the Hypnotist's count of parts ("You need %d more \x0cHypnomatic\x08 parts.").
+    const char* open = strchr(text, '\x0c');
+    const char* close = open != NULL ? strchr(open, '\x08') : NULL;
+    if (close != NULL && id != k_text_discs[s_text_disc].hypnotist[0]) {
+        reward_in_sentence(s_plan.reward[i], name, sizeof name);
+        snprintf(out, sizeof out, "%.*s%s%s", (int)(open - text + 1), text, name, close);
+        return text_put(out);
+    }
+    // Else the reward after it, past the game's line break (\x01, as its own long notices have it:
+    // "You need %d bolts for \x01 the Captain Qwark action figure.").
     reward_text(s_plan.reward[i], name, sizeof name);
-    snprintf(out, sizeof out, "%s - Reward: %s", text, name);
+    snprintf(out, sizeof out, "%s - \x01Reward: %s", text, name);
     return text_put(out);
 }
 
@@ -240,14 +260,6 @@ static int32_t text_with_reward(int32_t id, int i) {
  * three discs. */
 static const int k_story_coords[3] = {6, 12, 16};
 #define TEXT_COORDS_DOWNLOADED 0x11EF
-
-/* A reward's name inside a sentence: "a Platinum Bolt", an item's as it is. */
-static void reward_in_sentence(r2_reward r, char* out, size_t size) {
-    reward_text(r, out, size);
-    if (r.kind != R2R_ITEM && (strncmp(out, "A ", 2) == 0 || strncmp(out, "An ", 3) == 0)) {
-        out[0] = 'a';
-    }
-}
 
 /* The spaceship challenge place of the menu's case on this planet, else -1. */
 static int text_challenge_place(int menu_case) {

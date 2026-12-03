@@ -377,6 +377,10 @@ codes and New games only).
 
 ## History
 
+- 2.7.10: Going Commando: a prompt that names the item it sells in colour (the Shady
+  Salesman's, the Hypnotist's, Todano's trade) names the reward there instead ("Buy a Platinum Bolt
+  for 20,000 bolts"): the prompt's bar is one line, and the reward after it ran off its edge. The
+  other notices put "Reward: X" past the game's line break.
 - 2.7.9: Going Commando with Shuffle coordinates: coordinates had from a platinum bolt, a
   Nanotech Boost or a spaceship challenge are on the ship's map's list again. The mod's map upkeep
   turned the planet's byte on before the game's unlock ran, and the game appends only a planet whose
