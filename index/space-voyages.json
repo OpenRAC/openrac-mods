@@ -1,0 +1,41 @@
+{
+  "id": "space-voyages",
+  "repo": "https://github.com/noire342/openrac-mods",
+  "path": "space-voyages",
+  "description": "Pilot your ship between 18 destinations, plot a course with the original galaxy map, and fly through asteroid fields. Windows x64, Ratchet & Clank PAL v2.00, official OpenRAC development channel with mod API 1.42. Game resources are prepared locally from your disc. No bridge required.",
+  "tags": [
+    "gameplay",
+    "controls",
+    "ui",
+    "audio"
+  ],
+  "impact": [
+    "gameplay",
+    "touches-saves"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/noire342/openrac-mods/issues",
+    "docs": "https://github.com/noire342/openrac-mods/blob/main/space-voyages/docs/QUICKSTART.md"
+  },
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/space-voyages/7d53f2e5972a.png",
+        "caption": "Approaching Novalis"
+      },
+      {
+        "src": "index/media/space-voyages/06f3b313795a.png",
+        "caption": "Free flight through the asteroid field"
+      },
+      {
+        "src": "index/media/space-voyages/d34471374d2a.png",
+        "caption": "Native ship selection with the example provider installed"
+      },
+      {
+        "src": "index/media/space-voyages/71d4b704c74a.png",
+        "caption": "Authored Scout in flight, an example ship from the public provider API"
+      }
+    ]
+  }
+}
