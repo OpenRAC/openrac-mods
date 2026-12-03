@@ -785,7 +785,22 @@ static void hook_prison_wrench(uint32_t moby) {
 static const int* s_giving_items;
 static int s_giving_count;
 
+/* The level's mobys' array (a moby is 0x100 bytes, at its slot's place), as a giver's update in this
+ * load had it: its address less its slot's. joba_locks reaches a lock by its slot through it. */
+static uint32_t s_tick_loads = 0xFFFFFFFFu; /* each_tick's last load count */
+static uint32_t s_moby_base;
+static uint32_t s_moby_base_loads = 0xFFFFFFFFu;
+
+static void moby_base_note(uint32_t moby) {
+    const int slot = s_api->moby_slot_of != NULL ? s_api->moby_slot_of(moby) : -1;
+    if (slot >= 0) {
+        s_moby_base = moby - (uint32_t)slot * 0x100u;
+        s_moby_base_loads = s_tick_loads;
+    }
+}
+
 static void giver(void (*original)(uint32_t), uint32_t moby, const int* items, int count) {
+    moby_base_note(moby);
     if (!rando_on()) {
         original(moby);
         return;
@@ -1060,6 +1075,55 @@ static int hero_alive(void) {
 #define ARENA_WON_BYTE 0x31u
 #define ARENA_PRESS_TICKS 60u
 #define ARENA_MOBYS 2048
+
+/* Joba's Infiltrator locks (class 0xB29, infiltrator_lock_update): the one by the arena's way out
+ * raises its force field after the Cage Match, and the Infiltrator may be anywhere in the seed. Each
+ * lock's own byte of the nibble table (by its spawn id / 2 + the map << 10, as the lock reads it) is
+ * marked solved, as the lock marks it when its puzzle is won: from its first update (state 0) the
+ * lock is open (state 8) and its children (the field) are off. A lock that took its first update
+ * unsolved and waits for the player (state 1) is put back to state 0, to open now. */
+#define INFILTRATOR_LOCK_CLASS 0xB29
+
+static void joba_locks(const openrac_play_status* st) {
+    static openrac_moby mobys[ARENA_MOBYS];
+    if (s_api->moby_list == NULL) {
+        return;
+    }
+    const int base_known = s_moby_base != 0 && s_moby_base_loads == st->loads && s_api->moby_slot_of != NULL;
+    int n = s_api->moby_list(mobys, ARENA_MOBYS);
+    if (n > ARENA_MOBYS) {
+        n = ARENA_MOBYS;
+    }
+    for (int k = 0; k < n; ++k) {
+        if (mobys[k].oclass != INFILTRATOR_LOCK_CLASS || (mobys[k].flags & OPENRAC_MOBY_DEAD)) {
+            continue;
+        }
+        const uint32_t lock = s_moby_base + (uint32_t)mobys[k].slot * 0x100u;
+        const int at_lock = base_known && s_api->moby_slot_of(lock) == mobys[k].slot;
+        int uid = -1;
+        if (at_lock) {
+            int16_t id;
+            memcpy(&id, byte_at(lock + 0xB2u), 2);
+            uid = id;
+        } else if (s_api->api_minor >= 35 && s_api->moby_uid != NULL) {
+            uid = s_api->moby_uid(mobys[k].slot);
+        }
+        if (uid < 0) {
+            continue;
+        }
+        uint8_t* nibble = field_at(s_disc->nibbles, (uid >> 1) + ((int32_t)get32(s_disc->map_index) << 10));
+        const unsigned solved = (uid & 1) ? (*nibble >> 4) & 7u : *nibble & 7u;
+        if (solved == 0) {
+            *nibble = (uint8_t)(*nibble + ((uid & 1) ? 0x10u : 0x01u));
+            char line[96];
+            snprintf(line, sizeof line, "item randomizer: Joba's Infiltrator lock %d marked open", uid);
+            log_line(OPENRAC_LOG_INFO, line);
+        }
+        if (at_lock && *byte_at(lock + 0x20u) == 1) {
+            *byte_at(lock + 0x20u) = 0;
+        }
+    }
+}
 
 static uint32_t s_arena_ticks;                     /* each_tick's count */
 static uint32_t s_arena_triangle = 0x80000000u;    /* the tick Triangle went down at */
@@ -1529,6 +1593,7 @@ static void each_tick(void* user) {
         return;
     }
     s_level = st.level;
+    s_tick_loads = st.loads;
     maktar_landing(&st);
     // Each tick, a level loading too: before the level draws the hero, not after.
     if (rando_on() && ((get32(MARK_BITS) >> MARK_START) & 1u)) {
@@ -1568,6 +1633,9 @@ static void each_tick(void* user) {
 
     if (st.level == R2_ENDAKO) {
         endako_sets();
+    }
+    if (st.level == R2_JOBA) {
+        joba_locks(&st);
     }
 
     if (st.phase == OPENRAC_PLAY_PLAYING && st.loads != s_loads) {
@@ -1943,6 +2011,9 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
     tweaks_install(api, mod);
 
     s_shack_from = -1;
+    s_moby_base = 0;
+    s_moby_base_loads = 0xFFFFFFFFu;
+    s_tick_loads = 0xFFFFFFFFu;
     s_shack_sent = 0xFFFFFFFFu;
     s_unlock = NULL;
     s_shack_start = api->setting_bool(mod, "start_at_ship_shack");

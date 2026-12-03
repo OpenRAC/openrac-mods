@@ -271,6 +271,16 @@ static int32_t game_text(int32_t id) {
         snprintf(text, sizeof text, "Desc%d", id - 0x2000);
     } else if (id == PROMPT_TEXT) {
         snprintf(text, sizeof text, "Buy the Item%d for %%d bolts?", R2_THERMANATOR);
+    } else if (id == 0x2F46 || id == 0xE6B || id == 0x2DDC) {
+        snprintf(text, sizeof text, "You have earned the \x0cItem%d\x08", R2_ELECTROLYZER); /* Maktar's arena */
+    } else if (id == 0x2F96 || id == 0xEBB || id == 0x2E2C) {
+        snprintf(text, sizeof text, "You have earned the \x0cItem%d\x08", R2_GRAVITY_BOOTS); /* Joba's arena */
+    } else if (id == 0x2F97 || id == 0xEBC || id == 0x2E2D) {
+        snprintf(text, sizeof text, "You have earned the \x0cItem%d\x08", R2_INFILTRATOR);
+    } else if (id == 0x27CF || id == 0x1321) {
+        snprintf(text, sizeof text, "\x12 Buy transmission for %%d bolts."); /* Notak's worker bots */
+    } else if (id == 0x27CE || id == 0x1320) {
+        snprintf(text, sizeof text, "You need %%d bolts for the transmission.");
     } else if (id == 0x27BB || id == 0x130D) {
         snprintf(text, sizeof text, "\x12 Buy \x0cItem%d\x08 for %%d bolts", R2_LEVITATOR); /* Shady's prompt */
     } else if (id == 0x27D9 || id == 0x132B) {
@@ -378,6 +388,21 @@ static void game_inventor(uint32_t moby) {
 }
 static int host_moby_slot_of(openrac_gaddr moby) {
     return moby >= MOBY_BASE && moby < MOBY_BASE + 0x10000u ? (int)((moby - MOBY_BASE) / 0x100u) : -1;
+}
+/* The level's mobys moby_list gives: these slots, each with its class and its state byte. */
+static int s_moby_slots[4];
+static int s_moby_classes[4];
+static int s_moby_count;
+static int host_moby_list(openrac_moby* out, int max) {
+    for (int k = 0; k < s_moby_count && k < max; ++k) {
+        memset(&out[k], 0, sizeof out[k]);
+        out[k].size = sizeof out[k];
+        out[k].slot = s_moby_slots[k];
+        out[k].key = s_moby_slots[k];
+        out[k].oclass = s_moby_classes[k];
+        out[k].state = s_memory[MOBY_BASE + (uint32_t)s_moby_slots[k] * 0x100u + 0x20u];
+    }
+    return s_moby_count;
 }
 
 /* ---- the host ---- */
@@ -598,6 +623,7 @@ static openrac_api make_api(const char* version) {
     api.function = host_function;
     api.relocate_level_data = host_relocate_level;
     api.moby_slot_of = host_moby_slot_of;
+    api.moby_list = host_moby_list;
     api.on_frame = host_on_frame;
     api.relocate_data = identity;
     api.play_status = host_play_status;
@@ -1558,6 +1584,51 @@ static void thermanator_elevator(openrac_mod_load_fn load, openrac_mod* mod, con
     #undef ELEVATOR_IS_DOWN
 }
 
+/* Joba's Infiltrator locks: marked solved in their nibbles (an odd spawn id's the high half), and a
+ * lock waiting for the player (state 1) put back to its first update, to open; elsewhere, none. */
+#define LOCK_SLOT 12u
+#define LOCK_UID 77
+static void joba_lock(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    openrac_api api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+    void (*seller)(uint32_t) = (void (*)(uint32_t))hook_named("rac2.moby.levitator_seller.update");
+    CHECK(seller != NULL);
+    if (seller == NULL || s_frame == NULL) {
+        return;
+    }
+    const uint32_t lock = MOBY_BASE + LOCK_SLOT * 0x100u;
+    const int16_t uid = LOCK_UID;
+    memcpy(s_memory + lock + 0xB2u, &uid, 2);
+    s_moby_slots[0] = (int)LOCK_SLOT;
+    s_moby_classes[0] = 0xB29;
+    s_moby_count = 1;
+    set32(disc->map_index, R2_JOBA);
+    const uint32_t nibble = disc->nibbles + (LOCK_UID >> 1) + ((uint32_t)R2_JOBA << 10);
+    // Elsewhere: the game's.
+    s_memory[nibble] = 0x05;
+    s_memory[lock + 0x20u] = 1;
+    tick(R2_OOZLA, 700);
+    CHECK(s_memory[nibble] == 0x05 && s_memory[lock + 0x20u] == 1);
+    // On Joba, a giver's update seen this load: solved, and back to its first update.
+    tick(R2_JOBA, 701);
+    seller(MOBY_BASE + 3u * 0x100u);
+    tick(R2_JOBA, 701);
+    CHECK(s_memory[nibble] == 0x15 && s_memory[lock + 0x20u] == 0);
+    // Opened (state 8): left so; solved already: once.
+    s_memory[lock + 0x20u] = 8;
+    tick(R2_JOBA, 701);
+    CHECK(s_memory[nibble] == 0x15 && s_memory[lock + 0x20u] == 8);
+    // Mid-puzzle (state 4): solved, not put back.
+    s_memory[nibble] = 0x05;
+    s_memory[lock + 0x20u] = 4;
+    tick(R2_JOBA, 701);
+    CHECK(s_memory[nibble] == 0x15 && s_memory[lock + 0x20u] == 4);
+    s_moby_count = 0;
+    s_memory[nibble] = 0;
+    memset(s_memory + lock, 0, 0x100);
+}
+
 /* A reward's name as the mod gives it: an item's the game's text, another's r2_reward_name's. */
 static void expected_name(r2_reward r, char* out, size_t size) {
     if (r.kind == R2R_ITEM) {
@@ -1734,10 +1805,25 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             tick(k_notices[n].level, 600u + (uint32_t)n);
             const int place = location_of(k_notices[n].kind, k_notices[n].key);
             CHECK(place >= 0 && plan.shuffled[place]);
-            if (place >= 0) {
+            if (place >= 0 && k_notices[n].notice_index == 4) {
+                // Notak's worker bots: the reward in place of their "transmission".
                 expected_name(plan.reward[place], want, sizeof want);
-                snprintf(line, sizeof line, "T%X - \x01Reward: %s", (unsigned)id, want);
+                if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+                    want[0] = 'a';
+                }
+                snprintf(line, sizeof line, "\x12 Buy %s for %%d bolts.", want);
                 CHECK(strcmp(text_at(text(id)), line) == 0);
+                snprintf(line, sizeof line, "You need %%d bolts for %s.", want);
+                CHECK(strcmp(text_at(text(id - 1)), line) == 0);
+            } else if (place >= 0) {
+                expected_name(plan.reward[place], want, sizeof want);
+                snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
+                CHECK(strcmp(text_at(text(id)), line) == 0);
+            }
+            if (k_notices[n].notice_index == 4) {
+                tick(R2_OOZLA, 610u + (uint32_t)n);
+                CHECK(strcmp(text_at(text(id)), "\x12 Buy transmission for %d bolts.") == 0);
+                continue;
             }
             // The same notice elsewhere is the game's.
             tick(R2_OOZLA, 610u + (uint32_t)n);
@@ -1763,7 +1849,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                 CHECK(place >= 0 && plan.shuffled[place]);
                 if (place >= 0) {
                     expected_name(plan.reward[place], want, sizeof want);
-                    snprintf(line, sizeof line, "T%X - \x01Reward: %s", (unsigned)id, want);
+                    snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
                     CHECK(strcmp(text_at(text(id)), line) == 0);
                 }
             }
@@ -1784,16 +1870,47 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                     CHECK(strcmp(text_at(text(k_colour[v].buy)), line) == 0);
                     tick(18, 642);
                     expected_name(plan.reward[hypno], want, sizeof want);
-                    snprintf(line, sizeof line, "You need %%d more \x0cItem%d\x08 parts. - \x01Reward: %s", R2_HYPNOMATIC, want);
+                    snprintf(line, sizeof line, "You need %%d more \x0cItem%d\x08 parts. - Reward: %s", R2_HYPNOMATIC, want);
                     CHECK(strcmp(text_at(text(k_colour[v].parts)), line) == 0);
                 }
+            }
+            // The arenas' "You have earned the Gravity Boots", at the win (the place had by then):
+            // the place's reward, the game's article for an item, the reward's own else.
+            static const struct { const char* version; int won[3]; } k_won[] = {
+                {"ntsc", {0x2F46, 0x2F96, 0x2F97}},
+                {"pal", {0xE6B, 0xEBB, 0xEBC}},
+                {"ntsc2", {0x2DDC, 0x2E2C, 0x2E2D}}};
+            if (strcmp(k_won[v].version, disc->version) == 0) {
+                static const int k_won_item[3] = {R2_ELECTROLYZER, R2_GRAVITY_BOOTS, R2_INFILTRATOR};
+                static const int k_won_level[3] = {R2_MAKTAR, R2_JOBA, R2_JOBA};
+                int other = 0; /* places whose reward isn't their own item: the swap seen */
+                for (int k = 0; k < 3; ++k) {
+                    const int place = location_of(R2K_GIVE, k_won_item[k]);
+                    CHECK(place >= 0 && plan.shuffled[place]);
+                    if (place < 0) {
+                        continue;
+                    }
+                    other += !(plan.reward[place].kind == R2R_ITEM && plan.reward[place].value == k_won_item[k]);
+                    tick(k_won_level[k], 643 + k);
+                    expected_name(plan.reward[place], want, sizeof want);
+                    if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+                        want[0] = 'a';
+                    }
+                    snprintf(line, sizeof line, "You have earned %s\x0c%s\x08",
+                             plan.reward[place].kind == R2R_ITEM ? "the " : "", want);
+                    CHECK(strcmp(text_at(text(k_won[v].won[k])), line) == 0);
+                    tick(R2_OOZLA, 646 + k); /* elsewhere, the game's */
+                    snprintf(line, sizeof line, "You have earned the \x0cItem%d\x08", k_won_item[k]);
+                    CHECK(strcmp(text_at(text(k_won[v].won[k])), line) == 0);
+                }
+                CHECK(other > 0);
             }
             tick(12, 640);
             const int trade = location_of(R2K_GIVE, R2_ARMOR_MAGNETIZER);
             CHECK(trade >= 0 && plan.shuffled[trade]); /* Todano's trade: a place now */
             if (trade >= 0) {
                 expected_name(plan.reward[trade], want, sizeof want);
-                snprintf(line, sizeof line, "T%X - \x01Reward: %s", (unsigned)k_npc[v].trader, want);
+                snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)k_npc[v].trader, want);
                 CHECK(strcmp(text_at(text(k_npc[v].trader)), line) == 0);
             }
             // An arena's challenge menu on screen (its footer): a title naming the Electrolyzer names
@@ -1903,6 +2020,7 @@ int main(int argc, char** argv) {
         new_games_only(load, mod, &k_r2_discs[d]);
         seed_per_new_game(load, mod, &k_r2_discs[d]);
         thermanator_elevator(load, mod, &k_r2_discs[d]);
+        joba_lock(load, mod, &k_r2_discs[d]);
         reward_texts(load, mod, &k_r2_discs[d]);
     }
 

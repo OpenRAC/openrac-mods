@@ -377,6 +377,13 @@ codes and New games only).
 
 ## History
 
+- 2.7.12: Going Commando: the arenas' "You have earned" screens (Maktar's Electrolyzer, Joba's
+  Gravity Boots and Infiltrator) name the reward the challenge gave, in the item's colour. Joba's
+  Infiltrator locks are open: the force field by the arena's way out, which goes up after the Cage
+  Match, is off without the Infiltrator.
+- 2.7.11: Going Commando: Notak's worker bots' prompts name the reward in place of their
+  "transmission" ("Buy Sheepinator for 6,000 bolts."). The other notices' reward goes after them
+  again without the game's line break byte (0x01), which the prompt bar shows as no line break.
 - 2.7.10: Going Commando: a prompt that names the item it sells in colour (the Shady
   Salesman's, the Hypnotist's, Todano's trade) names the reward there instead ("Buy a Platinum Bolt
   for 20,000 bolts"): the prompt's bar is one line, and the reward after it ran off its edge. The

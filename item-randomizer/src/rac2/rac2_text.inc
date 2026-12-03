@@ -66,19 +66,21 @@ static const struct {
     int won_line;         /* the spaceship challenges' results: "You won %d bolts." */
     int story_text[3];    /* each planet's first challenge's description: its menu draws no reward
                            * line before the first win, so the reward goes after this */
+    int arena_won[3];     /* the arenas' "You have earned" screens: the Electrolyzer (Maktar), the
+                           * Gravity Boots and the Infiltrator (Joba) */
 } k_text_discs[] = {
     {"ntsc", "func_00288FB8", 0x2FE0,
      {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
      0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
-     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}},
     {"pal", "func_002898E8", 0xF04,
      {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
      0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}},
     {"ntsc2", "func_002899F8", 0x2E76,
      {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
      0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}},
 };
 static int s_text_disc = -1;
 static uint32_t s_text_frame;       /* the ticks (text_tick) */
@@ -248,10 +250,19 @@ static int32_t text_with_reward(int32_t id, int i) {
         snprintf(out, sizeof out, "%.*s%s%s", (int)(open - text + 1), text, name, close);
         return text_put(out);
     }
-    // Else the reward after it, past the game's line break (\x01, as its own long notices have it:
-    // "You need %d bolts for \x01 the Captain Qwark action figure.").
+    // Notak's worker bots sell "transmission" (their scene's coordinates): the reward in its place
+    // ("Buy Sheepinator for %d bolts.", "You need %d bolts for a Platinum Bolt.").
+    const int* bots = k_text_discs[s_text_disc].bots;
+    if (id == bots[0] || id == bots[1]) {
+        reward_in_sentence(s_plan.reward[i], name, sizeof name);
+        if (text_swap(text, "the transmission", name, out, sizeof out)
+            || text_swap(text, "transmission", name, out, sizeof out)) {
+            return text_put(out);
+        }
+    }
+    // Else the reward after it (the bar is one line: the game's \x01 there is no line break).
     reward_text(s_plan.reward[i], name, sizeof name);
-    snprintf(out, sizeof out, "%s - \x01Reward: %s", text, name);
+    snprintf(out, sizeof out, "%s - Reward: %s", text, name);
     return text_put(out);
 }
 
@@ -378,6 +389,41 @@ static int32_t text_hook(int32_t id) {
             if (at != 0) {
                 return at;
             }
+        }
+    }
+
+    // The arenas' "You have earned the \x0cGravity Boots\x08" screens, at the win: the reward the place
+    // gave, in the item's colour ("the Sheepinator", "a Platinum Bolt"). The place is had by then.
+    if (s_text_disc >= 0 && (s_level == R2_MAKTAR || s_level == R2_JOBA)) {
+        static const int k_won_items[3] = {R2_ELECTROLYZER, R2_GRAVITY_BOOTS, R2_INFILTRATOR};
+        for (int k = 0; k < 3; ++k) {
+            if (id != k_text_discs[s_text_disc].arena_won[k] || (k == 0) != (s_level == R2_MAKTAR)) {
+                continue;
+            }
+            const int i = s_location_of[k_won_items[k]];
+            const char* text = text_game(id);
+            const char* open = text != NULL ? strchr(text, '\x0c') : NULL;
+            const char* close = open != NULL ? strchr(open, '\x08') : NULL;
+            if (i < 0 || !s_plan.shuffled[i] || close == NULL) {
+                break;
+            }
+            // The game's article before the name ("the ", "an ") goes: the reward's own is put.
+            size_t keep = (size_t)(open - text);
+            if (keep >= 4 && strncmp(open - 4, "the ", 4) == 0) {
+                keep -= 4;
+            } else if (keep >= 3 && strncmp(open - 3, "an ", 3) == 0) {
+                keep -= 3;
+            } else if (keep >= 2 && strncmp(open - 2, "a ", 2) == 0) {
+                keep -= 2;
+            }
+            reward_in_sentence(s_plan.reward[i], name, sizeof name);
+            snprintf(out, sizeof out, "%.*s%s\x0c%s%s", (int)keep, text,
+                     s_plan.reward[i].kind == R2R_ITEM ? "the " : "", name, close);
+            const int32_t at = text_put(out);
+            if (at != 0) {
+                return at;
+            }
+            break;
         }
     }
 
