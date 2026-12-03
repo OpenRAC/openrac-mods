@@ -377,6 +377,10 @@ codes and New games only).
 
 ## History
 
+- 2.7.13: Going Commando: with Shuffle coordinates, the Thief beaten on Siberius no longer leaves
+  the player on Tabora: the game's trip there goes on to the Ship Shack, Tabora's coordinates had
+  or not (Tabora stays off the map without them). Smolg's telescreen transmission seller's prompts
+  name the reward in place of "telescreen transmission", as Notak's worker bots' do.
 - 2.7.12: Going Commando: the arenas' "You have earned" screens (Maktar's Electrolyzer, Joba's
   Gravity Boots and Infiltrator) name the reward the challenge gave, in the item's colour. Joba's
   Infiltrator locks are open: the force field by the arena's way out, which goes up after the Cage

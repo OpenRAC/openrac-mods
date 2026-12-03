@@ -281,6 +281,10 @@ static int32_t game_text(int32_t id) {
         snprintf(text, sizeof text, "\x12 Buy transmission for %%d bolts."); /* Notak's worker bots */
     } else if (id == 0x27CE || id == 0x1320) {
         snprintf(text, sizeof text, "You need %%d bolts for the transmission.");
+    } else if (id == 0x27D8 || id == 0x132A) {
+        snprintf(text, sizeof text, "\x12 Buy telescreen transmission for %%d bolts"); /* Smolg's seller */
+    } else if (id == 0x27D7 || id == 0x1329) {
+        snprintf(text, sizeof text, "You need %%d bolts for telescreen transmission");
     } else if (id == 0x27BB || id == 0x130D) {
         snprintf(text, sizeof text, "\x12 Buy \x0cItem%d\x08 for %%d bolts", R2_LEVITATOR); /* Shady's prompt */
     } else if (id == 0x27D9 || id == 0x132B) {
@@ -1331,6 +1335,19 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
         trigger(0);
         CHECK(s_trigger_saw == s_memory[maktar]); /* had: shown as it is */
     }
+
+    // The Thief beaten, the game flies to Tabora: on to the Ship Shack, once, Tabora's coordinates
+    // had or not; a trip to Tabora from elsewhere is left alone.
+    tick(R2_SIBERIUS, 20);
+    s_travelled = -1;
+    tick(R2_TABORA, 21);
+    CHECK(s_travelled == R2_SHIP_SHACK);
+    s_travelled = -1;
+    tick(R2_TABORA, 21);
+    CHECK(s_travelled == -1);
+    tick(R2_SHIP_SHACK, 22);
+    tick(R2_TABORA, 23);
+    CHECK(s_travelled == -1);
     s_coords = 0;
 }
 
@@ -1785,44 +1802,47 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         }
     }
     // The Giant Clank pads and Maktar's portal to the Jamming Array: their notice, then the reward.
-    static const struct { const char* version; int dobbo, damosel, portal, race; uint32_t race_index; int terminal, bots; } k_ids[] = {
-        {"ntsc", 0x27C6, 0x27ED, 0x27B0, 0x2F7D, 0x001B0904u, 0x27D2, 0x27CF},
-        {"pal", 0x1318, 0x133F, 0x1302, 0xEA2, 0x001B0934u, 0x1324, 0x1321},
-        {"ntsc2", 0x1318, 0x133F, 0x1302, 0x2E13, 0x001B08B4u, 0x1324, 0x1321}};
+    static const struct { const char* version; int dobbo, damosel, portal, race; uint32_t race_index; int terminal, bots, telescreen; } k_ids[] = {
+        {"ntsc", 0x27C6, 0x27ED, 0x27B0, 0x2F7D, 0x001B0904u, 0x27D2, 0x27CF, 0x27D8},
+        {"pal", 0x1318, 0x133F, 0x1302, 0xEA2, 0x001B0934u, 0x1324, 0x1321, 0x132A},
+        {"ntsc2", 0x1318, 0x133F, 0x1302, 0x2E13, 0x001B08B4u, 0x1324, 0x1321, 0x132A}};
     for (size_t k = 0; k < 3; ++k) {
         if (strcmp(k_ids[k].version, disc->version) != 0) {
             continue;
         }
         static const struct { int level, notice_index, kind, key; } k_notices[] = {
             {9, 0, R2K_COORD, 11}, {18, 1, R2K_GIVE, R2_MAPPER}, {2, 2, R2K_COORD, 4}, {9, 3, R2K_COORD, 10},
-            {6, 4, R2K_COORD, 7}};
-        for (size_t n = 0; n < 5; ++n) {
+            {6, 4, R2K_COORD, 7}, {17, 5, R2K_COORD, 18}};
+        for (size_t n = 0; n < 6; ++n) {
             const int id = k_notices[n].notice_index == 0   ? k_ids[k].dobbo
                            : k_notices[n].notice_index == 1 ? k_ids[k].damosel
                            : k_notices[n].notice_index == 2 ? k_ids[k].portal
                            : k_notices[n].notice_index == 3 ? k_ids[k].terminal
-                                                            : k_ids[k].bots;
+                           : k_notices[n].notice_index == 4 ? k_ids[k].bots
+                                                            : k_ids[k].telescreen;
             tick(k_notices[n].level, 600u + (uint32_t)n);
             const int place = location_of(k_notices[n].kind, k_notices[n].key);
             CHECK(place >= 0 && plan.shuffled[place]);
-            if (place >= 0 && k_notices[n].notice_index == 4) {
-                // Notak's worker bots: the reward in place of their "transmission".
+            if (place >= 0 && k_notices[n].notice_index >= 4) {
+                // Notak's worker bots and Smolg's seller: the reward in place of their "transmission".
+                const char* end = k_notices[n].notice_index == 4 ? "." : "";
                 expected_name(plan.reward[place], want, sizeof want);
                 if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
                     want[0] = 'a';
                 }
-                snprintf(line, sizeof line, "\x12 Buy %s for %%d bolts.", want);
+                snprintf(line, sizeof line, "\x12 Buy %s for %%d bolts%s", want, end);
                 CHECK(strcmp(text_at(text(id)), line) == 0);
-                snprintf(line, sizeof line, "You need %%d bolts for %s.", want);
+                snprintf(line, sizeof line, "You need %%d bolts for %s%s", want, end);
                 CHECK(strcmp(text_at(text(id - 1)), line) == 0);
             } else if (place >= 0) {
                 expected_name(plan.reward[place], want, sizeof want);
                 snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
                 CHECK(strcmp(text_at(text(id)), line) == 0);
             }
-            if (k_notices[n].notice_index == 4) {
+            if (k_notices[n].notice_index >= 4) {
                 tick(R2_OOZLA, 610u + (uint32_t)n);
-                CHECK(strcmp(text_at(text(id)), "\x12 Buy transmission for %d bolts.") == 0);
+                CHECK(strcmp(text_at(text(id)), k_notices[n].notice_index == 4 ? "\x12 Buy transmission for %d bolts."
+                                                    : "\x12 Buy telescreen transmission for %d bolts") == 0);
                 continue;
             }
             // The same notice elsewhere is the game's.

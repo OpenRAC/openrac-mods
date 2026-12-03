@@ -1487,6 +1487,32 @@ static void shack_start_tick(const openrac_play_status* st) {
     }
 }
 
+/* ---- the Thief's trip ----
+ *
+ * The Thief beaten on Siberius, the game flies the hero to Tabora. With Shuffle coordinates the
+ * hero is flown on to the Ship Shack from there, whether or not the player has Tabora's
+ * coordinates: the Thief's place gives its own reward, not the trip (and a Tabora the player has
+ * not stays off his map: its own load passes only for a planet he has, unlock_hook). */
+static int s_thief_from = -1;               /* the level of the last tick in play */
+static uint32_t s_thief_sent = 0xFFFFFFFFu; /* the load the travel was asked at */
+
+static void thief_trip_tick(const openrac_play_status* st) {
+    if (st->phase != OPENRAC_PLAY_PLAYING) {
+        return; /* a scene's ticks (Tabora's landing) are not the level before */
+    }
+    const int from = s_thief_from;
+    s_thief_from = st->level;
+    if (!(s_plan.settings.rac2 & R2O_COORDS) || st->level != R2_TABORA || from != R2_SIBERIUS || st->loads == s_thief_sent
+        || s_api->play_travel == NULL) {
+        return;
+    }
+    if (s_api->play_travel(s_mod, R2_SHIP_SHACK) == OPENRAC_HOOK_OK) {
+        s_thief_sent = st->loads;
+        log_line(OPENRAC_LOG_INFO, "item randomizer: the Thief's trip to Tabora, on to Slim "
+                                   "Cognito's Ship Shack");
+    }
+}
+
 /* ---- each tick ---- */
 
 static void endako_sets(void) {
@@ -1655,6 +1681,7 @@ static void each_tick(void* user) {
         wrench_hold();
     }
     shack_start_tick(&st);
+    thief_trip_tick(&st);
 }
 
 /* ---- the placement, and a party's ---- */
@@ -2011,6 +2038,8 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
     tweaks_install(api, mod);
 
     s_shack_from = -1;
+    s_thief_from = -1;
+    s_thief_sent = 0xFFFFFFFFu;
     s_moby_base = 0;
     s_moby_base_loads = 0xFFFFFFFFu;
     s_tick_loads = 0xFFFFFFFFu;

@@ -21,7 +21,8 @@
  *     place the challenge beyond them is, as the item randomizer's RAC1 Giant Clank has it; so do
  *     the prompts of Dobbo's Facility Terminal (UpdateDobboPaidOfferNpc, its price's two) and of
  *     Notak's worker bots' door (coin_gated_door_update: pay them, they open it, and their scene
- *     gives Notak: Worker Bots), and of the NPCs who sell or trade an item: Joba's Shady Salesman
+ *     gives Notak: Worker Bots), of Smolg's telescreen transmission seller (Smolg: Mutant
+ *     Crab, whose place the purchase is), and of the NPCs who sell or trade an item: Joba's Shady Salesman
  *     (UpdateJobaPurchaseController), Damosel's Hypnotist (UpdatePartsPurchaseNpc), Aranos Prison's
  *     plumber (item_seller_update) and Todano's Qwark Statuette trader (UpdateTodanoItemTradeNpc).
  *   - The arenas' challenge menus (Maktar's, Joba's): while one is on screen (its footer asked), a
@@ -68,19 +69,20 @@ static const struct {
                            * line before the first win, so the reward goes after this */
     int arena_won[3];     /* the arenas' "You have earned" screens: the Electrolyzer (Maktar), the
                            * Gravity Boots and the Infiltrator (Joba) */
+    int telescreen[2];    /* Smolg's telescreen transmission seller: his prompts (too few bolts, enough) */
 } k_text_discs[] = {
     {"ntsc", "func_00288FB8", 0x2FE0,
      {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
      0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
-     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}, {0x27D7, 0x27D8}},
     {"pal", "func_002898E8", 0xF04,
      {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
      0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}, {0x1329, 0x132A}},
     {"ntsc2", "func_002899F8", 0x2E76,
      {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
      0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}, {0x1329, 0x132A}},
 };
 static int s_text_disc = -1;
 static uint32_t s_text_frame;       /* the ticks (text_tick) */
@@ -250,12 +252,14 @@ static int32_t text_with_reward(int32_t id, int i) {
         snprintf(out, sizeof out, "%.*s%s%s", (int)(open - text + 1), text, name, close);
         return text_put(out);
     }
-    // Notak's worker bots sell "transmission" (their scene's coordinates): the reward in its place
-    // ("Buy Sheepinator for %d bolts.", "You need %d bolts for a Platinum Bolt.").
+    // Notak's worker bots sell "transmission" and Smolg's seller "telescreen transmission" (the
+    // coordinates): the reward in its place ("Buy Sheepinator for %d bolts.", "You need %d bolts for
+    // a Platinum Bolt.").
     const int* bots = k_text_discs[s_text_disc].bots;
-    if (id == bots[0] || id == bots[1]) {
+    if (id == bots[0] || id == bots[1] || text_among(id, k_text_discs[s_text_disc].telescreen, 2)) {
         reward_in_sentence(s_plan.reward[i], name, sizeof name);
-        if (text_swap(text, "the transmission", name, out, sizeof out)
+        if (text_swap(text, "telescreen transmission", name, out, sizeof out)
+            || text_swap(text, "the transmission", name, out, sizeof out)
             || text_swap(text, "transmission", name, out, sizeof out)) {
             return text_put(out);
         }
@@ -375,6 +379,8 @@ static int32_t text_hook(int32_t id) {
         } else if ((id == k_text_discs[s_text_disc].bots[0] || id == k_text_discs[s_text_disc].bots[1])
                    && s_level == 6) {
             i = text_place_of(R2K_COORD, 7); /* Notak: Worker Bots: Siberius's coordinates */
+        } else if (text_among(id, k_text_discs[s_text_disc].telescreen, 2) && s_level == 17) {
+            i = text_place_of(R2K_COORD, 18); /* Smolg: Mutant Crab: Damosel's coordinates (the purchase) */
         } else if (text_among(id, k_text_discs[s_text_disc].shady, 2) && s_level == R2_JOBA) {
             i = text_place_of(R2K_GIVE, R2_LEVITATOR); /* Joba: Shady Salesman - Levitator */
         } else if (text_among(id, k_text_discs[s_text_disc].hypnotist, 3) && s_level == R2_DAMOSEL) {

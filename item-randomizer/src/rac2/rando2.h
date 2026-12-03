@@ -79,6 +79,8 @@ enum {
     R2_ENDAKO = 3,
     R2_BARLOW = 4,
     R2_FELTZIN = 5,
+    R2_SIBERIUS = 7,
+    R2_TABORA = 8,
     R2_DOBBO = 9,
     R2_JOBA = 11,
     R2_ARANOS_PRISON = 14,
