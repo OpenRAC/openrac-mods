@@ -1,0 +1,23 @@
+{
+  "id": "early-bolt-multiplier",
+  "repo": "https://github.com/glawks/rac2-early-bolt-multiplier",
+  "path": "",
+  "description": "Small mod for RAC2 that enables the challenge mode bolt multiplier from the very start.",
+  "tags": [
+    "gameplay"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/glawks/rac2-early-bolt-multiplier/issues"
+  },
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/early-bolt-multiplier/ce6cc32ae763.png"
+      }
+    ]
+  }
+}
