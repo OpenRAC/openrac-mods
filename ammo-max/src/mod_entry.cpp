@@ -19,4 +19,4 @@ void load(openrac::Mod& mod) {
 }
 } // namespace
 
-OPENRAC_MOD_CPP("ammo-max", "1.1.0", load)
+OPENRAC_MOD_CPP("ammo-max", "1.2.0", load)

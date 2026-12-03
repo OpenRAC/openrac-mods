@@ -211,12 +211,17 @@ openrac_gaddr stack_push(std::uint32_t /*size*/, openrac_gaddr* saved) {
 // Takes back the stack frame the mod does not use.
 void stack_pop(openrac_gaddr /*saved*/) {}
 
-// An SDK 1.20 host must provide keyboard/mouse input if it advertises
-// the corresponding API slots. The Buy All frame callback checks input
-// activity even while the vendor is closed, so provide an idle snapshot.
+// Supply idle input for the host table.
 const openrac_input* host_input() {
     static const openrac_input idle{};
     return &idle;
+}
+
+// Accept the RAC1 menu overlay registration. The HUD is disabled in this fixture;
+// the original individual-dialog behaviour is still tested.
+int host_on_overlay_phases(openrac_mod*, openrac_overlay_fn callback, void*, std::uint32_t phases) {
+    CHECK(callback != nullptr && phases == OPENRAC_OVERLAY_MENU);
+    return OPENRAC_HOOK_OK;
 }
 
 // Returns the host table for a game and a disc, over the test's memory.
@@ -241,6 +246,7 @@ openrac_api make_api(const char* game, const char* version) {
     api.hook = host_hook;
     api.on_frame = host_on_frame;
     api.on_pad = host_on_pad;
+    api.on_overlay_phases = host_on_overlay_phases;
     api.input = host_input;
     api.function = host_function;
     api.function_at = host_function_at;
@@ -470,9 +476,9 @@ int main(int argc, char** argv) {
     info.size = sizeof info;
     query(&info);
 
-    // The interface its manifest names (1.1), whatever the SDK it was built with.
-    CHECK(info.api_major == OPENRAC_MOD_API_MAJOR && info.api_minor == 20);
-    CHECK(std::strcmp(info.id, "ammo-max") == 0 && std::strcmp(info.version, "1.1.0") == 0);
+    // The interface declared by the manifest.
+    CHECK(info.api_major == OPENRAC_MOD_API_MAJOR && info.api_minor == 42);
+    CHECK(std::strcmp(info.id, "ammo-max") == 0 && std::strcmp(info.version, "1.2.0") == 0);
 
     // Any handle will do: the mod only passes it back.
     auto* mod = reinterpret_cast<openrac_mod*>(&info);
