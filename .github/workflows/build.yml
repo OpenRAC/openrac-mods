@@ -121,8 +121,16 @@ jobs:
           }
       - name: The SDK sdk.lock pins
         run: echo "SDK=$(python tools/dev_sdk.py)" >> "$GITHUB_ENV"
+      # Configure downloads the mods' libraries (FetchContent), which does not retry. GitHub's release
+      # downloads fail now and then (an HTTP 618), so try three times.
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DOPENRAC_SDK=$SDK" ${{ matrix.configure }}
+        run: |
+          for try in 1 2 3; do
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DOPENRAC_SDK=$SDK" ${{ matrix.configure }} && exit 0
+            echo "::warning::configure failed (try $try of 3)"
+            sleep $((try * 20))
+          done
+          exit 1
       - name: Build
         run: cmake --build build --parallel
       - name: Test

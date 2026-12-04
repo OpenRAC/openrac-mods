@@ -25,32 +25,39 @@ The existing Ammo at the most behaviour and its setting are preserved.
 - Adds a contextual Square button to Android vendor touch controls.
 
 **Supported discs:** RAC1 PAL and NTSC-U; RAC2 NTSC-U, PAL and NTSC-U v2.00.
-**Requires:** OpenRAC mod SDK/API 1.20 or later.
+**Requires:** OpenRAC mod API 1.42 or later (built with SDK 1.42.0).
 
 ### RAC1 HUD
 
-The Buy All prompt appears between the Buy and Exit monitors. Keyboard activity
-shows `F` (the default Square binding); gamepad activity switches back to `X` or
-`Square`, according to the mod setting. The mod cannot automatically identify
-the controller brand. Custom keyboard layouts may use a different key.
-
-The RAC1 SDK's independent HUD text path cannot access native controller glyphs
-or draw a filled rectangle while the vendor menu is active, so it uses readable
-text with a dark outline.
+The Buy All prompt appears in a compact translucent panel between the Buy and
+Exit monitors, above the weapon carousel. The OpenRAC menu overlay uses the
+device-aware Square token, displaying the active controller or keyboard binding.
+Purchase confirmation displays the amount paid without an action icon.
 
 ### RAC2 HUD
 
-The Buy All prompt is drawn near the vendor controls with native button glyphs.
-The **RAC2 vendor HUD position** setting offers three positions.
+The Buy All prompt sits below the native Buy control in a Megacorp-style panel
+with procedural bevelled vector borders, dark translucent native fill, original
+game font and device-aware button glyphs. Purchase feedback is colour-coded.
+No external texture assets are required.
 
 ## Settings
 
 | Setting | Default | Purpose |
 |---|---|---|
 | Detailed log | Off | Logs each RAC1 individual-dialog count adjustment |
-| Show vendor ammo HUD | On | Show Buy All prompts and feedback |
-| RAC1 controller button label | Xbox X | Switch between Xbox X and PlayStation Square text |
-| RAC2 vendor HUD position | Below vendor controls | Change the Buy All prompt location |
+| Show vendor ammo HUD | On | Show Buy All prompts and feedback in both games |
+
+Turning off the HUD does not disable Buy All purchases. The old RAC1 controller
+label and RAC2 placement settings are no longer used.
+
+## Changes in 1.2.0
+
+- Incorporated the RAC1 and RAC2 HUD improvements from Vendor Buy All 0.2.2.
+- Removed manual controller labels and custom RAC2 prompt positions.
+- Updated the required SDK/API for the new rendering path.
+- Retained the original individual-dialog maximum, purchase planner, sounds,
+  supported discs and Android touch action.
 
 ## Compatibility and migration
 

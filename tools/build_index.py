@@ -17,7 +17,9 @@ holds the version (DIR/held.json, one issue each). Also writes DIR/details/detai
 DIR/picks.json and, with index/policy.json community on, DIR/community.json.
 
 --check only validates (PR CI). A broken release skips only that version (the last good one stays);
-a broken entry fails. --offline reads recorded responses (FIXTURE_DIR/routes.json) instead of the
+a broken entry fails. An external mod whose openrac-mod.json at its default branch breaks, or a
+dependency cycle, fails --check; the hourly build keeps that mod's last listing (or drops the
+versions that close the cycle) so the other mods still update. --offline reads recorded responses (FIXTURE_DIR/routes.json) instead of the
 network, for tests. GITHUB_TOKEN, if set, is sent to api.github.com only. MOD_INDEXES (comma-separated
 index URLs) lists the other indexes ids must not clash with. Stdlib only.
 """
@@ -91,6 +93,7 @@ COOL_DOWN = 3600  # seconds a new external native version waits
 INDEX_FILES = ("schema.json", "revoked.json", "approved.json", "discussions.json",
                "cleared.json", "policy.json", "picks-pin.json")
 SCAN_LIMIT = 256 * 1024 * 1024  # the largest archive downloaded for the scan
+TOO_BIG = "an archive too large to scan"
 SCANS_PER_RUN = 20  # full archive scans in one build; the rest wait for the next hour
 GONE_RUNS = 3  # hourly builds a deleted or private repo's mod stays listed
 AUTHOR_LISTING = "openrac-listing.json"  # listing fields the author keeps in their own repo
@@ -111,6 +114,11 @@ class ReleaseError(Exception):
 
 class RepoGone(Exception):
     """The repo of an external entry is deleted or private."""
+
+
+class HeadError(EntryError):
+    """An external entry's openrac-mod.json at its default branch is missing or broken: a change in the
+    author's repo. It fails --check; the hourly build keeps the mod's last listing instead."""
 
 
 class NetError(Exception):
@@ -641,10 +649,15 @@ def manifest_fields(m: dict, where: str) -> dict:
             isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v) for k, v in games.items()):
         raise ReleaseError(f"{where}: games must be {{game: [discs]}}")
     conflicts = []
+    if not isinstance(m.get("conflicts", []) or [], list):
+        raise ReleaseError(f"{where}: conflicts must be a list")
     for c in m.get("conflicts", []) or []:
         if not isinstance(c, dict):
             raise ReleaseError(f"{where}: conflicts item must be {{id, reason}}")
-        item = {"id": check_id(c.get("id"), f"{where}: conflicts")}
+        try:
+            item = {"id": check_id(c.get("id"), f"{where}: conflicts")}
+        except EntryError as e:
+            raise ReleaseError(str(e)) from None
         if isinstance(c.get("reason"), str) and c["reason"]:
             item["reason"] = c["reason"][:200]
         conflicts.append(item)
@@ -672,6 +685,8 @@ def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool) -> tuple[
         manifest = json.loads(raw)
     except ValueError as e:
         raise ReleaseError(f"{tag}: openrac-mod.json: {e}") from None
+    if not isinstance(manifest, dict):
+        raise ReleaseError(f"{tag}: openrac-mod.json is not an object")
     if manifest.get("id") != mid:
         if by_id_tag:
             raise ReleaseError(f"{tag}: the manifest's id is {manifest.get('id')!r}, not {mid!r}")
@@ -814,6 +829,10 @@ def version_scan(entry: dict, v: dict, gh: GitHub, hold: dict) -> tuple[list[str
     cached = hold["cache"].get(key)
     if isinstance(cached, dict) and cached.get("sha256") == hashes:
         return list(cached.get("labels", [])), list(cached.get("danger", []))
+    if any(a["size"] > SCAN_LIMIT for a in v["platforms"].values()):
+        # Never downloaded, so it would wait "not scanned yet" forever: held for a person instead.
+        hold["cache"][key] = {"sha256": hashes, "labels": [], "danger": [TOO_BIG]}
+        return [], [TOO_BIG]
     if hold["scans"] <= 0:
         return None
     hold["scans"] -= 1
@@ -926,23 +945,27 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
     if lists is not None:
         entry["trust"] = trust.label(mid, entry["local"] is not None or entry["repo"] == SOURCE, entry.get("owner"), lists)
     head = entry.get("manifest")
+    broken = EntryError if entry["local"] is not None else HeadError
     if head is None:
         raw = gh.raw(owner, repo, "HEAD", join(entry["path"], "openrac-mod.json"))
         if raw is None:
-            raise EntryError(f"{entry['where']}: no {join(entry['path'], 'openrac-mod.json')} in {entry['repo']}")
+            raise broken(f"{entry['where']}: no {join(entry['path'], 'openrac-mod.json')} in {entry['repo']}")
         try:
             head = json.loads(raw)
         except ValueError as err:
-            raise EntryError(f"{entry['where']}: openrac-mod.json: {err}") from None
+            raise broken(f"{entry['where']}: openrac-mod.json: {err}") from None
+    if not isinstance(head, dict):
+        raise broken(f"{entry['where']}: openrac-mod.json is not an object")
     if head.get("id") != mid:
-        raise EntryError(f"{entry['where']}: the manifest's id is {head.get('id')!r}, not {mid!r}")
+        raise broken(f"{entry['where']}: the manifest's id is {head.get('id')!r}, not {mid!r}")
     entry["manifest"] = head  # its settings check the packs' values (check_pack_settings)
     try:
         head_f = manifest_fields(head, entry["where"])
     except ReleaseError as err:
-        raise EntryError(str(err)) from None
+        raise broken(str(err)) from None
     prev_versions = {v["tag"]: v for v in (prev or {}).get("versions", []) if v.get("tag")}
     versions, downloads = [], 0
+    kinds: dict[str, str] = {}  # each release's type; a version kept from the last index has the mod's
     id_tag = re.compile(rf"^{re.escape(mid)}-v({SEMVER})$")
     for rel in gh.releases(owner, repo):
         tag = rel.get("tag_name", "")
@@ -967,6 +990,7 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         if not by_id:
             downloads += info["downloads"]
         old = prev_versions.get(tag)
+        kinds[tag] = info["type"]
         if old and entry["local"] is None and old.get("platforms") != v["platforms"]:
             # External archives swapped after they were indexed: keep the hashes first seen.
             log(f"{mid}: {tag}'s archives changed after they were indexed; kept the first ones")
@@ -989,6 +1013,7 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         commits = gh.api(f"repos/{owner}/{repo}/commits?path={urllib.parse.quote(entry['path'])}&per_page=1") or []
         if commits:
             c = commits[0]
+            kinds[c["sha"]] = "script"
             versions.append({
                 "version": head_f["version"], "api": head_f["api"], "games": head_f["games"],
                 "requires": head_f["requires"], "conflicts": head_f["conflicts"], "hooks": head_f["hooks"],
@@ -1002,7 +1027,14 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
     if not unique:
         log(f"{mid}: no release yet; not listed")
         return None, downloads
-    if hold is not None and head_f["type"] == "native" and unique[0].get("platforms"):
+    # The record's type is the newest version's: a mod that changed type (native to data, say) lists only
+    # the versions of that type, or the index would have a data version with an api.
+    kind = kinds.get(unique[0]["tag"], (prev or {}).get("type", head_f["type"]))
+    other = [v["version"] for v in unique if kinds.get(v["tag"], (prev or {}).get("type", kind)) != kind]
+    if other:
+        log(f"{mid}: skipped {', '.join(other)}: not {kind} like the newest version")
+        unique = [v for v in unique if v["version"] not in other]
+    if hold is not None and kind == "native" and unique[0].get("platforms"):
         top = unique[0]
         if "scan" not in top:  # published before every version was scanned: its labels, once
             got = version_scan(entry, top, gh, hold)
@@ -1027,7 +1059,7 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         page_file = "README.md"
         readme = gh.raw(owner, repo, readme_ref, default, limit=MAX_TEXT * 4)
     text = clip((readme or b"").decode("utf-8", "replace"))
-    return mod_record(entry, head, head_f["type"], unique, text, page_file), downloads
+    return mod_record(entry, head, kind, unique, text, page_file), downloads
 
 
 def build_pack(entry: dict) -> dict:
@@ -1102,8 +1134,9 @@ def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme:
 # ------------------------------------------------------------------------------------------------
 
 def check_dependencies(mods: dict[str, dict], log) -> None:
-    """Drops versions whose requires or conflicts name a mod not in the index (and mods left with no
-    version), until nothing changes."""
+    """Drops versions whose requires name a mod not in the index (and mods left with no version), until
+    nothing changes. Conflicts stay as they are: a player may still have a delisted mod, and the
+    launcher only compares them with the mods that are on."""
     changed = True
     while changed:
         changed = False
@@ -1111,7 +1144,7 @@ def check_dependencies(mods: dict[str, dict], log) -> None:
             mod = mods[mid]
             keep = []
             for v in mod["versions"]:
-                missing = [r["id"] for r in v["requires"] + v["conflicts"] if r["id"] not in mods]
+                missing = [r["id"] for r in v["requires"] if r["id"] not in mods]
                 if missing:
                     log(f"{mid}: skipped {v['version']}: it names {', '.join(sorted(set(missing)))}, not in the index")
                     changed = True
@@ -1133,7 +1166,9 @@ def check_pack_settings(mods: dict[str, dict], entries: dict[str, dict], log) ->
             for r in v["requires"]:
                 if "settings" not in r:
                     continue
-                manifest = entries.get(r["id"], {}).get("manifest") or {}
+                manifest = entries.get(r["id"], {}).get("manifest")
+                if not isinstance(manifest, dict):
+                    continue  # its manifest could not be read this time: the values stay
                 specs = {s.get("key"): s for s in manifest.get("settings", []) if isinstance(s, dict)}
                 for key, value in list(r["settings"].items()):
                     why = "the mod has no such setting" if key not in specs else setting_problem(specs[key], value)
@@ -1170,6 +1205,20 @@ def find_cycle(mods: dict[str, dict]) -> list[str] | None:
             if found:
                 return found
     return None
+
+
+def break_cycles(mods: dict[str, dict], report, log) -> None:
+    """Reports each dependency cycle and drops the versions that close it (and what then needs them),
+    so one author's requires cannot stop every other mod's update. --check reports it as an error."""
+    while cycle := find_cycle(mods):
+        report("dependency cycle: " + " -> ".join(cycle))
+        for a, b in zip(cycle, cycle[1:]):
+            mods[a]["versions"] = [v for v in mods[a]["versions"] if all(r["id"] != b for r in v["requires"])]
+        for a in set(cycle):
+            if not mods[a]["versions"]:
+                log(f"{a}: no usable version left; not listed")
+                del mods[a]
+        check_dependencies(mods, log)
 
 
 def other_index_ids(http: Http, log) -> dict[str, str]:
@@ -1452,7 +1501,8 @@ def validate_index(ix: dict, outside: set | frozenset = frozenset()) -> list[str
                     SETTING_KEY_RE.match(k) and isinstance(x, (bool, int, float, str)) for k, x in values.items()),
                      f"{vw}: requires {r.get('id')}: bad settings")
             for c in v.get("conflicts", []):
-                need(c.get("id") in known, f"{vw}: conflicts with {c.get('id')}, not in the index")
+                need(isinstance(c.get("id"), str) and ID_RE.match(c["id"]) and len(c["id"]) <= MAX_ID,
+                     f"{vw}: conflicts with a bad id {c.get('id')!r}")
             need(isinstance(v.get("hooks"), list), f"{vw}: hooks")
             need(isinstance(v.get("tag"), str), f"{vw}: tag")
             need(is_time(v.get("released")), f"{vw}: released")
@@ -1475,6 +1525,12 @@ def validate_index(ix: dict, outside: set | frozenset = frozenset()) -> list[str
 # ------------------------------------------------------------------------------------------------
 # The build
 # ------------------------------------------------------------------------------------------------
+
+def kept(old: dict) -> dict:
+    """A mod record kept from the last index. Its pictures and videos are made again like every
+    other mod's (tools/media.py adds to the lists), so they start empty."""
+    return {**old, "media": {"icon": None, "banner": None, "screenshots": [], "videos": []}}
+
 
 def previous(http: Http, name: str):
     try:
@@ -1543,10 +1599,19 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
             runs = int((old or {}).get("unreachable", 0)) + 1
             if old and runs < GONE_RUNS:
                 log(f"{err}; kept listed ({runs} of {GONE_RUNS - 1} runs)")
-                mods[e["id"]] = {**old, "unreachable": runs}
+                mods[e["id"]] = {**kept(old), "unreachable": runs}
                 totals[e["id"]] = int(old.get("downloads", 0))
             else:
                 log(f"{err}; not listed")
+            continue
+        except HeadError as err:
+            old = prev_mods.get(e["id"])
+            if check or not old:
+                (errors.append if check else log)(f"{err}" + ("" if check else "; not listed"))
+            else:
+                log(f"{err}; kept its last listing")
+                mods[e["id"]] = kept(old)
+                totals[e["id"]] = int(old.get("downloads", 0))
             continue
         except EntryError as err:
             errors.append(str(err))
@@ -1561,9 +1626,7 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
             mods[e["id"]] = mod
     check_dependencies(mods, log)
     check_pack_settings(mods, by_id, log)
-    cycle = find_cycle(mods)
-    if cycle:
-        errors.append("dependency cycle: " + " -> ".join(cycle))
+    break_cycles(mods, errors.append if check else log, log)
     try:
         ports = read_ports(http, gh, prev_index, log)
     except NetError as e:
