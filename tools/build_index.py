@@ -945,7 +945,7 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
     if e.get("type") == "pack" or ("versions" in e and "type" not in e):
         entry["trust"] = trust.label(mid, entry["local"] is not None or entry["repo"] == SOURCE, {"login": owner},
                                      lists) if lists else None
-        return build_pack(entry), 0
+        return build_pack(entry), pack_downloads(gh, mid, prev)
     if entry["local"] is None and lists is not None:
         info = gh.api(f"repos/{owner}/{repo}")
         if info is None:
@@ -1073,6 +1073,23 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         readme = gh.raw(owner, repo, readme_ref, default, limit=MAX_TEXT * 4)
     text = clip((readme or b"").decode("utf-8", "replace"))
     return mod_record(entry, head, kind, unique, text, page_file), downloads
+
+
+def pack_file(mid: str, version: str) -> str:
+    """A pack version's own small file on the index release. The launcher reads it when it installs the
+    pack, so its download count is the pack's, like a mod's archive."""
+    return f"pack-{mid}-{version}.json"
+
+
+def pack_downloads(gh: GitHub, mid: str, prev: dict | None) -> int:
+    """How often the pack's files were downloaded; the last count when GitHub does not answer."""
+    try:
+        assets = [a for r in gh.releases(*owner_repo(SOURCE)) if r.get("tag_name") == INDEX_TAG
+                  for a in r.get("assets", [])]
+    except NetError:
+        return int((prev or {}).get("downloads", 0))
+    name = re.compile(rf"^pack-{re.escape(mid)}-({SEMVER})\.json$")
+    return sum(int(a.get("download_count", 0)) for a in assets if name.match(a.get("name", "")))
 
 
 def build_pack(entry: dict) -> dict:
@@ -1518,6 +1535,8 @@ def validate_index(ix: dict, outside: set | frozenset = frozenset()) -> list[str
                      f"{vw}: conflicts with a bad id {c.get('id')!r}")
             need(isinstance(v.get("hooks"), list), f"{vw}: hooks")
             need(isinstance(v.get("tag"), str), f"{vw}: tag")
+            need("file" not in v or (m.get("type") == "pack" and v["file"] == pack_file(m.get("id"), v.get("version"))),
+                 f"{vw}: file")
             need(is_time(v.get("released")), f"{vw}: released")
             need(isinstance(v.get("prerelease"), bool), f"{vw}: prerelease")
             need(isinstance(v.get("changelog"), str), f"{vw}: changelog")
@@ -1665,13 +1684,17 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
     revoked = sorted(revoked, key=lambda r: r["id"])
     # Details: the long texts, in details-<id>.json, each named in index.json by its SHA-256 (so the
     # signature of index.json covers them).
-    details = {}
+    details, packs = {}, {}
     for mid, mod in mods.items():
         d = {"id": mid, "readme": mod["readme"],
              "versions": [{"version": v["version"], "changelog": v["changelog"]} for v in mod["versions"]]}
         data = json_bytes(d)
         details[f"details-{mid}.json"] = data
         mod["details"] = {"asset": f"details-{mid}.json", "sha256": hashlib.sha256(data).hexdigest()}
+        if mod["type"] == "pack":
+            for v in mod["versions"]:
+                v["file"] = pack_file(mid, v["version"])
+                packs[v["file"]] = json_bytes({"id": mid, "version": v["version"], "requires": v["requires"]})
         if policy["slimIndex"]:
             mod["readme"] = ""
             for v in mod["versions"]:
@@ -1742,6 +1765,9 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
         (out / "details").mkdir(exist_ok=True)
         for name, data in details.items():
             (out / "details" / name).write_bytes(data)
+        (out / "packs").mkdir(exist_ok=True)
+        for name, data in packs.items():
+            (out / "packs" / name).write_bytes(data)
         (out / "media-src").mkdir(exist_ok=True)
         write_json(out / "media-src" / "requests.json", requests)
         write_json(out / "media-src" / "cache.json", previous(http, "media-cache.json") or {})

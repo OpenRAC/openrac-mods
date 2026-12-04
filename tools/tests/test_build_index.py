@@ -127,6 +127,28 @@ class Builder(unittest.TestCase):
         pack = mod(index, "starter-pack")
         self.assertEqual((pack["type"], pack["versions"][0]["tag"], pack["versions"][0]["platforms"]), ("pack", "", {}))
 
+    def test_pack_downloads_from_its_own_files(self):
+        api = "https://api.github.com/repos/OpenRAC/openrac-mods/releases?per_page=100&page=1"
+        route = self.fx.routes[api]
+        rels = json.loads((self.fx.dir / (route["file"] if isinstance(route, dict) else route)).read_text())
+        rels.append({"tag_name": b.INDEX_TAG, "draft": False, "prerelease": True, "assets": [
+            {"name": "pack-starter-pack-1.0.0.json", "download_count": 7},
+            {"name": "pack-starter-pack-0.9.0.json", "download_count": 3},
+            {"name": "details-starter-pack.json", "download_count": 50}]})
+        self.fx.route(api, rels)
+        out = Path(tempfile.mkdtemp())
+        try:
+            index, _, _ = self.fx.build(out=out)
+            pack = mod(index, "starter-pack")
+            self.assertEqual(pack["downloads"], 10)
+            name = pack["versions"][0]["file"]
+            self.assertEqual(name, f"pack-starter-pack-{pack['versions'][0]['version']}.json")
+            got = json.loads((out / "packs" / name).read_text())
+            self.assertEqual([r["id"] for r in got["requires"]], [r["id"] for r in pack["versions"][0]["requires"]])
+            self.assertNotIn("file", mod(index, "button-swap")["versions"][0])
+        finally:
+            shutil.rmtree(out)
+
     def test_prerelease_from_flag_and_suffix(self):
         index, _, _ = self.fx.build()
         ls = {v["version"]: v["prerelease"] for v in mod(index, "lock-strafe")["versions"]}
@@ -589,7 +611,7 @@ class Contract(unittest.TestCase):
             for v in m["versions"]:
                 # scan and built: native versions only
                 self.assertLessEqual(set(v), ver_keys, m["id"])
-                self.assertLessEqual(ver_keys - set(v), {"scan", "built"}, m["id"])
+                self.assertLessEqual(ver_keys - set(v), {"scan", "built", "file"}, m["id"])
         json.dumps(index, allow_nan=False)
 
     def test_validate_catches_breakage(self):

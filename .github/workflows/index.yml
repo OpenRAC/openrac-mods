@@ -203,6 +203,11 @@ jobs:
             [ -e "$f" ] || continue
             grep -qxF "$(basename "$f")" <<< "$have" || gh release upload index "$f"
           done
+          # A pack's own files too, once each: their download counts are the pack's.
+          for f in out/packs/*; do
+            [ -e "$f" ] || continue
+            grep -qxF "$(basename "$f")" <<< "$have" || gh release upload index "$f"
+          done
           # Under a temporary name first, read back and checked, then swapped in.
           mkdir -p next back
           cp out/index.json next/index.next.json
