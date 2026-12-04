@@ -45,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import binary_scan  # noqa: E402
 import media  # noqa: E402
+
 import trust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -925,11 +926,20 @@ def author_files(entry: dict, gh: GitHub, log) -> None:
         log(f"{mid}: {AUTHOR_REVOKED} skipped: {err}")
 
 
-def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None = None) -> tuple[dict | None, int]:
+def version_is_revoked(mid: str, version: str, revoked: list[dict]) -> bool:
+    return any(
+        r["id"] == mid
+        and ("*" in r["versions"] or version in r["versions"])
+        for r in revoked
+    )
+
+
+def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None = None, revoked: list[dict] | None = None) -> tuple[dict | None, int]:
     """The Mod of one entry (None when it has no usable version yet), and its download total. With
     `hold`, new versions of external native mods wait for review and 1 h."""
     mid = entry["id"]
     owner, repo = owner_repo(entry["repo"])
+    revocations = list(revoked or [])
     e = entry.get("entry", {})
     lists = (hold or {}).get("lists")
     if e.get("type") == "pack" or ("versions" in e and "type" not in e):
@@ -981,7 +991,7 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         except (ReleaseError, EntryError, NetError) as err:
             old = prev_versions.get(tag)
             log(f"{mid}: skipped {tag}: {err}" + ("; kept the last good one" if old else ""))
-            if old:
+            if old and not version_is_revoked(mid, old["version"], revocations):
                 versions.append(old)
             continue
         if built is None:
@@ -989,6 +999,9 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         v, info = built
         if not by_id:
             downloads += info["downloads"]
+        if version_is_revoked(mid, v["version"], revocations):
+            log(f"{mid}: skipped revoked version {v['version']}")
+            continue
         old = prev_versions.get(tag)
         kinds[tag] = info["type"]
         if old and entry["local"] is None and old.get("platforms") != v["platforms"]:
@@ -1593,7 +1606,7 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
     mods, totals, by_id = {}, {}, {e["id"]: e for e in entries}
     for e in entries:
         try:
-            mod, downloads = build_mod(e, gh, prev_mods.get(e["id"]), log, hold)
+            mod, downloads = build_mod(e, gh, prev_mods.get(e["id"]), log, hold, revoked)
         except RepoGone as err:
             old = prev_mods.get(e["id"])
             runs = int((old or {}).get("unreachable", 0)) + 1
