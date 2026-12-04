@@ -26,12 +26,21 @@ typedef struct r2_disc {
     uint32_t stock_table; /* {i32 item, i32 first level}[16], then -2 (D_002403C0) */
     uint32_t progress;    /* chunk 5 of the save, the story's bytes (D_001395B8) */
     uint32_t clock;       /* u8[8]: chunk 4, the clock stamped when the game saves (D_001A7360) */
+    uint32_t vendor_list; /* u8[32]: g_inventoryOrder, the vendor's weapons, item | 0x40 owned,
+                             0xFF free (D_001A7B68) */
+    uint32_t map_flags;   /* u8[28]: a byte per level on the ship's map, Planet_Unlock's
+                             (D_001A7BC8) */
 } r2_disc;
 
+/* PAL's and USA v2.00's vendor list and map bytes: OpenRAC's release_names.json for D_001A7B68 and
+ * D_001A7BC8 (each at the same offset from the owned bytes as on NTSC-U). */
 static const r2_disc k_r2_discs[] = {
-    {"ntsc", 0x001A7AF8u, 0x001A7B30u, 0x002403C0u, 0x001395B8u, 0x001A7360u},
-    {"pal", 0x001A7B80u, 0x001A7BB8u, 0x002403C0u, 0x00139638u, 0x001A73E0u},
-    {"ntsc2", 0x001A7B00u, 0x001A7B38u, 0x00240340u, 0x001395B8u, 0x001A7360u},
+    {"ntsc", 0x001A7AF8u, 0x001A7B30u, 0x002403C0u, 0x001395B8u, 0x001A7360u, 0x001A7B68u,
+     0x001A7BC8u},
+    {"pal", 0x001A7B80u, 0x001A7BB8u, 0x002403C0u, 0x00139638u, 0x001A73E0u, 0x001A7BF0u,
+     0x001A7C50u},
+    {"ntsc2", 0x001A7B00u, 0x001A7B38u, 0x00240340u, 0x001395B8u, 0x001A7360u, 0x001A7B70u,
+     0x001A7BD0u},
 };
 
 /* The disc of openrac_api.version, or null. */

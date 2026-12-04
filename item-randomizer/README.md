@@ -297,8 +297,13 @@ The spoiler log is `spoiler-rac2-<code>.txt` in the mod's data folder; a blank s
   that place had now; it is taken back and the reward given.
 - Each level's start gives back any reward had that is missing (not in Aranos Prison, whose cell
   takes the packs away on purpose).
-- The vendor's table (the planet each weapon comes on sale from) is level data: each level's program
-  brings the game's own again, so the mod writes the seed's into it at every program load.
+- The vendor sells what its list holds (`g_inventoryOrder`, kept with the save). At each level's
+  load the game adds to it every weapon whose table level is at most the level loaded, before any
+  tick, from the table the level's program has just brought: the game's own (up to 2.6.18 the mod
+  only wrote the seed's table, too late, so the vendor kept the game's weapons). The mod now puts
+  the list right in `rac2.planet.unlock`, which the load calls right after: of the sixteen vendor
+  weapons, those owned and those whose seed level is at most the highest level on the ship's map.
+  So a weapon comes on sale once its planet is on the map, as in Ratchet & Clank.
 - In a party (the multiplayer mod), the host's seed counts, as in Ratchet & Clank: the host's game
   publishes its seed's code, and each member's game plays that placement until the party goes, then
   its own again. These all need an OpenRAC whose Going Commando gives the mods its play calls before
@@ -307,9 +312,13 @@ The spoiler log is `spoiler-rac2-<code>.txt` in the mod's data folder; a blank s
   `0x1395B8 + 0xC0`..`+0xC7` on NTSC-U, `0x139638 + 0xC0` on PAL: the seed's tag and a bit per place), so a new game starts with none and
   a loaded save carries its own.
 - New games only: a game is changed only when its progress has this seed's tag. A new game gets it
-  at its first tick in a level: New Game unpacks the disc's own starting save, whose clock (chunk 4,
-  stamped by the game each time it saves) is zero on all three discs, and no save on a card has a
-  zero clock. A save with no tag, or another seed's, is the game's own: every hook hands the game its
+  as New Game makes it, where OpenRAC has the hook point `rac2.save.new_game` (OpenRAC 1.1.1): a
+  new game made at the title's memory card prompt is saved to the card before its first level, so
+  the clock (chunk 4, stamped by the game each time it saves) cannot tell it from a save. Up to
+  2.6.18 the clock was the only test, and such a new game played as the game does. On an older
+  OpenRAC (no such hook point) the clock is still the test: New Game unpacks the disc's own
+  starting save, whose clock is zero on all three discs, and the first tick in a level with a zero
+  clock tags it. A save with no tag, or another seed's, is the game's own: every hook hands the game its
   routine and the vendor keeps its table.
 
 **Not yet.** Platinum bolts, Nanotech Boosts and the coordinates in the pools (Ratchet & Clank's gold

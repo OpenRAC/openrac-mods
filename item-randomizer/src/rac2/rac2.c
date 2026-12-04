@@ -45,9 +45,13 @@
  *
  * New games only (the setting new_game_only, on by default): the mod changes a game only when its
  * progress carries this seed's tag, so a playthrough started without it is never randomized partway.
- * A new game gets the tag at its first tick in a level: New Game (NewGameInit) unpacks the disc's
- * own starting save, whose clock (chunk 4, stamped by the game each time it saves) is zero, and no
- * save on a card has a zero clock. A save loaded brings its own tag (or none) with its chunk 5.
+ * Where the port has the hook point rac2.save.new_game (OpenRAC 1.1.1), New Game tags the game
+ * itself: a new game made at the title's memory card prompt is saved to the card before its first
+ * level, so its clock (chunk 4, stamped by the game each time it saves) cannot tell it from a save,
+ * and tagged before that save, the save carries the tag. On an older port a new game gets the tag
+ * at its first tick in a level when its clock is zero (New Game, NewGameInit, unpacks the disc's
+ * own starting save, whose clock is zero). A save loaded brings its own tag (or none) with its
+ * chunk 5.
  * Without the tag (a game started without the mod, or with another seed) every hook hands the
  * game its own routine and the vendor keeps its table; the log says why, once. With the setting
  * off a save with no tag is taken over from where it is, as before 2.4.0.
@@ -98,6 +102,8 @@ static uint32_t s_stock_loads = 0xFFFFFFFFu; /* the program load the vendor's ta
 static int s_stock_written;                  /* the table holds a seed's levels */
 static int s_stock_on = -1;                  /* whether the last stocking had the vendor shuffled */
 static int s_new_game_only;                  /* the setting: only a game the seed's tag marks */
+static void (*s_new_game)(void);             /* the game's New Game (rac2.save.new_game), or null */
+static int s_new_game_started;               /* New Game ran since the last tick in a level */
 static uint32_t s_own_tag;                   /* this game's own seed's tag (a party's host's aside) */
 static uint32_t s_told_tag;                  /* the tag the log last spoke of */
 static int s_told = -1;                      /* what the log last said of it (GATE_*), -1 nothing */
@@ -212,6 +218,15 @@ static void gate_tell(int what, uint32_t tag) {
  * the setting off, so does a game with none. Then the log says what the game in progress is. */
 static void gate_tick(void) {
     const uint32_t tag = get32(MARK_TAG);
+
+    // New Game tagged it already (new_game_hook): only the log is left.
+    if (s_new_game_started) {
+        s_new_game_started = 0;
+        if (tag_ours(tag)) {
+            gate_tell(GATE_NEW, tag);
+            return;
+        }
+    }
 
     if (tag == 0 && (never_saved() || !s_new_game_only)) {
         set32(MARK_TAG, seed_tag());
@@ -466,6 +481,91 @@ static void stock_vendor(uint32_t loads) {
     s_stock_written = shuffled;
 }
 
+/* The vendor's list (g_inventoryOrder): what the vendor sells is read from it, not from the
+ * table. At each level's load the game adds to it every weapon whose table level is at most the
+ * level loaded (level_grant_starting_items, in level_init_systems), and the list is kept with the
+ * save. That runs before any tick, with the table the level's program has just brought, the
+ * game's own: so the mod puts the list right just after it, in Planet_Unlock, which the level's
+ * load calls next for the level loaded (and coordinate sellers and story scenes call too). */
+#define VENDOR_SLOTS 32
+#define MAP_LEVELS 28
+
+static void (*s_unlock)(int32_t level); /* the game's Planet_Unlock (rac2.planet.unlock) */
+
+/* The highest level on the ship's map, at least `level`. */
+static int highest_level(int level) {
+    const uint8_t* flags = byte_at(s_disc->map_flags);
+    int top = level;
+
+    for (int l = MAP_LEVELS - 1; l > top; --l) {
+        if (flags[l] != 0) {
+            top = l;
+            break;
+        }
+    }
+    return top;
+}
+
+/* The vendor weapon's row in the table, -1 for an item that is not one. */
+static int vendor_row(int item) {
+    for (int k = 0; k < R2_VENDOR_COUNT; ++k) {
+        if (r2_vendor_stock[k].item == item) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+/* The list as the seed's table would have made it, up to `top`: of the sixteen vendor weapons,
+ * one owned or whose seed level is at most `top` is in it (as the game puts it: 0x40 when owned),
+ * the others are not; every other entry stays, in its order, and the list ends with 0xFF, with no
+ * hole (the vendor reads up to the first). Doing it again changes nothing. */
+static void vendor_list_set(int top) {
+    uint8_t* list = byte_at(s_disc->vendor_list);
+    uint8_t kept[VENDOR_SLOTS];
+    int n = 0;
+
+    for (int i = 0; i < VENDOR_SLOTS; ++i) {
+        const int item = list[i] & 0x3F;
+        const int k = vendor_row(item);
+
+        if (list[i] != 0xFF
+            && (k < 0 || *owned(item) != 0 || (int)s_plan.stock[k] <= top)) {
+            kept[n++] = list[i];
+        }
+    }
+
+    for (int k = 0; k < R2_VENDOR_COUNT && n < VENDOR_SLOTS; ++k) {
+        const int item = r2_vendor_stock[k].item;
+        int in = 0;
+
+        if ((int)s_plan.stock[k] > top) {
+            continue;
+        }
+        for (int i = 0; i < n; ++i) {
+            in |= (kept[i] & 0x3F) == item;
+        }
+        if (!in) {
+            kept[n++] = (uint8_t)(item | (*owned(item) != 0 ? 0x40 : 0));
+        }
+    }
+
+    for (int i = 0; i < VENDOR_SLOTS; ++i) {
+        list[i] = i < n ? kept[i] : 0xFF;
+    }
+}
+
+/* Planet_Unlock: after the game's own (at a level's load, right after it filled the vendor's list
+ * from its own table), the list the seed's table would have made. */
+static void unlock_hook(int32_t level) {
+    s_unlock(level);
+
+    if (level >= 0 && level < MAP_LEVELS && rando_on()
+        && (s_plan.settings.pools & POOL_VENDOR) != 0) {
+        vendor_list_set(highest_level(level));
+    }
+}
+
 /* The four Endako sets itself: one the player does not hold is its location had now. */
 static void endako_sets(void) {
     static const int items[] = {R2_GRINDBOOTS, R2_HELI_PACK, R2_THRUSTER_PACK, R2_HYDRO_PACK};
@@ -484,6 +584,18 @@ static void endako_sets(void) {
         if (!had(i)) {
             check(i);
         }
+    }
+}
+
+/* New Game (rac2.save.new_game): the game reset from the disc's starting save for a new campaign,
+ * before its first level. A new game made at the title's memory card prompt is saved to the card
+ * right after (its clock stamped), so it is tagged here, before that save: the save carries the
+ * tag, and loading it goes on with the seed. Loading a save does not call it. */
+static void new_game_hook(void) {
+    s_new_game();
+    if (get32(MARK_TAG) == 0) {
+        set32(MARK_TAG, seed_tag());
+        s_new_game_started = 1;
     }
 }
 
@@ -736,6 +848,23 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
     }
 
     if (shuffles || rules || (s_plan.settings.pools & POOL_VENDOR)) {
+        // New Game, where this port has its hook point: asked of hook_entry first, as taking one
+        // the port lacks refuses the whole mod (OpenRAC 1.1.0 has none).
+        s_new_game = NULL;
+        s_new_game_started = 0;
+        if (api->api_minor >= 21 && api->hook_entry != NULL
+            && api->hook_entry("rac2.save.new_game", "void()") != NULL
+            && api->hook(mod, "rac2.save.new_game", "void()", (void*)new_game_hook,
+                         (void**)&s_new_game)
+                   != OPENRAC_HOOK_OK) {
+            return 1;
+        }
+        // The vendor's list, put right after each level's load fills it (vendor_list_set).
+        if (api->hook(mod, "rac2.planet.unlock", "void(i32)", (void*)unlock_hook,
+                      (void**)&s_unlock)
+            != OPENRAC_HOOK_OK) {
+            return 1;
+        }
         api->on_frame(mod, each_tick, NULL);
     }
 
