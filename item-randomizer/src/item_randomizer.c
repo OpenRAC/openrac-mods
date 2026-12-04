@@ -2258,6 +2258,13 @@ int rac1_mod_load(const openrac_api* api, openrac_mod* mod) {
     const int source =
         rando_settings_of(&options, have_remembered ? remembered : NULL, fresh_seed(), &settings);
 
+    // A Going Commando code ("C" prefix) carries that game's settings, none of this one's.
+    if (settings.rac2_code) {
+        api->fail(mod, "This seed code is a Going Commando code (it starts with C): use it in "
+                       "Going Commando, or clear the Seed setting.");
+        return 1;
+    }
+
     if ((settings.random_start || (settings.pools & (POOL_GOLD_WEAPONS | POOL_NPC_INFOBOTS | POOL_ITEMS)))
         && !reward_save_host(api)) {
         api->fail(
