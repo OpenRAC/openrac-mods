@@ -70,19 +70,20 @@ static const struct {
     int arena_won[3];     /* the arenas' "You have earned" screens: the Electrolyzer (Maktar), the
                            * Gravity Boots and the Infiltrator (Joba) */
     int telescreen[2];    /* Smolg's telescreen transmission seller: his prompts (too few bolts, enough) */
+    int mystic[2];        /* Grelbin's Mystic (a Hypnomatic Part for 16 moonstones): his prompts */
 } k_text_discs[] = {
     {"ntsc", "func_00288FB8", 0x2FE0,
      {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
      0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
-     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}, {0x27D7, 0x27D8}},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}, {0x27D7, 0x27D8}, {0x27DE, 0x27DF}},
     {"pal", "func_002898E8", 0xF04,
      {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
      0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}, {0x1329, 0x132A}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}, {0x1329, 0x132A}, {0x1330, 0x1331}},
     {"ntsc2", "func_002899F8", 0x2E76,
      {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
      0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}, {0x1329, 0x132A}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}, {0x1329, 0x132A}, {0x1330, 0x1331}},
 };
 static int s_text_disc = -1;
 static uint32_t s_text_frame;       /* the ticks (text_tick) */
@@ -242,23 +243,43 @@ static int32_t text_with_reward(int32_t id, int i) {
         return 0;
     }
     char name[TEXT_BYTES], out[TEXT_BYTES];
+    // Grelbin's Mystic trades moonstones "for the \x0cHypnomatic\x08 part": the reward in its place, in
+    // colour ("You need 16 \x0cMoonstones\x08 for \x0ca Platinum Bolt\x08.").
+    if (text_among(id, k_text_discs[s_text_disc].mystic, 2)) {
+        char coloured[TEXT_BYTES];
+        reward_in_sentence(s_plan.reward[i], name, sizeof name);
+        snprintf(coloured, sizeof coloured, "\x0c%s\x08", name);
+        if (text_swap(text, "the \x0cHypnomatic\x08 part", coloured, out, sizeof out)
+            || text_swap(text, "\x0cHypnomatic\x08 part", coloured, out, sizeof out)) {
+            return text_put(out);
+        }
+    }
     // A prompt that names the item it sells in colour ("Buy \x0cLevitator\x08 for %d bolts") names
     // the reward there instead: the prompt's bar is one line, and the reward after it ran off its
-    // edge. Not the Hypnotist's count of parts ("You need %d more \x0cHypnomatic\x08 parts.").
+    // edge. The Hypnotist's count of parts ("You need %d more \x0cHypnomatic\x08 parts.") says what
+    // the parts are for: "You need %d more parts for \x0cSheepinator\x08.", which fits the bar.
     const char* open = strchr(text, '\x0c');
     const char* close = open != NULL ? strchr(open, '\x08') : NULL;
-    if (close != NULL && id != k_text_discs[s_text_disc].hypnotist[0]) {
+    if (close != NULL && id == k_text_discs[s_text_disc].hypnotist[0]) {
+        reward_in_sentence(s_plan.reward[i], name, sizeof name);
+        snprintf(out, sizeof out, "%.*sparts for \x0c%s\x08.", (int)(open - text), text, name);
+        return text_put(out);
+    }
+    if (close != NULL) {
         reward_in_sentence(s_plan.reward[i], name, sizeof name);
         snprintf(out, sizeof out, "%.*s%s%s", (int)(open - text + 1), text, name, close);
         return text_put(out);
     }
-    // Notak's worker bots sell "transmission" and Smolg's seller "telescreen transmission" (the
-    // coordinates): the reward in its place ("Buy Sheepinator for %d bolts.", "You need %d bolts for
-    // a Platinum Bolt.").
+    // Notak's worker bots sell "transmission", Smolg's seller "telescreen transmission" (the
+    // coordinates) and Aranos Prison's plumber the "Captain Qwark action figure": the reward in its
+    // place ("Buy Sheepinator for %d bolts.", "You need %d bolts for a Platinum Bolt.").
     const int* bots = k_text_discs[s_text_disc].bots;
-    if (id == bots[0] || id == bots[1] || text_among(id, k_text_discs[s_text_disc].telescreen, 2)) {
+    if (id == bots[0] || id == bots[1] || text_among(id, k_text_discs[s_text_disc].telescreen, 2)
+        || text_among(id, k_text_discs[s_text_disc].plumber, 2)) {
         reward_in_sentence(s_plan.reward[i], name, sizeof name);
-        if (text_swap(text, "telescreen transmission", name, out, sizeof out)
+        if (text_swap(text, "\x01 the Captain Qwark action figure", name, out, sizeof out)
+            || text_swap(text, "Captain Qwark action figure", name, out, sizeof out)
+            || text_swap(text, "telescreen transmission", name, out, sizeof out)
             || text_swap(text, "the transmission", name, out, sizeof out)
             || text_swap(text, "transmission", name, out, sizeof out)) {
             return text_put(out);
@@ -293,6 +314,58 @@ static int text_challenge_place(int menu_case) {
         }
     }
     return -1;
+}
+
+/* The place a "You got ..." text of the game's is for, on this level, shuffled; else -1. The
+ * thing got is the text's words after "You got" (an article, then the name, in colour or not): a
+ * platinum bolt or a boost is the one last had, a part this level's, an item its own place. */
+static int got_place(const char* text) {
+    if (strncmp(text, "You got ", 8) != 0) {
+        return -1;
+    }
+    char plain[TEXT_BYTES];
+    size_t n = 0;
+    for (const char* p = text + 8; *p && n + 1 < sizeof plain; ++p) {
+        if (*p != '\x0c' && *p != '\x08') {
+            plain[n++] = *p;
+        }
+    }
+    plain[n] = 0;
+    if (n > 0 && plain[n - 1] == '!') {
+        plain[--n] = 0;
+    }
+    const char* what = plain;
+    if (strncmp(what, "the ", 4) == 0) {
+        what += 4;
+    } else if (strncmp(what, "an ", 3) == 0) {
+        what += 3;
+    } else if (strncmp(what, "a ", 2) == 0) {
+        what += 2;
+    }
+    int i = -1;
+    if (strcmp(what, "Platinum Bolt") == 0) {
+        i = s_got_last[0];
+    } else if (strcmp(what, "Nanoboost") == 0) {
+        i = s_got_last[1];
+    } else if (strcmp(what, "Hypnomatic Part") == 0) {
+        for (int k = 0; k < R2_PART_COUNT; ++k) {
+            if (s_part_of[k] >= 0 && r2_locations[s_part_of[k]].level == s_level) {
+                i = s_part_of[k];
+            }
+        }
+    } else {
+        for (int item = 1; item < R2_ITEM_COUNT && i < 0; ++item) {
+            const int32_t at = item_text_id(item, RECORD_NAME);
+            const char* own = at > 0 ? text_game(at) : NULL;
+            if (own != NULL && strcmp(own, what) == 0) {
+                i = s_location_of[item];
+            }
+        }
+    }
+    if (i < 0 || !s_plan.shuffled[i] || r2_locations[i].level != s_level) {
+        return -1;
+    }
+    return i;
 }
 
 static int32_t text_hook(int32_t id) {
@@ -385,6 +458,8 @@ static int32_t text_hook(int32_t id) {
             i = text_place_of(R2K_GIVE, R2_LEVITATOR); /* Joba: Shady Salesman - Levitator */
         } else if (text_among(id, k_text_discs[s_text_disc].hypnotist, 3) && s_level == R2_DAMOSEL) {
             i = text_place_of(R2K_GIVE, R2_HYPNOMATIC); /* Damosel: Hypnotist */
+        } else if (text_among(id, k_text_discs[s_text_disc].mystic, 2) && s_level == 19) {
+            i = text_place_of(R2K_PART, 2); /* Grelbin: Mystic More Moonstones - Hypnomatic Part */
         } else if (text_among(id, k_text_discs[s_text_disc].plumber, 2) && s_level == R2_ARANOS_PRISON) {
             i = text_place_of(R2K_DIRECT, R2_QWARK_STATUETTE); /* Aranos: Plumber - Qwark Statuette */
         } else if (text_among(id, k_text_discs[s_text_disc].trader, 2) && s_level == 12) {
@@ -502,6 +577,22 @@ static int32_t text_hook(int32_t id) {
             }
             reward_text(r, name, sizeof name);
             const int32_t at = text_put(name);
+            if (at != 0) {
+                return at;
+            }
+        }
+    }
+
+    // The game's "You got the \x0cDynamo\x08!" (an item, a part, a platinum bolt, a boost got here):
+    // the reward of the place it was got at, in the item's colour.
+    if (s_text_disc >= 0) {
+        const char* text = text_game(id);
+        const int i = text != NULL ? got_place(text) : -1;
+        if (i >= 0) {
+            reward_in_sentence(s_plan.reward[i], name, sizeof name);
+            snprintf(out, sizeof out, "You got %s\x0c%s\x08!", s_plan.reward[i].kind == R2R_ITEM ? "the " : "",
+                     name);
+            const int32_t at = text_put(out);
             if (at != 0) {
                 return at;
             }

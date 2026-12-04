@@ -281,6 +281,20 @@ static int32_t game_text(int32_t id) {
         snprintf(text, sizeof text, "\x12 Buy transmission for %%d bolts."); /* Notak's worker bots */
     } else if (id == 0x27CE || id == 0x1320) {
         snprintf(text, sizeof text, "You need %%d bolts for the transmission.");
+    } else if (id == 0x129F) {
+        snprintf(text, sizeof text, "You got the \x0cItem%d\x08!", R2_MAPPER); /* the Mothership beaten */
+    } else if (id == 0x1292) {
+        snprintf(text, sizeof text, "You got a \x0cHypnomatic\x08 Part!");
+    } else if (id == 0x124A) {
+        snprintf(text, sizeof text, "You got a \x0cNanoboost\x08!");
+    } else if (id == 0x27D6 || id == 0x1328) {
+        snprintf(text, sizeof text, "\x12 Buy Captain Qwark action figure for %%d bolts."); /* the plumber */
+    } else if (id == 0x27D5 || id == 0x1327) {
+        snprintf(text, sizeof text, "You need %%d bolts for \x01 the Captain Qwark action figure.");
+    } else if (id == 0x27DE || id == 0x1330) {
+        snprintf(text, sizeof text, "You need 16 \x0cMoonstones\x08 for the \x0cHypnomatic\x08 part."); /* the Mystic */
+    } else if (id == 0x27DF || id == 0x1331) {
+        snprintf(text, sizeof text, "\x12 Trade 16 \x0cMoonstones\x08 for \x0cHypnomatic\x08 part.");
     } else if (id == 0x27D8 || id == 0x132A) {
         snprintf(text, sizeof text, "\x12 Buy telescreen transmission for %%d bolts"); /* Smolg's seller */
     } else if (id == 0x27D7 || id == 0x1329) {
@@ -1072,7 +1086,7 @@ static void new_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc
     CHECK(e[1] == 1 && price() == 1000 + s_memory[disc->subid + (uint32_t)e[0]]);
     set32(disc->screen, 0);
     // The slot bought is kept in the mod's save data, with the seed's tag.
-    CHECK(s_save_size == 16 && get32_of(s_save) == 0x52325632u);
+    CHECK(s_save_size == 16 && get32_of(s_save) == 0x52325633u);
     s_table_moves = 0;
 
     s_platinum = s_megacorp = s_challenges = 0;
@@ -1351,6 +1365,8 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
     s_coords = 0;
 }
 
+static void expected_name(r2_reward r, char* out, size_t size);
+
 /* APRac2's Nanotech Boosts, OmniWrench upgrades and Hypnomatic Parts, in every seed. */
 static void ap_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
     s_disc = disc;
@@ -1413,7 +1429,74 @@ static void ap_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
     for (size_t k = 0; k < sizeof had_places / sizeof had_places[0]; ++k) {
         parts += plan.reward[had_places[k]].kind == R2R_PART;
     }
-    CHECK(s_parts_seen == parts && s_memory[disc->parts] == 1);
+    CHECK(s_parts_seen == parts && s_memory[disc->parts] == (parts > 0));
+
+    // The part bytes (the gadgets menu, the Hypnotist) are the parts had as rewards, the first ones
+    // on; on Damosel its part's byte is off while its place is not had, and turned on there it is
+    // that place had.
+    static const uint32_t at[3] = {0, 2, 5};
+    for (int k = 0; k < 3; ++k) {
+        CHECK(s_memory[disc->parts + at[k]] == (k < parts));
+    }
+    const int dpart = location_of(R2K_PART, 1);
+    CHECK(dpart >= 0 && plan.shuffled[dpart]);
+    tick(18, 4);
+    CHECK(s_memory[disc->parts + 2] == 0);
+    tick(18, 4);
+    s_memory[disc->parts + 2] = 1;
+    tick(18, 4);
+    parts += plan.reward[dpart].kind == R2R_PART;
+    for (int k = 0; k < 3; ++k) {
+        CHECK(s_memory[disc->parts + at[k]] == (k < parts));
+    }
+    tick(18, 5); /* had: no longer held off */
+    CHECK(s_memory[disc->parts + 2] == (1 < parts));
+
+    // "You got ...": the reward of the place got at, here; elsewhere the game's.
+    int32_t (*text)(int32_t) = (int32_t (*)(int32_t))hook_named("rac2.text.by_id");
+    CHECK(text != NULL);
+    for (int item = 1; item < R2_ITEM_COUNT; ++item) { /* each item's record: its name */
+        s_memory[disc->subid + (uint32_t)item] = (uint8_t)item;
+        set32(disc->weapon_table + (uint32_t)item * 0xE0u + 0x08u, 0x1000u + (uint32_t)item);
+    }
+    char want[96], line[160];
+    const int mapper = location_of(R2K_GIVE, R2_MAPPER);
+    CHECK(mapper >= 0 && plan.shuffled[mapper]);
+    static const struct { int id, place; } k_got[] = {{0x1292, 1}, {0x129F, 2}, {0x124A, 3}};
+    for (size_t g = 0; text != NULL && g < 3; ++g) {
+        const int place = k_got[g].place == 1 ? dpart : k_got[g].place == 2 ? mapper : boost;
+        tick(r2_locations[place].level, 6);
+        expected_name(plan.reward[place], want, sizeof want);
+        if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+            want[0] = 'a';
+        }
+        snprintf(line, sizeof line, "You got %s\x0c%s\x08!", plan.reward[place].kind == R2R_ITEM ? "the " : "",
+                 want);
+        CHECK(strcmp(text_at(text(k_got[g].id)), line) == 0);
+    }
+    if (text != NULL) {
+        tick(R2_OOZLA, 7);
+        snprintf(line, sizeof line, "You got the \x0cItem%d\x08!", R2_MAPPER);
+        CHECK(strcmp(text_at(text(0x129F)), line) == 0);
+    }
+
+    // Data from before R2V3 (R2V2): the parts' places had are the part bytes as they were then.
+    CHECK(s_save_size == 16 && get32_of(s_save) == 0x52325633u);
+    uint32_t bits[2] = {get32_of(s_save + 8), get32_of(s_save + 12)};
+    const uint32_t v2 = 0x52325632u;
+    memcpy(s_save, &v2, 4);
+    memset(s_save + 8, 0, 8); /* nothing had in the data */
+    s_memory[disc->parts] = 0;
+    s_memory[disc->parts + 2] = 1;
+    s_memory[disc->parts + 5] = 0;
+    tick(R2_OOZLA, 8);
+    CHECK(get32_of(s_save) == 0x52325633u && (get32_of(s_save + 8) | get32_of(s_save + 12)) != 0);
+    const int after = parts - (plan.reward[smolg].kind == R2R_PART); /* Smolg's place no longer had */
+    tick(18, 9);
+    CHECK(s_memory[disc->parts + 2] == (1 < after)); /* Damosel's had (from the byte): not held off */
+    tick(17, 10);
+    CHECK(s_memory[disc->parts] == 0); /* Smolg's not had (its byte was off): held off */
+    (void)bits;
 }
 
 /* New games only: a save with no tag or another seed's is the game's own throughout. */
@@ -1801,6 +1884,23 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             CHECK(get32(disc->map_order + 8u) == (uint32_t)planet && get32(disc->map_order + 12u) == 0);
         }
     }
+    // Grelbin's Mystic: the reward of his part's place for the moonstones, in colour; elsewhere the game's.
+    {
+        const int mystic = strcmp(disc->version, "ntsc") == 0 ? 0x27DE : 0x1330;
+        const int place = location_of(R2K_PART, 2);
+        CHECK(place >= 0 && plan.shuffled[place]);
+        tick(19, 590u);
+        expected_name(plan.reward[place], want, sizeof want);
+        if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+            want[0] = 'a';
+        }
+        snprintf(line, sizeof line, "You need 16 \x0cMoonstones\x08 for \x0c%s\x08.", want);
+        CHECK(strcmp(text_at(text(mystic)), line) == 0);
+        snprintf(line, sizeof line, "\x12 Trade 16 \x0cMoonstones\x08 for \x0c%s\x08.", want);
+        CHECK(strcmp(text_at(text(mystic + 1)), line) == 0);
+        tick(R2_OOZLA, 591u);
+        CHECK(strcmp(text_at(text(mystic)), "You need 16 \x0cMoonstones\x08 for the \x0cHypnomatic\x08 part.") == 0);
+    }
     // The Giant Clank pads and Maktar's portal to the Jamming Array: their notice, then the reward.
     static const struct { const char* version; int dobbo, damosel, portal, race; uint32_t race_index; int terminal, bots, telescreen; } k_ids[] = {
         {"ntsc", 0x27C6, 0x27ED, 0x27B0, 0x2F7D, 0x001B0904u, 0x27D2, 0x27CF, 0x27D8},
@@ -1867,7 +1967,19 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                 tick(k_sellers[n].level, 630u + (uint32_t)n);
                 const int place = location_of(k_sellers[n].kind, k_sellers[n].key);
                 CHECK(place >= 0 && plan.shuffled[place]);
-                if (place >= 0) {
+                if (place >= 0 && k_sellers[n].which == 2) {
+                    // The plumber: the reward in place of his "Captain Qwark action figure".
+                    expected_name(plan.reward[place], want, sizeof want);
+                    if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+                        want[0] = 'a';
+                    }
+                    snprintf(line, sizeof line, "\x12 Buy %s for %%d bolts.", want);
+                    CHECK(strcmp(text_at(text(id)), line) == 0);
+                    snprintf(line, sizeof line, "You need %%d bolts for %s.", want);
+                    CHECK(strcmp(text_at(text(id - 1)), line) == 0);
+                    tick(R2_OOZLA, 650u + (uint32_t)n);
+                    CHECK(strcmp(text_at(text(id)), "\x12 Buy Captain Qwark action figure for %d bolts.") == 0);
+                } else if (place >= 0) {
                     expected_name(plan.reward[place], want, sizeof want);
                     snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
                     CHECK(strcmp(text_at(text(id)), line) == 0);
@@ -1890,7 +2002,10 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                     CHECK(strcmp(text_at(text(k_colour[v].buy)), line) == 0);
                     tick(18, 642);
                     expected_name(plan.reward[hypno], want, sizeof want);
-                    snprintf(line, sizeof line, "You need %%d more \x0cItem%d\x08 parts. - Reward: %s", R2_HYPNOMATIC, want);
+                    if (plan.reward[hypno].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+                        want[0] = 'a';
+                    }
+                    snprintf(line, sizeof line, "You need %%d more parts for \x0c%s\x08.", want);
                     CHECK(strcmp(text_at(text(k_colour[v].parts)), line) == 0);
                 }
             }

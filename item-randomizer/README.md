@@ -377,6 +377,17 @@ codes and New games only).
 
 ## History
 
+- 2.7.14: Going Commando: Aranos Prison's plumber's prompts name the reward in place of the
+  "Captain Qwark action figure", as Notak's worker bots' do. The plumber no longer needs the
+  Infiltrator in the logic (the hero reaches him without it); Aranos Prison's other places still do.
+  A seed code from before 2.7.14 places its rewards differently now: start a new game with it (a
+  save's places had would give their new rewards at once).
+  The game's "You got the X!" (an item, a Hypnomatic Part, a platinum bolt, a Nanotech Boost got,
+  Damosel's Mapper) names the reward the place gave. The gadgets menu counts the Hypnomatic Parts
+  had as rewards, from anywhere (it counted the parts' pickups). Damosel's Hypnotist's count of parts
+  says what they are for ("You need 2 more parts for a Nanotech Boost."), which fits his bar.
+  Grelbin's Mystic's prompts name his place's reward in place of "the Hypnomatic part" ("You need
+  16 Moonstones for a Platinum Bolt.").
 - 2.7.13: Going Commando: with Shuffle coordinates, the Thief beaten on Siberius no longer leaves
   the player on Tabora: the game's trip there goes on to the Ship Shack, Tabora's coordinates had
   or not (Tabora stays off the map without them). Smolg's telescreen transmission seller's prompts

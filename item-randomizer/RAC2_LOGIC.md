@@ -6,7 +6,7 @@ What each place needs in the item randomizer's Going Commando seeds. The places 
 
 ## How to read the list
 
-**Always** is what a place needs on every Logic: its planet's coordinates included (Tabora also needs the Heli-Pack and the Swingshot to land, and Aranos Prison the Gravity Boots, the Levitator and the Infiltrator). *3× Hypnomatic Part* is the Hypnomatic's three parts, items of the pool as APRac2 has them. All listed items are needed unless a rule says *or*; *Jump* is the Heli-Pack or the Thruster-Pack. A dash: nothing.
+**Always** is what a place needs on every Logic: its planet's coordinates included (Tabora also needs the Heli-Pack and the Swingshot to land, and Aranos Prison the Gravity Boots and the Levitator; its places but the plumber the Infiltrator too). *3× Hypnomatic Part* is the Hypnomatic's three parts, items of the pool as APRac2 has them. All listed items are needed unless a rule says *or*; *Jump* is the Heli-Pack or the Thruster-Pack. A dash: nothing.
 
 **The pool** is APRac2's: what the shuffled places give in the game, the coordinates, the Nanotech Boosts, the two OmniWrench upgrades (each one the next level of the wrench) and the three Hypnomatic Parts. A game starts with its two starting weapons (*Starting weapons*); the Lancer and the Gravity Bomb join the pool in place of a starting weapon the pool has.
 
@@ -40,7 +40,7 @@ Goal: Yeedil: Defeat Mutated Protopet.
 | Joba | Dobbo: Defeat Thug Leader | — |
 | Todano | Hrugis Cloud: Destroy Defenses | — |
 | Boldan | Todano: Search Rocket Silo | — |
-| Aranos Prison | Boldan: Find Fizzwidget | Gravity Boots, Infiltrator, Levitator |
+| Aranos Prison | Boldan: Find Fizzwidget | Gravity Boots, Levitator |
 | Gorn | Aranos: Control Room | — |
 | Snivelak | Gorn: Defeat Thug Fleet | — |
 | Smolg | Snivelak: Rescue Angela | — |
@@ -211,7 +211,7 @@ Goal: Yeedil: Defeat Mutated Protopet.
 | Location | Kind | Always | Holds required items |
 |---|---|---|---|
 | Aranos: Control Room | Coordinates | Aranos Prison Coordinates, Gravity Boots, Infiltrator, Levitator | every Logic |
-| Aranos: Plumber - Qwark Statuette | NPC or pickup | Aranos Prison Coordinates, Gravity Boots, Infiltrator, Levitator | Standard, Expert |
+| Aranos: Plumber - Qwark Statuette | NPC or pickup | Aranos Prison Coordinates, Gravity Boots, Levitator | Standard, Expert |
 | Aranos: Under Ship - Platinum Bolt | Platinum bolt | Aranos Prison Coordinates, Gravity Boots, Heli-Pack, Infiltrator, Levitator | with *Mandatory items on platinum bolts* |
 | Aranos: OmniWrench 12000 | OmniWrench upgrade | Aranos Prison Coordinates, Gravity Boots, Infiltrator, Levitator | every Logic |
 | Aranos Prison: Megacorp Vendor - New Weapon 1 | Megacorp vendor | Aranos Prison Coordinates, Gravity Boots, Infiltrator, Levitator | Standard, Expert |

@@ -31,10 +31,14 @@
  *     reward. Up and Down switch the list between the weapons and ammunition.
  *   - The extra spaceship challenges: a challenge's win (the game's own count) is that place had.
  *   - Nanotech Boosts and Hypnomatic Parts (APRac2's, in every seed): the game keeps a byte per
- *     boost and per part picked up; one that turns on is that place had now. While the hero's
- *     collection progress is worked out (rac2.hero.update_collection_progress) the game sees as
- *     many boosts as the player has had as rewards, and the Hypnotist (its update) as many parts;
- *     a part's pickup is shown no Hypnomatic, so a Hypnomatic had does not hide it.
+ *     boost picked up; one that turns on is that place had now. While the hero's collection
+ *     progress is worked out (rac2.hero.update_collection_progress) the game sees as many boosts
+ *     as the player has had as rewards. The part bytes are the parts had as rewards (the gadgets
+ *     menu's count, the Hypnotist's), but on a part's level while its place is not had, where its
+ *     byte is off and turning on is that place had (a bit of the mod save data); a part's pickup
+ *     is shown no Hypnomatic, so a Hypnomatic had does not hide it.
+ *   - The game's "You got the X!" (an item, a part, a platinum bolt, a boost got): the reward of
+ *     the place it was got at.
  *   - The OmniWrench upgrades' sellers (Tabora's, Aranos Prison's): while their update runs the
  *     wrench's record shows the level each sells from, or the one it sells once its place is had;
  *     a sale is that place had. An upgrade had raises the wrench a level (10000, then 12000).
@@ -117,6 +121,8 @@ static int s_coord_of[32];               /* the live place that gives this plane
 static int s_wrench_of[R2_WRENCH_COUNT];  /* the live place of each wrench seller, -1 none */
 static void (*s_unlock)(int32_t level);
 static uint8_t s_known[R2_MAX_LOCATIONS]; /* a platinum bolt's or challenge's had state, last seen */
+static int s_got_last[2] = {-1, -1};     /* the platinum bolt's and the boost's place last had */
+static int s_part_of[R2_PART_COUNT];     /* the live place of each Hypnomatic Part, -1 none */
 static uint32_t s_known_loads = 0xFFFFFFFFu;
 static rando_settings s_own_settings;
 static int s_following;
@@ -344,18 +350,23 @@ static void gate_tick(void) {
 
 /* ---- the vendors' slots bought, in the mod save data ---- */
 
-#define SLOT_MAGIC 0x52325632u /* "R2V2" */
+#define SLOT_MAGIC 0x52325632u  /* "R2V2" */
+#define SLOT_MAGIC3 0x52325633u /* "R2V3": the Hypnomatic Parts' places had are bits here too */
 static uint64_t s_slots;
 static uint32_t s_slots_loads = 0xFFFFFFFFu;
+static int s_slots_parts; /* the data read is R2V3's */
+static uint64_t parts_from_bytes(void);
 
 static void slots_read(void* user) {
     (void)user;
     const reward_save_api* api = reward_save_host(s_api);
     uint32_t state[4] = {0};
     s_slots = 0;
+    s_slots_parts = 0;
     if (api && api->save_data_get(s_mod, state, sizeof state) == sizeof state
-        && state[0] == SLOT_MAGIC && state[1] == seed_tag()) {
+        && (state[0] == SLOT_MAGIC || state[0] == SLOT_MAGIC3) && state[1] == seed_tag()) {
         s_slots = (uint64_t)state[2] | ((uint64_t)state[3] << 32);
+        s_slots_parts = state[0] == SLOT_MAGIC3;
     }
 }
 
@@ -371,9 +382,15 @@ static uint64_t slots(void) {
     return s_slots;
 }
 
+/* Writes R2V3: data from before it (R2V2, or none) gets the parts' places from the game's part
+ * bytes first, which were those places had then. */
 static void slots_write(uint64_t bits) {
     const reward_save_api* api = reward_save_host(s_api);
-    const uint32_t state[4] = {SLOT_MAGIC, seed_tag(), (uint32_t)bits, (uint32_t)(bits >> 32)};
+    if (!s_slots_parts) {
+        bits |= parts_from_bytes();
+        s_slots_parts = 1;
+    }
+    const uint32_t state[4] = {SLOT_MAGIC3, seed_tag(), (uint32_t)bits, (uint32_t)(bits >> 32)};
     s_slots = bits;
     if (api) {
         api->save_data_set(s_mod, state, sizeof state);
@@ -400,7 +417,6 @@ static int had(int location) {
         case R2K_NANOTECH:
             return *byte_at(s_disc->nanotech + l->key) != 0;
         case R2K_PART:
-            return l->key < R2_PART_COUNT && *byte_at(s_disc->parts + k_part_at[l->key]) != 0;
         case R2K_MEGACORP:
         case R2K_GADGETRON:
         case R2K_COORD:
@@ -1487,6 +1503,60 @@ static void shack_start_tick(const openrac_play_status* st) {
     }
 }
 
+/* ---- the Hypnomatic Parts ----
+ *
+ * The game's three part bytes are what the gadgets menu ("Hypnomatic: 1/3 Parts") and the Hypnotist
+ * read: they show the parts the player has had as rewards, the first ones on. A part's place had is
+ * a bit of the mod save data (R2V3). On a part's level, while its place is not had, its byte is off,
+ * so its pickup is there; the byte turned on there (the pickup picked up) is that place had. */
+
+/* The parts' places had by the part bytes, as slot bits: the bytes were those places had before R2V3. */
+static uint64_t parts_from_bytes(void) {
+    uint64_t bits = 0;
+    for (int k = 0; k < R2_PART_COUNT; ++k) {
+        const int i = s_part_of[k];
+        if (i >= 0 && s_slot_bit[i] >= 0 && *byte_at(s_disc->parts + k_part_at[k]) != 0) {
+            bits |= (uint64_t)1 << s_slot_bit[i];
+        }
+    }
+    return bits;
+}
+
+static uint32_t s_parts_loads = 0xFFFFFFFFu;
+static int s_parts_level = -1, s_parts_playing;
+
+static void parts_tick(const openrac_play_status* st) {
+    if (!rando_on()) {
+        s_parts_level = -1;
+        return;
+    }
+    const uint64_t bits = slots(); /* a load's data read again first */
+    if (!s_slots_parts) {
+        slots_write(bits); /* R2V3, with the parts' places from the bytes as they are */
+    }
+    const int playing = st->phase == OPENRAC_PLAY_PLAYING || st->phase == OPENRAC_PLAY_SCENE;
+    const int same = playing && s_parts_playing && st->loads == s_parts_loads && st->level == s_parts_level;
+    s_parts_loads = st->loads;
+    s_parts_level = st->level;
+    s_parts_playing = playing;
+    for (int k = 0; k < R2_PART_COUNT; ++k) {
+        const int i = s_part_of[k];
+        if (same && i >= 0 && r2_locations[i].level == st->level && !had(i)
+            && *byte_at(s_disc->parts + k_part_at[k]) != 0) {
+            mark_had(i); /* picked up: records_tick gives its reward */
+        }
+    }
+    const int n = rewards_had(R2R_PART);
+    for (int k = 0; k < R2_PART_COUNT; ++k) {
+        const int i = s_part_of[k];
+        if (i < 0) {
+            continue;
+        }
+        const int held = r2_locations[i].level == st->level && !had(i);
+        *byte_at(s_disc->parts + k_part_at[k]) = (uint8_t)(!held && k < n);
+    }
+}
+
 /* ---- the Thief's trip ----
  *
  * The Thief beaten on Siberius, the game flies the hero to Tabora. With Shuffle coordinates the
@@ -1553,6 +1623,9 @@ static void records_tick(uint32_t loads) {
         if (now && !s_known[i] && !fresh) {
             give_reward(s_plan.reward[i]);
             tell((int)i);
+            if (kind == R2K_PLATINUM || kind == R2K_NANOTECH) {
+                s_got_last[kind == R2K_NANOTECH] = (int)i; /* its "You got a Platinum Bolt!" */
+            }
         }
         s_known[i] = (uint8_t)now;
     }
@@ -1633,6 +1706,7 @@ static void each_tick(void* user) {
     if (rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
         map_mend();
     }
+    parts_tick(&st);
     shack_tick(&st);
 
     if (st.phase == OPENRAC_PLAY_PLAYING || st.phase == OPENRAC_PLAY_SCENE) {
@@ -1706,6 +1780,10 @@ static int play_settings(const rando_settings* settings) {
     for (int k = 0; k < R2_WRENCH_COUNT; ++k) {
         s_wrench_of[k] = -1;
     }
+    for (int k = 0; k < R2_PART_COUNT; ++k) {
+        s_part_of[k] = -1;
+    }
+    s_got_last[0] = s_got_last[1] = -1;
     int marks = 0, slot_bits = 0;
     for (size_t i = 0; i < r2_location_count; ++i) {
         const r2_location* l = &r2_locations[i];
@@ -1716,6 +1794,9 @@ static int play_settings(const rando_settings* settings) {
             s_wrench_of[l->key] = (int)i;
         }
         s_slot_bit[i] = slot && slot_bits < 64 ? slot_bits++ : -1;
+        if (l->kind == R2K_PART && live(i) && l->key < R2_PART_COUNT) {
+            s_part_of[l->key] = (int)i;
+        }
         if (l->kind == R2K_COORD && live(i) && l->key < 32) {
             s_coord_of[l->key] = (int)i;
         }
@@ -1723,6 +1804,12 @@ static int play_settings(const rando_settings* settings) {
         if ((by_item || l->kind == R2K_MEGACORP || l->kind == R2K_GADGETRON) && live(i)
             && l->key < R2_ITEM_COUNT) {
             s_location_of[l->key] = (int)i;
+        }
+    }
+    // The Hypnomatic Parts' places had: bits after every other place's (R2V3).
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == R2K_PART) {
+            s_slot_bit[i] = slot_bits < 64 ? slot_bits++ : -1;
         }
     }
     s_known_loads = 0xFFFFFFFFu;
@@ -2040,6 +2127,9 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
     s_shack_from = -1;
     s_thief_from = -1;
     s_thief_sent = 0xFFFFFFFFu;
+    s_parts_loads = 0xFFFFFFFFu;
+    s_parts_level = -1;
+    s_parts_playing = 0;
     s_moby_base = 0;
     s_moby_base_loads = 0xFFFFFFFFu;
     s_tick_loads = 0xFFFFFFFFu;

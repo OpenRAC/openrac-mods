@@ -42,7 +42,10 @@ GOAL = 'Yeedil: Defeat Mutated Protopet'
 # and Aranos Prison's plumber (item_seller_update: its "bought" byte is the Qwark Statuette's).
 DIRECT = {2, 3, 4, 20, 49}
 # The APWorld's own planet rules on top of the coordinates (Regions.py).
-PLANET_EXTRA = {8: ('Heli-Pack', 'Swingshot'), 14: ('Gravity Boots', 'Levitator', 'Infiltrator')}
+PLANET_EXTRA = {8: ('Heli-Pack', 'Swingshot'), 14: ('Gravity Boots', 'Levitator')}
+# And its rules for a planet's places but some (Regions.py): Aranos Prison's need the Infiltrator,
+# but for the plumber, whom the hero reaches without it.
+PLACE_EXTRA = {14: (('Infiltrator',), {'Aranos: Plumber - Qwark Statuette'})}
 # Never shuffled: none now. Todano's trade (the Qwark Statuette for the Armor Magnetizer) and Aranos
 # Prison's plumber (the statuette) are places, and the two items are of the pool.
 FIXED = set()
@@ -169,7 +172,9 @@ def import_table(apworld: Path, archipelago: Path):
     giver_of = {name: planet for planet, name in givers.items()}
 
     def full(name):
-        return both(way[level_of[name]], rule_of[name])
+        extra, spared = PLACE_EXTRA.get(level_of[name], ((), set()))
+        need = way[level_of[name]] if name in spared else both(way[level_of[name]], [frozenset(extra)])
+        return both(need, rule_of[name])
 
     parts = [n for n in rule_of if n.endswith('- Hypnomatic Part')]
     assert len(parts) == 3, parts
@@ -352,8 +357,8 @@ def render(rows):
         '## How to read the list',
         '',
         "**Always** is what a place needs on every Logic: its planet's coordinates included (Tabora "
-        'also needs the Heli-Pack and the Swingshot to land, and Aranos Prison the Gravity Boots, the '
-        "Levitator and the Infiltrator). *3× Hypnomatic Part* is the Hypnomatic's three parts, "
+        'also needs the Heli-Pack and the Swingshot to land, and Aranos Prison the Gravity Boots and the '
+        "Levitator; its places but the plumber the Infiltrator too). *3× Hypnomatic Part* is the Hypnomatic's three parts, "
         'items of the pool as APRac2 has them. All listed items are needed unless a '
         'rule says *or*; *Jump* is the Heli-Pack or the Thruster-Pack. A dash: nothing.',
         '',
@@ -398,7 +403,7 @@ def render(rows):
     for level, planet in enumerate(PLANETS):
         if level == 0:
             continue
-        land = {8: 'Heli-Pack, Swingshot', 14: 'Gravity Boots, Infiltrator, Levitator'}.get(level, '—')
+        land = {8: 'Heli-Pack, Swingshot', 14: 'Gravity Boots, Levitator'}.get(level, '—')
         lines.append(f"| {planet} | {givers.get(level, 'the start')} | {land} |")
     lines += ['| Ship Shack | ' + givers.get(24, '—') + ' (with *Start at the Ship Shack*: the start) | — |', '']
     for level, planet in enumerate(PLANETS):
