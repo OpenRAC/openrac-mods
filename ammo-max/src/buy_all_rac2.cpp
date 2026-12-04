@@ -32,7 +32,7 @@ struct Disc {
 
 constexpr Disc kDiscs[] = {
     {"ntsc",  0x001A8BB0u, 0x0021F240u, 0x00239BA0u, 0x00139568u, 0x00139688u, 0x001A7AF8u},
-    {"pal",   0x001A8C60u, 0x0021F1C0u, 0x00239BA0u, 0x001395E8u, 0x00139708u, 0x001A7B80u},
+    {"pal",   0x001A8C60u, 0x0021F240u, 0x00239BA0u, 0x001395E8u, 0x00139708u, 0x001A7B80u},
     {"ntsc2", 0x001A8BB0u, 0x0021F1C0u, 0x00239B20u, 0x00139568u, 0x00139688u, 0x001A7B00u},
 };
 
@@ -108,15 +108,13 @@ void draw_hud(openrac::Mod& mod) {
     // Fixed, tested position below the native Buy control.
     const float centre_x = kPanelCentreX;
     const float panel_cy = kPanelCentreY;
-    // The native NTSC vendor uses its centred 416-line visible picture; the host
-    // overlay normalises the displayed picture to 448 units. PAL keeps the
-    // existing vendor's vertical scale and offset below.
-    const float y = s_vector_prompt ? (panel_cy - 13.0f) * (416.0f/448.0f)
-        : 215.0f;
-    // PAL's vendor stretches its vertical coordinates by 1.2 and offsets them by four.
     const bool pal = mod.version() == "pal";
-    const float scale_y = pal ? 1.2f : 1.0f;
-    const float offset_y = pal ? 4.0f : 0.0f;
+    // The vector border is positioned in host overlay coordinates. Convert
+    // to the visible native raster without the stock PAL menu's layout scale.
+    const float native_per_overlay_y = pal ? 1.0f : 416.0f / 448.0f;
+    const float y = s_vector_prompt ? (panel_cy - 13.0f) * native_per_overlay_y : 215.0f;
+    const float scale_y = pal && !s_vector_prompt ? 1.2f : 1.0f;
+    const float offset_y = pal && !s_vector_prompt ? 4.0f : 0.0f;
     const auto glyphs = mod.relocate(pal ? 0x00263C70u :
                                     mod.version() == "ntsc2" ? 0x00263EB0u : 0x00263EF0u);
     if (!glyphs) return;
@@ -150,12 +148,12 @@ void draw_hud(openrac::Mod& mod) {
         // in UNDER_HUD. Use the same native packet path as the text instead.
         // Fill slightly under the opaque vector border to hide integer steps.
         // Each band is disjoint, so translucent colour is never accumulated.
-        const float native_y = panel_cy * (416.0f/448.0f);
+        const float native_y = panel_cy * native_per_overlay_y;
         const float hh = kPanelHalfHeight;
         const int half_w = 58;
-        const int top = screen_y(native_y - (hh - 2.5f) * (416.0f/448.0f));
-        const int bottom = screen_y(native_y + (hh - 2.5f) * (416.0f/448.0f));
-        const int corner_rows = std::max(1, screen_y(native_y + 6.0f*(416.0f/448.0f)) - screen_y(native_y));
+        const int top = screen_y(native_y - (hh - 2.5f) * native_per_overlay_y);
+        const int bottom = screen_y(native_y + (hh - 2.5f) * native_per_overlay_y);
+        const int corner_rows = std::max(1, screen_y(native_y + 6.0f*native_per_overlay_y) - screen_y(native_y));
         constexpr std::uint64_t fill = 0x6D3B2A08u; // GS alpha 109/128, RGB 08 2A 3B.
         const int cx = static_cast<int>(centre_x);
         for (int row = 0; row < corner_rows; ++row) {
@@ -289,7 +287,7 @@ int candidates_at_vendor(const openrac::Mod& mod,
 }
 
 void vendor_sound(openrac::Mod& mod, int sound) {
-    const auto vendor = mod.relocate(mod.version() == "ntsc" ? 0x0021F240u : 0x0021F1C0u);
+    const auto vendor = mod.relocate(mod.version() == "ntsc2" ? 0x0021F1C0u : 0x0021F240u);
     const auto owner = vendor ? mod.memory().read<openrac::gaddr>(vendor + 0x28u) : 0;
     if (owner) s_sound(sound, 17, owner);
 }
@@ -368,7 +366,7 @@ void load_rac2(openrac::Mod& mod) {
     s_print = mod.required_function<Print>(pal ? "func_0027FB48" : us2 ? "func_0027FCB0" : "func_0027F640");
     s_texture = mod.required_function<Texture>(pal ? "func_0027CD60" : us2 ? "func_0027CED8" : "func_0027C878");
     s_scissor = mod.required_function<Scissor>(pal ? "func_002FD678" : us2 ? "func_002FD4B0" : "func_002FC620");
-    s_sound = mod.required_function<Sound>("func_002E5CF8");
+    s_sound = mod.required_function<Sound>(pal ? "func_002E6AC8" : "func_002E5CF8");
     s_rect = mod.required_function<Rect>(pal ? "func_0027E338" : us2 ? "func_0027E4D0" : "func_0027DE50");
     s_vector_prompt = false;
     s_panel_pixel = 0;
