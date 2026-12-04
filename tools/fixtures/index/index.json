@@ -1331,6 +1331,7 @@
    "versions": [
     {
      "version": "1.0.0",
+     "file": "pack-randomizer-pack-1.0.0.json",
      "api": null,
      "games": {
       "rac1": [
