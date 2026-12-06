@@ -186,8 +186,10 @@ by [`index.yml`](.github/workflows/index.yml) and signed.
 
 - **Without git**: the [Submit a mod](https://github.com/OpenRAC/openrac-mods/issues/new?template=submit-mod.yml)
   issue form. A bot checks it, takes the pictures you add, and opens the pull
-  request; a maintainer merges it. *Remove my mod* works the same way. You need
-  write access to the mod's repository. At most 3 open submissions per account;
+  request. *Remove my mod* works the same way. You need write access to the
+  mod's repository. If you own the repository (your own account, not an
+  organization), the pull request merges by itself once its checks pass;
+  otherwise a maintainer decides. At most 3 open submissions per account;
   ids and names with "OpenRAC" are only for the mods of this repository.
 - **Your listing lives in your repo**: `openrac-listing.json` next to your
   `openrac-mod.json` takes the same fields as `listing.json` (not `id` or
@@ -211,8 +213,7 @@ Every mod carries one label (`trust` in `index.json`), the first that applies:
 The lists change only by a pull request a maintainer merges (`.github/CODEOWNERS`
 asks for their review); removing a line takes the label back. They hold GitHub
 logins only, no names. An owner may carry its numeric GitHub `id`, which keeps
-the label when the account is renamed. A trusted or verified author's listing
-pull request merges by itself once its checks pass.
+the label when the account is renamed.
 
 ### The scan
 
@@ -250,7 +251,7 @@ older launchers never see.
 |---|---|---|
 | `review` | `"scan"` | `"approve"`: external native versions wait for `approved` on a review issue (`index/approved.json`) |
 | `community` | `false` | new Not checked mods go to `community.json` |
-| `selfMerge` | `true` | a trusted author's listing PR merges by itself |
+| `selfMerge` | `true` | a listing PR merges by itself when its author owns the mod's repository |
 | `slimIndex` | `false` | readme and changelogs only in `details-<id>.json` |
 | `picks` | `true` | the weekly picks |
 | `provenanceRequired` | `false` | an external native version must be built by CI |
