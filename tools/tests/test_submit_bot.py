@@ -466,6 +466,47 @@ class OtherForms(Base):
         ev["label"] = {"name": "approved"}
         self.assertTrue(self.check(ev)["skip"])
 
+    def removal_by(self, user_id, owner_type="User", login="someone"):
+        self.fx.edit("lock-strafe/listing.json", lambda d: d.update(suggests=[]))
+        self.fx.route("https://api.github.com/repos/someone/ext-hud",
+                      {"private": False, "owner": {"login": login, "id": 42, "type": owner_type}})
+        ev = event({"mod": "ext-hud", "reason": "x"}, form="mod-removal")
+        ev["issue"]["user"]["id"] = user_id
+        return self.check(ev)
+
+    def test_form_found_by_title_when_its_label_is_missing(self):
+        # A label deleted from the repository is dropped from new issues without a word.
+        self.fx.edit("lock-strafe/listing.json", lambda d: d.update(suggests=[]))
+        ev = event({"mod": "ext-hud", "reason": "x"}, form="mod-removal")
+        ev["issue"].update(labels=[], title="Remove: HUD")
+        r = self.check(ev)
+        self.assertEqual(r["form"], "mod-removal")
+        self.assertTrue(r["ok"], self.failed(r))
+        ev["issue"]["title"] = "Something else"
+        self.assertTrue(self.check(ev)["skip"])
+
+    def test_owner_removal_merges_by_itself(self):
+        r = self.removal_by(42)
+        self.assertTrue(r["ok"], self.failed(r))
+        self.assertTrue(r["auto"])
+
+    def test_other_account_or_org_waits_for_a_maintainer(self):
+        self.assertFalse(self.removal_by(7)["auto"])  # a collaborator, not the owner
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        self.assertFalse(self.removal_by(42, owner_type="Organization")["auto"])
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        self.assertFalse(self.removal_by(42, login="new-owner")["auto"])  # the repository was moved
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        (self.fx.repo / "index/policy.json").write_text(json.dumps({"selfMerge": False}))
+        self.assertFalse(self.removal_by(42)["auto"])
+
+    def test_missing_labels_are_created(self):
+        run = FakeRun({"label list": json.dumps([{"name": "mod-submission"}])})
+        bot.ensure_labels(run)
+        made = [c[0][3] for c in run.calls if c[0][:3] == ["gh", "label", "create"]]
+        self.assertIn("mod-removal", made)
+        self.assertNotIn("mod-submission", made)
+
 
 class CoolDown(Base):
     """index/policy.json review "approve": each external native version waits for an approval."""
