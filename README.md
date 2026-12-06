@@ -14,6 +14,11 @@ section 11):
   every system and nothing to build. They reach only what the game exposes to
   scripts; the launcher says *Runs scripts (sandboxed)*.
 
+The index also lists **maps**: levels made in
+[OpenRAC Editor](https://github.com/OpenRAC/OpenRAC-Editor). A map holds no code
+and no game bytes; the launcher builds it from the player's own disc. How to
+publish one: [docs/MAPS.md](docs/MAPS.md).
+
 | Mod | Kind | What it does | Discs |
 |---|---|---|---|
 | [lock-strafe](lock-strafe/README.md) | native | Strafe as in Going Commando: L2 or R2 held, or one of them alone (or always, with a weapon that fires ahead, as Up Your Arsenal's lock-strafe), Ratchet facing the camera, his hips turning toward where he goes, and side and back flips on X | PAL, NTSC-U |

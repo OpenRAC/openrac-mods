@@ -161,6 +161,9 @@ jobs:
           if [ -f out/community.json ]; then
             python3 tools/build_index.py --validate out/community.json --with out/index.json
           fi
+          with=(--with out/index.json)
+          if [ -f out/community.json ]; then with+=(--with out/community.json); fi
+          python3 tools/build_index.py --validate out/maps.json --maps "${with[@]}"
           test -s index/minisign.pub || { echo "::error::index/minisign.pub is missing"; exit 1; }
       - name: Install minisign
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends minisign
@@ -182,7 +185,12 @@ jobs:
               minisign -S -s "$key" -m out/community.json -x out/community.json.minisig \
                 -t "OpenRAC community mod index, serial $serial"
           fi
+          # maps.json: the shared maps, read only by launchers that install maps.
+          serial=$(python3 -c 'import json; print(json.load(open("out/maps.json"))["serial"])')
+          printf '%s\n' "$MINISIGN_PASSWORD" | \
+            minisign -S -s "$key" -m out/maps.json -x out/maps.json.minisig -t "OpenRAC map index, serial $serial"
           rm -f "$key"
+          minisign -V -p index/minisign.pub -m out/maps.json -x out/maps.json.minisig
           minisign -V -p index/minisign.pub -m out/index.json -x out/index.json.minisig
           if [ -f out/community.json ]; then
             minisign -V -p index/minisign.pub -m out/community.json -x out/community.json.minisig
@@ -223,6 +231,7 @@ jobs:
           if [ -f out/community.json ]; then
             gh release upload index --clobber out/community.json out/community.json.minisig
           fi
+          gh release upload index --clobber out/maps.json out/maps.json.minisig
           gh release upload index --clobber out/stats.json out/media-cache.json out/index.json out/index.json.minisig
           gh release delete-asset index index.next.json --yes
           gh release delete-asset index index.next.json.minisig --yes
@@ -264,7 +273,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           GH_REPO: ${{ github.repository }}
-        run: python3 tools/submit_bot.py discussions --index out/index.json
+        run: python3 tools/submit_bot.py discussions --index out/index.json --index out/maps.json
 
   report:
     needs: [test, build, media, publish, review]
