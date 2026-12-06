@@ -377,6 +377,34 @@ codes and New games only).
 
 ## History
 
+- 2.7.15: Going Commando: New Game's own save (the game writes it as the tutorial starts, before the
+  seed's tag), loaded, is a new game of the seed: the tutorial skipped, to the Ship Shack (it played
+  as the game does, untagged). Barlow's elevator stays down after the inventor's place is bought
+  without the Thermanator owned (it went up: its resting state is already the raised one, and the
+  purchase's group trigger raised it too); with the Thermanator, up as the game has it.
+  New setting "Boldan Nanotech at any hour" (`boldan_nanotech_any_hour`, off by default): Boldan's
+  clock-hidden Nanotech Boost shows at every odd hour, as the Boldan Nanotech mod has it. It needs
+  OpenRAC's Boldan clock hook for the boost to show without a blink; on hosts without it, the boost
+  is shown each frame.
+  Joba's landing no longer puts the player at the arena's Infiltrator gate when the Infiltrator is
+  owned from another place (the game does so as the Cage Match's Infiltrator leaves him there): as on
+  Maktar with the Electrolyzer, it shows not owned while the level loads and for 30 ticks after.
+  Barlow's landing no longer puts the player by the inventor when the Thermanator is owned, nor
+  Oozla's by the Tractor Beam's seller when the Tractor Beam is (the game does so as they give them
+  there, until the hero walks to that spot): with the item owned, the spot's story byte is set, so
+  the player lands by his ship; Barlow's elevator still sees the Thermanator owned.
+  The hoverbike race menus name the first race's reward: Barlow's "Prize: X + 2000 Bolts", Joba's
+  "Prize: X" (in place of the game's "Prize: ?"). They never did: the port's text slots are past
+  0x7FFFFFFF, and the line was put only for an address above 0; Joba also keeps its own race index.
+  A platinum bolt's "You got" names the item of the one just picked up (it named the platinum bolt:
+  the game asks for the text, and copies it into its message box, just before it marks the bolt
+  got; the bolt is now the platinum bolt the hero touches). A Nanotech Boost's too, when the game
+  marks it got before it asks.
+  Extended Weapon Progression: the weapon in hand levels up with the game's upgrade animation (the
+  mod levelled it up itself, at once, so the animation never played: the game plays it only for
+  the weapon held, once the hero is ready, and skips the chained versions, flagged as challenge
+  mode's). The game's update sees the held weapon's version unflagged; other weapons level up as
+  before, without one, as the game's own do.
 - 2.7.14: Going Commando: Aranos Prison's plumber's prompts name the reward in place of the
   "Captain Qwark action figure", as Notak's worker bots' do. The plumber no longer needs the
   Infiltrator in the logic (the hero reaches him without it); Aranos Prison's other places still do.

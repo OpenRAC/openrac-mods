@@ -2,7 +2,7 @@
   "format": 2,
   "id": "item-randomizer",
   "name": "Item randomizer",
-  "version": "2.7.14",
+  "version": "2.7.15",
   "author": "Keros",
   "description": "Shuffles what the game gives out (Ratchet & Clank, and Going Commando): the gadgets and weapons from NPCs and pickups, the vendor's weapons, the gold bolts and the infobots' coordinates (Going Commando: the platinum bolts, both vendors and the spaceship challenges, with the Archipelago world's logic), so each seed is a new route through the game. Every seed can be finished: what you need is only ever placed where you can get it without it. Share a seed's code and a friend plays the same game. Each seed writes a spoiler log to the mod's data folder. A save made with a seed belongs to that seed.",
   "license": "GPL-3.0-or-later",
@@ -395,6 +395,17 @@
       "type": "bool",
       "default": true,
       "description": "Going Commando: the game names what a shuffled place gives where it names the item it sells or pays: the vendors' slots, the NPCs' sales and trades, the spaceship challenges, the first hoverbike races, the arenas, the Giant Clank pads, the Jamming Array, Dobbo's Facility Terminal and Notak's worker bots. Off: the game's own words, and a reward is a surprise. Needs the hook point rac2.text.by_id.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "boldan_nanotech_any_hour",
+      "multiplayer": "own",
+      "name": "Boldan Nanotech at any hour",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: the Nanotech Boost by Boldan's clock tower, which the game shows only on an even-numbered hour of the console's clock, can be collected at any hour (the boldan-nanotech mod's). The clock keeps its own time, hands and chimes.",
       "games": [
         "rac2"
       ]

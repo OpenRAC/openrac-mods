@@ -14,8 +14,11 @@
  *     (the text after its title) names the reward of its place, in the game's words before the
  *     number ("Reward: "). The first challenge's menu draws that line only for a replay's bolts, so
  *     before its first win its description ends with it, in two slots side by side for its length.
- *   - The hoverbike races' menus (Barlow's, Joba's): the first race's reward line, its "Reward:",
- *     names its place's reward before the bolts the race pays too ("Reward: X + 2000 Bolts").
+ *   - The hoverbike races' menus (Barlow's, Joba's): the first race's reward line, its "Prize:",
+ *     names its place's reward before the bolts the race pays too ("Prize: X + 2000 Bolts"). Joba's
+ *     first race pays no bolts the first time: its line is the game's "%s ?", whose " ?" is cut
+ *     while the line is drawn ("Prize: X"). Each level keeps its own race index: Joba's copy of the
+ *     race code reads its own, not Barlow's.
  *   - The Giant Clank pads (Dobbo's, Damosel's) and Maktar's portal to the Jamming Array: their
  *     notice (giant_clank_pad_update, portal_update) ends with " - Reward: X", the reward of the
  *     place the challenge beyond them is, as the item randomizer's RAC1 Giant Clank has it; so do
@@ -54,7 +57,7 @@ static const struct {
     int reward_line;
     int titles[3][4]; /* Feltzin, Hrugis Cloud, Gorn */
     int race_reward;      /* the race menus' "Reward:" (race_draw_results_panel) */
-    uint32_t race_index;  /* g_selected_race_index, Barlow's (its code is Joba's too) */
+    uint32_t race_index;  /* g_selected_race_index, Barlow's */
     int clank[3];         /* the Giant Clank pads' notices: Dobbo's, Damosel's, the help one */
     int portal[2];        /* Maktar's portal to the Jamming Array: its two notices */
     int terminal[2];      /* Dobbo's Facility Terminal: its prompts (too few bolts, enough) */
@@ -71,26 +74,39 @@ static const struct {
                            * Gravity Boots and the Infiltrator (Joba) */
     int telescreen[2];    /* Smolg's telescreen transmission seller: his prompts (too few bolts, enough) */
     int mystic[2];        /* Grelbin's Mystic (a Hypnomatic Part for 16 moonstones): his prompts */
+    uint32_t race_index_joba; /* Joba's copy of g_selected_race_index */
+    uint32_t race_unknown_joba; /* Joba's race menu's "%s ?" (a prize of no bolts) */
 } k_text_discs[] = {
     {"ntsc", "func_00288FB8", 0x2FE0,
      {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
      0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
-     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}, {0x27D7, 0x27D8}, {0x27DE, 0x27DF}},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}, {0x27D7, 0x27D8}, {0x27DE, 0x27DF}, 0x001B0894u, 0x001B08E0u},
     {"pal", "func_002898E8", 0xF04,
      {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
      0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}, {0x1329, 0x132A}, {0x1330, 0x1331}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}, {0x1329, 0x132A}, {0x1330, 0x1331}, 0x001B08C4u, 0x001B0910u},
     {"ntsc2", "func_002899F8", 0x2E76,
      {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
      0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}, {0x1329, 0x132A}, {0x1330, 0x1331}},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}, {0x1329, 0x132A}, {0x1330, 0x1331}, 0x001B0844u, 0x001B0890u},
 };
 static int s_text_disc = -1;
 static uint32_t s_text_frame;       /* the ticks (text_tick) */
 static uint32_t s_arena_seen = ~0u; /* the tick an arena's challenge menu was last on screen */
 
+static uint32_t s_race_cut; /* Joba's "%s ?" whose " ?" is cut (its space a NUL), or 0 */
+
+/* Joba's race menu's " ?" back, as the game has it. */
+static void race_uncut(void) {
+    if (s_race_cut != 0 && s_level == R2_JOBA && *(char*)OPENRAC_G(s_api, s_race_cut + 2u) == '\0') {
+        *(char*)OPENRAC_G(s_api, s_race_cut + 2u) = ' ';
+    }
+    s_race_cut = 0;
+}
+
 static void text_tick(void) {
     ++s_text_frame;
+    race_uncut();
 }
 
 /* An id among n. */
@@ -316,9 +332,69 @@ static int text_challenge_place(int menu_case) {
     return -1;
 }
 
+#define PLATINUM_BOLT_CLASS 0x46E
+#define PLATINUM_REACH 4.0f /* the game's pickup: within 3 units across (or the hero put on it) */
+
+/* The platinum bolt the hero is picking up: the game asks its "You got a Platinum Bolt!" (and
+ * copies it into its message box) just before it turns the bolt's record on (platinum_bolt_update),
+ * so no record says yet. The live platinum bolt nearest the hero, its record its vars' first word
+ * (of this level's four): its place, shuffled and not had; else -1. */
+static int bolt_touched(void) {
+    const bn_disc* disc = bn_disc_of(s_api->version);
+    uint32_t first = 0, count = 0;
+    openrac_pose pose;
+    memset(&pose, 0, sizeof pose);
+    pose.size = sizeof pose;
+    if (disc == NULL || s_api->hero_pose == NULL || s_api->hero_pose(&pose) != OPENRAC_HOOK_OK
+        || !bn_mobys(s_api->memory, s_api->relocate_data(disc->moby_table), &first, &count)) {
+        return -1;
+    }
+    float best = PLATINUM_REACH * PLATINUM_REACH;
+    int key = -1;
+    for (uint32_t m = 0; m < count; ++m) {
+        const uint32_t moby = first + m * BN_MOBY_SIZE;
+        if (bn_class(s_api->memory, moby) != PLATINUM_BOLT_CLASS || s_api->memory[moby + BN_MOBY_STATE] >= 0x7F) {
+            continue;
+        }
+        float at[3];
+        memcpy(at, s_api->memory + moby + 0x10u, sizeof at);
+        const float dx = at[0] - pose.position[0], dy = at[1] - pose.position[1];
+        const uint32_t vars = bn_u32(s_api->memory, moby + BN_MOBY_PVARS);
+        if (dx * dx + dy * dy >= best || vars == 0 || vars > BN_RAM - 4u) {
+            continue;
+        }
+        const int32_t index = (int32_t)bn_u32(s_api->memory, vars);
+        if (index >= 0 && index < 4) {
+            best = dx * dx + dy * dy;
+            key = s_level * 4 + index;
+        }
+    }
+    for (size_t i = 0; key >= 0 && i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == R2K_PLATINUM && r2_locations[i].level == s_level
+            && r2_locations[i].key == key && s_plan.shuffled[i] && !had((int)i)) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/* A platinum bolt's or boost's place on this level whose record the game has just turned on (the
+ * tick that counts it, records_tick, not run yet); a platinum bolt's not turned on yet, the one the
+ * hero touches. */
+static int got_now(int kind) {
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == kind && r2_locations[i].level == s_level && s_plan.shuffled[i]
+            && !s_known[i] && had((int)i)) {
+            return (int)i;
+        }
+    }
+    return kind == R2K_PLATINUM ? bolt_touched() : -1;
+}
+
 /* The place a "You got ..." text of the game's is for, on this level, shuffled; else -1. The
  * thing got is the text's words after "You got" (an article, then the name, in colour or not): a
- * platinum bolt or a boost is the one last had, a part this level's, an item its own place. */
+ * platinum bolt or a boost is the one just picked up here (else the one last had), a part this
+ * level's, an item its own place. */
 static int got_place(const char* text) {
     if (strncmp(text, "You got ", 8) != 0) {
         return -1;
@@ -344,9 +420,11 @@ static int got_place(const char* text) {
     }
     int i = -1;
     if (strcmp(what, "Platinum Bolt") == 0) {
-        i = s_got_last[0];
+        i = got_now(R2K_PLATINUM);
+        i = i >= 0 ? i : s_got_last[0];
     } else if (strcmp(what, "Nanoboost") == 0) {
-        i = s_got_last[1];
+        i = got_now(R2K_NANOTECH);
+        i = i >= 0 ? i : s_got_last[1];
     } else if (strcmp(what, "Hypnomatic Part") == 0) {
         for (int k = 0; k < R2_PART_COUNT; ++k) {
             if (s_part_of[k] >= 0 && r2_locations[s_part_of[k]].level == s_level) {
@@ -539,21 +617,32 @@ static int32_t text_hook(int32_t id) {
         }
     }
 
-    // The hoverbike races' menus: the first race's "Reward:", its place's reward before its bolts.
+    // The hoverbike races' menus: the first race's "Prize:", its place's reward before its bolts
+    // (Barlow's), or its reward alone (Joba's, the game's " ?" cut while the line is drawn).
     if (s_text_disc >= 0 && id == k_text_discs[s_text_disc].race_reward
         && (s_level == R2_BARLOW || s_level == R2_JOBA) && s_api->relocate_level_data != NULL) {
-        const uint32_t at = s_api->relocate_level_data(R2_BARLOW, k_text_discs[s_text_disc].race_index);
+        const int joba = s_level == R2_JOBA;
+        const uint32_t at = s_api->relocate_level_data(s_level, joba ? k_text_discs[s_text_disc].race_index_joba
+                                                                     : k_text_discs[s_text_disc].race_index);
         int32_t race;
         memcpy(&race, OPENRAC_G(s_api, at), 4);
         const int i = race != 0 ? -1
-                      : s_level == R2_BARLOW ? text_place_of(R2K_COORD, R2_FELTZIN) /* the Transmission */
-                                             : text_place_of(R2K_GIVE, R2_CHARGE_BOOTS);
+                      : joba ? text_place_of(R2K_GIVE, R2_CHARGE_BOOTS)
+                             : text_place_of(R2K_COORD, R2_FELTZIN); /* the Transmission */
         const char* word = text_game(id);
         if (i >= 0 && word != NULL) {
             reward_text(s_plan.reward[i], name, sizeof name);
-            snprintf(out, sizeof out, "%s %s +", word, name);
+            snprintf(out, sizeof out, joba ? "%s %s" : "%s %s +", word, name);
             const int32_t put = text_put(out);
-            if (put > 0) {
+            if (put != 0) { /* a game address: the port's slots may be past 0x7FFFFFFF */
+                if (joba) {
+                    const uint32_t fmt = s_api->relocate_level_data(R2_JOBA, k_text_discs[s_text_disc].race_unknown_joba);
+                    char* f = (char*)OPENRAC_G(s_api, fmt);
+                    if (memcmp(f, "%s ?", 5) == 0) {
+                        f[2] = '\0';
+                        s_race_cut = fmt;
+                    }
+                }
                 return put;
             }
         }

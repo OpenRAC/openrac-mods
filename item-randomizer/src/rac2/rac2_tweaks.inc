@@ -52,6 +52,8 @@ static int32_t s_decoy_ammo = -1;
 #define WEAPON_RECORD 0xE0u
 #define RECORD_XP 0x6Cu
 #define RECORD_NEXT 0x4Au
+#define RECORD_STATE 0x04u /* the version's flag: 0 a first playthrough's, else challenge mode's */
+#define RECORD_KEPT 3      /* a flag the game never levels up from */
 #define NANOTECH_XP (-0x310 + 4)
 #define DECOY_GLOVE 0x11u
 #define WALLOPER 0x35u
@@ -186,8 +188,74 @@ static void tweaks_level(void) {
     experience_tables();
 }
 
-/* Extended Weapon Progression: a weapon with its record's experience levels up again. */
+/* Whether a weapon's version (its record) has the experience to level up to a next one. */
+static int record_due(int item, int record) {
+    if (record <= 0) {
+        return 0;
+    }
+    const int32_t at = record * (int32_t)WEAPON_RECORD;
+    uint16_t threshold, next;
+    memcpy(&threshold, table_at(at + (int32_t)RECORD_XP), 2);
+    memcpy(&next, table_at(at + (int32_t)RECORD_NEXT), 2);
+    return next != 0 && threshold != 0
+           && (int32_t)get32(s_disc->weapon_xp + (uint32_t)item * 4u) / 32 >= threshold;
+}
+
+/* The weapon held, owned, when its version is the game's to level up with its upgrade animation
+ * (hero_update_collection_progress: the hero's held weapon waits for him to be ready, then plays it
+ * and levels up as it ends); the game's version flag 3 it never levels. Else -1. */
+static int held_upgrade(void) {
+    const int32_t item = (int32_t)get32(s_disc->equipped);
+    if (!s_tweak_extend || s_level_up == NULL || s_progress == NULL || item <= 0 || item >= R2_ITEM_COUNT
+        || !*owned(item)) {
+        return -1;
+    }
+    const int record = *byte_at(s_disc->subid + (uint32_t)item);
+    if (record <= 0 || *table_at(record * (int32_t)WEAPON_RECORD + (int32_t)RECORD_STATE) == RECORD_KEPT) {
+        return -1;
+    }
+    int32_t goal; /* the game reads the goal as a word; the tables put its low half */
+    memcpy(&goal, table_at(record * (int32_t)WEAPON_RECORD + (int32_t)RECORD_XP), 4);
+    return (goal >> 16) == 0 ? item : -1;
+}
+
+/* Around the game's collection update: the held weapon's version due shows the game ungated (its
+ * flag 0; Extended Weapon Progression's chained versions are flagged as challenge mode's), so the
+ * game plays its upgrade animation for it, as for a first playthrough's own; its flag back after. */
+static uint8_t* s_lifted;
+static uint8_t s_lifted_flag;
+static void progression_lift(void) {
+    s_lifted = NULL;
+    const int item = held_upgrade();
+    if (item < 0) {
+        return;
+    }
+    const int record = *byte_at(s_disc->subid + (uint32_t)item);
+    uint8_t* flag = table_at(record * (int32_t)WEAPON_RECORD + (int32_t)RECORD_STATE);
+    if (*flag != 0 && record_due(item, record)) {
+        s_lifted = flag;
+        s_lifted_flag = *flag;
+        *flag = 0;
+    }
+}
+static void progression_drop(void) {
+    if (s_lifted != NULL) {
+        *s_lifted = s_lifted_flag;
+        s_lifted = NULL;
+    }
+}
+
+/* Extended Weapon Progression: a weapon with its record's experience levels up again; the held one
+ * the game's (held_upgrade), with its animation; a RaC1 weapon's third version got so, its text. */
+static int s_held_item = -1, s_held_record = -1;
 static void progression_tick(void) {
+    const int held = held_upgrade();
+    const int held_record = held >= 0 ? *byte_at(s_disc->subid + (uint32_t)held) : -1;
+    if (held >= 0 && held == s_held_item && held_record != s_held_record && s_set_message != NULL
+        && held_record >= RAC1_MEGA_FIRST && held_record <= RAC1_MEGA_LAST) {
+        s_set_message(RAC1_MEGA_TEXT + held_record, -1);
+    }
+    s_held_item = held, s_held_record = held_record;
     const int32_t decoy = (int32_t)get32(s_disc->ammo + DECOY_GLOVE * 4u);
     if (s_decoy_ammo >= 0 && decoy < s_decoy_ammo) {
         const uint32_t at = s_disc->weapon_xp + DECOY_GLOVE * 4u;
@@ -204,20 +272,12 @@ static void progression_tick(void) {
     }
     for (size_t w = 0; w < r2_start_weapon_count; ++w) {
         const int item = r2_start_weapons[w].item;
-        if (!*owned(item)) {
+        if (!*owned(item) || item == held) {
             continue;
         }
         for (int step = 0; step < 4; ++step) {
             const int record = *byte_at(s_disc->subid + (uint32_t)item);
-            if (record <= 0) {
-                break;
-            }
-            const int32_t at = record * (int32_t)WEAPON_RECORD;
-            uint16_t threshold, next;
-            memcpy(&threshold, table_at(at + (int32_t)RECORD_XP), 2);
-            memcpy(&next, table_at(at + (int32_t)RECORD_NEXT), 2);
-            if (!next || threshold == 0
-                || (int32_t)get32(s_disc->weapon_xp + (uint32_t)item * 4u) / 32 < threshold) {
+            if (!record_due(item, record)) {
                 break;
             }
             s_level_up(item);

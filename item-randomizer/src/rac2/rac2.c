@@ -71,8 +71,8 @@
  * Boosts and Hypnomatic Parts are the game's own records.
  *
  * New games only (the setting new_game_only, on by default): the mod changes a game only when its
- * progress carries this seed's tag. A new game gets the tag at its first tick in a level: New Game
- * ran (rac2.save.new_game), or its clock is the disc's zero.
+ * progress carries this seed's tag. A new game gets the tag at its first tick in a level: it is on
+ * Aranos (the tutorial), or its clock is the disc's zero.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -80,6 +80,7 @@
 #include <time.h>
 
 #include "config.h"
+#include "boldan.h"
 #include "gold_save_api.h"
 #include "openrac/openrac_mod.h"
 #include "paths.h"
@@ -224,12 +225,10 @@ static int never_saved(void) {
     return 1;
 }
 
-/* New Game ran (rac2.save.new_game, the game's Save_NewGame): set until the game is tagged. */
+/* New Game ran (rac2.save.new_game, the game's Save_NewGame). */
 static void (*s_new_game)(void);
-static int s_new_game_seen;
 static void new_game_hook(void) {
     s_new_game();
-    s_new_game_seen = 1;
     // A blank Seed setting: a new game rolls its own seed, with the same settings (so the same hook
     // points). Load Game runs this too, before it unpacks the save: a loaded save takes its own
     // seed back at its first tick (gate_tick, by its tag).
@@ -245,13 +244,14 @@ static void new_game_hook(void) {
     }
 }
 
-/* A new game not saved yet: its clock is still the disc's zero, or New Game ran and the game is on
- * Aranos (the tutorial). The clock alone is not enough: a game can start with the buffer the clock
- * is read into already stamped. New Game alone is not either: Load Game runs Save_NewGame too,
- * before it unpacks the save, and a save is never on Aranos (its tutorial has no save). Not the
- * port's save_slot_current: Going Commando's play host had none (it said -1 for a save loaded too). */
+/* A new game: its clock is still the disc's zero, or it is on Aranos (the tutorial). The clock
+ * alone is not enough: a game can start with the buffer the clock is read into already stamped.
+ * New Game is not either: Load Game runs Save_NewGame too, before it unpacks the save. Aranos is:
+ * its tutorial has no save, so a game there is a new one, or New Game's own save (the game writes
+ * it as the tutorial starts, before the tag; the tutorial skipped, it is the only save there is).
+ * Not the port's save_slot_current: Going Commando's play host had none (-1 for a save too). */
 static int new_unsaved(void) {
-    return never_saved() || (s_new_game_seen && s_level == R2_ARANOS);
+    return never_saved() || s_level == R2_ARANOS;
 }
 
 static void gate_tell(int what, uint32_t tag) {
@@ -292,15 +292,11 @@ static void gate_tell(int what, uint32_t tag) {
 static void gate_tick(void) {
     const uint32_t tag = get32(MARK_TAG);
 
-    if (tag != 0) {
-        s_new_game_seen = 0; /* a save's game, or this new game tagged already */
-    }
     if (tag == 0) {
         const int fresh = new_unsaved();
         if (fresh || !s_new_game_only) {
             set32(MARK_TAG, seed_tag());
             gate_tell(fresh ? GATE_NEW : GATE_TAKEN, seed_tag());
-            s_new_game_seen = 0;
             if (s_seed_blank) {
                 // This game's seed: remembered for the next start, kept for its saves, spoiler written.
                 seed_history_add(s_code);
@@ -613,13 +609,14 @@ static void give_hook(int32_t id) {
     }
 }
 
-/* Maktar's landing (maktar_landing): the Electrolyzer's byte hidden, and the player's. */
-static int s_maktar_hidden;
-static uint8_t s_maktar_real;
+/* A landing (landing_hide): the item whose byte is hidden, and the player's. */
+static int s_landing_hidden;
+static int s_landing_item = -1;
+static uint8_t s_landing_real;
 
 static int real_owned(int item) {
-    if (item == R2_ELECTROLYZER && s_maktar_hidden) {
-        return s_maktar_real;
+    if (item == s_landing_item && s_landing_hidden) {
+        return s_landing_real;
     }
     for (int k = s_standin_count - 1; k >= 0; --k) {
         if (s_standins[k].item == item) {
@@ -701,7 +698,11 @@ static void bytes_put(uint32_t address, const uint8_t* at, int count, const uint
     }
 }
 
-/* The hero's collection progress: the boosts counted are those had as rewards. */
+static void progression_lift(void); /* rac2_tweaks.inc */
+static void progression_drop(void);
+
+/* The hero's collection progress: the boosts counted are those had as rewards; the held weapon's
+ * level-up the game's, with its animation (Extended Weapon Progression, progression_lift). */
 static void progress_hook(void) {
     if (!rando_on()) {
         s_progress();
@@ -709,7 +710,9 @@ static void progress_hook(void) {
     }
     uint8_t real[R2_NANOTECH_COUNT];
     bytes_show(s_disc->nanotech, NULL, R2_NANOTECH_COUNT, rewards_had(R2R_NANOTECH), real);
+    progression_lift();
     s_progress();
+    progression_drop();
     bytes_put(s_disc->nanotech, NULL, R2_NANOTECH_COUNT, real);
 }
 
@@ -915,9 +918,12 @@ static void hook_todano_trader(uint32_t moby) {
  * vars +0x124, a slot of the level's mobys) to state 2, its vars +0x9C to 0, its collected flags
  * and its nibble cleared. After the inventor's update, the elevator is put back as it was when the
  * Thermanator is not the player's, and raised as the game raises it when it is and the place was
- * not bought (the game would not, then). */
+ * not bought (the game would not, then). Any of those changed is a raise: the elevator's resting
+ * state may be 2 already, its +0x9C what holds it. The purchase also sets the trigger byte (+0xBC)
+ * of the inventor's group's mobys (moby_set_byte_on_group) and of its vars +0x128's moby: those are
+ * put back too, every moby's that the update changed. */
 typedef struct elevator_state {
-    uint32_t moby, vars;
+    uint32_t base, moby, vars;
     int uid;
     uint8_t state, a, b, nibble;
     int32_t x9c;
@@ -933,7 +939,8 @@ static int elevator_of(uint32_t inventor, elevator_state* e) {
     if (self < 0 || index < 0 || index > 0x1000) {
         return 0;
     }
-    e->moby = inventor - (uint32_t)self * 0x100u + (uint32_t)index * 0x100u;
+    e->base = inventor - (uint32_t)self * 0x100u;
+    e->moby = e->base + (uint32_t)index * 0x100u;
     e->vars = get32(e->moby + 0x68u);
     int16_t uid;
     memcpy(&uid, byte_at(e->moby + 0xB2u), 2);
@@ -958,6 +965,28 @@ static void elevator_put(const elevator_state* e) {
     }
 }
 
+static int elevator_same(const elevator_state* a, const elevator_state* b) {
+    return a->state == b->state && a->x9c == b->x9c && a->a == b->a && a->b == b->b && a->nibble == b->nibble;
+}
+
+/* The level's mobys' trigger bytes (+0xBC), from slot 0 while the host knows the slot: their count. */
+#define TRIGGER_SLOTS 0x1000
+static uint8_t s_triggers[TRIGGER_SLOTS];
+static int triggers_take(uint32_t base) {
+    int n = 0;
+    while (n < TRIGGER_SLOTS && s_api->moby_slot_of(base + (uint32_t)n * 0x100u) == n) {
+        s_triggers[n] = *byte_at(base + (uint32_t)n * 0x100u + 0xBCu);
+        ++n;
+    }
+    return n;
+}
+
+static void triggers_put(uint32_t base, int n) {
+    for (int k = 0; k < n; ++k) {
+        *byte_at(base + (uint32_t)k * 0x100u + 0xBCu) = s_triggers[k];
+    }
+}
+
 static void elevator_raise(elevator_state e) {
     e.state = 2;
     e.x9c = 0;
@@ -975,15 +1004,23 @@ static void hook_thermanator_seller(uint32_t moby) {
         return;
     }
     const int starting = *byte_at(moby + 0x20u) == 0; /* its first update of the level */
+    const int triggers = triggers_take(before.base);
     hook_Moby_ThermanatorSeller_Update(moby);
     const int thermanator = *owned(R2_THERMANATOR) != 0;
     elevator_state after;
     if (!elevator_of(moby, &after)) {
         return;
     }
-    if (!thermanator && after.state != before.state) {
+    elevator_state up = after;
+    up.state = 2;
+    up.x9c = 0;
+    up.a = 0;
+    up.b = 0;
+    up.nibble = (uint8_t)(up.nibble & ((up.uid & 1) ? 0x8Fu : 0xF8u));
+    if (!thermanator && !elevator_same(&after, &before)) {
         elevator_put(&before); /* bought, but no Thermanator: the elevator stays down */
-    } else if (thermanator && starting && *byte_at(moby + 0x20u) != 0 && !had(i) && after.state != 2) {
+        triggers_put(before.base, triggers);
+    } else if (thermanator && starting && *byte_at(moby + 0x20u) != 0 && !had(i) && !elevator_same(&after, &up)) {
         elevator_raise(after); /* a Thermanator from elsewhere: up, as the game has it */
     }
 }
@@ -1360,55 +1397,86 @@ static void trigger_hook(uint32_t moby) {
     }
 }
 
-/* Maktar Nebula's level start (its hint controller, func_L02_00409D78) puts the hero by the bridges'
- * Electrolyzer puzzle in the level's first three frames when the Electrolyzer is owned, the puzzle
- * not done and the hero where the ship lands: in the game the Electrolyzer is only won in the arena
- * there. Had from another place, it took the player from his ship at every landing. So while the
- * level loads, and for MAKTAR_HIDE_TICKS of play after, the Electrolyzer shows not owned; then it is
- * the player's again (with any he got meanwhile). */
-#define MAKTAR_HIDE_TICKS 30
-static int s_maktar_from = -1;
-static uint32_t s_maktar_loads = ~0u;
-static int s_maktar_ticks;
+/* Two level starts take the hero from where the ship lands when an item only an arena there gives
+ * is owned:
+ *   - Maktar Nebula's hint controller (func_L02_00409D78) puts him by the bridges' Electrolyzer
+ *     puzzle in the level's first three frames, the puzzle not done.
+ *   - Joba's spot by the arena's way out (class 4478, its first update) puts him at the Infiltrator
+ *     lock's gate (363.18, 680.68, 155.73), its spot not done: in the game the Cage Match's
+ *     Infiltrator leaves him there.
+ * Had from another place, the item took the player from his ship at every landing. So while the
+ * level loads, and for LANDING_HIDE_TICKS of play after, the item shows not owned; then it is the
+ * player's again (with any he got meanwhile). */
+#define LANDING_HIDE_TICKS 30
+static int s_landing_from = -1;
+static uint32_t s_landing_loads = ~0u;
+static int s_landing_ticks;
 
-static void maktar_release(void) {
-    if (!s_maktar_hidden) {
+static int landing_item(int level) {
+    return level == R2_MAKTAR ? R2_ELECTROLYZER : level == R2_JOBA ? R2_INFILTRATOR : -1;
+}
+
+static void landing_release(void) {
+    if (!s_landing_hidden) {
         return;
     }
-    s_maktar_hidden = 0;
-    if (s_maktar_real > *owned(R2_ELECTROLYZER)) {
-        *owned(R2_ELECTROLYZER) = s_maktar_real;
+    s_landing_hidden = 0;
+    if (s_landing_real > *owned(s_landing_item)) {
+        *owned(s_landing_item) = s_landing_real;
     }
 }
 
-static void maktar_landing(const openrac_play_status* st) {
-    const int from = s_maktar_from;
-    s_maktar_from = st->level;
-    if (!rando_on() || st->level != R2_MAKTAR) {
-        maktar_release();
+static void landing_hide(const openrac_play_status* st) {
+    const int from = s_landing_from;
+    s_landing_from = st->level;
+    const int item = landing_item(st->level);
+    if (!rando_on() || item < 0) {
+        landing_release();
         return;
     }
-    if (!s_maktar_hidden && (from != R2_MAKTAR || st->loads != s_maktar_loads)) {
-        s_maktar_real = *owned(R2_ELECTROLYZER);
-        s_maktar_ticks = 0;
-        if (s_maktar_real) {
-            s_maktar_hidden = 1;
-            *owned(R2_ELECTROLYZER) = 0;
-            // The level's frame count then (NTSC-U v1.01's g_frame_l02_counter): below 3, in time.
-            long frame = -1;
-            if (strcmp(s_disc->version, "ntsc") == 0 && s_api->relocate_level_data != NULL
-                && s_api->loaded_level != NULL && s_api->loaded_level() == R2_MAKTAR) {
-                frame = (long)(int32_t)get32(s_api->relocate_level_data(R2_MAKTAR, 0x001B30C8u));
-            }
+    if (s_landing_hidden && s_landing_item != item) {
+        landing_release();
+    }
+    if (!s_landing_hidden && (from != st->level || st->loads != s_landing_loads)) {
+        s_landing_item = item;
+        s_landing_real = *owned(item);
+        s_landing_ticks = 0;
+        if (s_landing_real) {
+            s_landing_hidden = 1;
+            *owned(item) = 0;
             char line[160];
-            snprintf(line, sizeof line, "item randomizer: Maktar's landing: the Electrolyzer hidden from "
-                                        "the bridges' puzzle start (level frame %ld)", frame);
+            snprintf(line, sizeof line, "item randomizer: %s's landing: the %s hidden from the level's start",
+                     st->level == R2_MAKTAR ? "Maktar" : "Joba",
+                     item == R2_ELECTROLYZER ? "Electrolyzer" : "Infiltrator");
             log_line(OPENRAC_LOG_INFO, line);
         }
     }
-    s_maktar_loads = st->loads;
-    if (s_maktar_hidden && st->phase == OPENRAC_PLAY_PLAYING && ++s_maktar_ticks >= MAKTAR_HIDE_TICKS) {
-        maktar_release();
+    s_landing_loads = st->loads;
+    if (s_landing_hidden && st->phase == OPENRAC_PLAY_PLAYING && ++s_landing_ticks >= LANDING_HIDE_TICKS) {
+        landing_release();
+    }
+}
+
+/* Two spots put the hero there, at the level's start, when an item given there is owned and the
+ * story's byte for the spot (progress + its offset) is not set; the game sets it once the hero walks
+ * to the spot:
+ *   - Barlow's by the inventor (its first update, in the level's first five ticks), the Thermanator
+ *     (g_map_event_flag_a, +0x12);
+ *   - Oozla's by the Tractor Beam's seller (a controller's first update), the Tractor Beam (+0x9B).
+ * Had from another place, the item took the player from his ship at every landing. So with it owned,
+ * the byte is set: he lands by his ship, as once he has been to the spot. (Its ownership is not
+ * hidden as Maktar's and Joba's are: Barlow's elevator reads the Thermanator's from the level's
+ * second tick, and rises with it owned.) */
+static const struct { int item; uint32_t done; } k_spot_landings[] = {
+    {R2_THERMANATOR, 0x12u},
+    {R2_TRACTOR_BEAM, 0x9Bu},
+};
+static void spot_landings(void) {
+    for (size_t k = 0; rando_on() && k < sizeof k_spot_landings / sizeof k_spot_landings[0]; ++k) {
+        uint8_t* done = byte_at(s_disc->progress + k_spot_landings[k].done);
+        if (real_owned(k_spot_landings[k].item) && *done == 0) {
+            *done = 1;
+        }
     }
 }
 
@@ -1583,6 +1651,39 @@ static void thief_trip_tick(const openrac_play_status* st) {
     }
 }
 
+/* ---- Boldan's Nanotech at any hour (the setting boldan_nanotech_any_hour) ----
+ *
+ * The boldan-nanotech mod's (boldan.h): Boldan's clock tower shows the Nanotech Boost by it only on
+ * an even hour of the console's clock, and hides it on an odd one. On, the boost is shown again, as
+ * the clock shows it on an even hour, right after the clock's update (the hook point
+ * rac2.moby.boldan_clock.update, an OpenRAC with it), and each tick on Boldan. */
+static int s_boldan;
+static const bn_disc* s_boldan_disc;
+static void (*s_boldan_clock)(uint32_t);
+
+static void boldan_show(void) {
+    if (!s_boldan || s_boldan_disc == NULL || s_level != BN_LEVEL_BOLDAN) {
+        return;
+    }
+    uint32_t first = 0, count = 0;
+    if (!bn_mobys(s_api->memory, s_api->relocate_data(s_boldan_disc->moby_table), &first, &count)) {
+        return;
+    }
+    const int index = bn_find_clock(s_api->memory, first, count);
+    const uint32_t clock = index >= 0 ? first + (uint32_t)index * BN_MOBY_SIZE : 0;
+    if (clock != 0 && bn_hour_hides(s_api->memory, clock)) {
+        const uint32_t upgrade = bn_upgrade_of(s_api->memory, first, count, clock);
+        if (upgrade != 0) {
+            bn_show(s_api->memory, upgrade);
+        }
+    }
+}
+
+static void boldan_clock_hook(uint32_t clock) {
+    s_boldan_clock(clock);
+    boldan_show();
+}
+
 /* ---- each tick ---- */
 
 static void endako_sets(void) {
@@ -1693,7 +1794,9 @@ static void each_tick(void* user) {
     }
     s_level = st.level;
     s_tick_loads = st.loads;
-    maktar_landing(&st);
+    boldan_show();
+    landing_hide(&st);
+    spot_landings();
     // Each tick, a level loading too: before the level draws the hero, not after.
     if (rando_on() && ((get32(MARK_BITS) >> MARK_START) & 1u)) {
         tutorial_drop();
@@ -2087,9 +2190,15 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
             return 1;
         }
     }
-    // New Game: a new game is known by it (the clock may be stamped already). An OpenRAC without the
-    // hook point falls back to the clock alone.
-    s_new_game_seen = 0;
+    // Boldan's Nanotech at any hour: the clock's update, an OpenRAC with its hook point; each tick too.
+    s_boldan = api->setting_bool(mod, "boldan_nanotech_any_hour");
+    s_boldan_disc = bn_disc_of(api->version);
+    s_boldan_clock = NULL;
+    if (s_boldan) {
+        try_hook(api, mod, "rac2.moby.boldan_clock.update", "void(u32)", (void*)boldan_clock_hook,
+                 (void**)&s_boldan_clock);
+    }
+    // New Game: a blank Seed setting rolls a new game its own seed there.
     s_trigger = NULL;
     try_hook(api, mod, "rac2.save.new_game", "void()", (void*)new_game_hook, (void**)&s_new_game);
     // The vendors, the NPCs and the spaceship challenges name the rewards (rac2_text.inc).
