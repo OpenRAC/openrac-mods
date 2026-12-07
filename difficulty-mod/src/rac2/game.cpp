@@ -587,13 +587,20 @@ void find_disc(openrac::Mod& mod) {
     }
 }
 
-// Each frame: the events' clock, in play.
+// Each frame: the events' clock, in play, and their card.
 void on_frame() {
+    // The seconds of play this frame: none out of play.
+    double played = 0.0;
+
     // Chaos events are on (or a party's host's event may be on) and the game is in play: the clock
     // runs on play time only.
     if ((state().session.events_on || state().session.follow) && in_play()) {
-        difficulty::advance_events(state().session, state().disc->tick_seconds);
+        played = state().disc->tick_seconds;
+        difficulty::advance_events(state().session, played);
     }
+
+    // The event on, on the card at the top of the screen.
+    difficulty::update_notice(state().session, played);
 }
 
 }  // namespace

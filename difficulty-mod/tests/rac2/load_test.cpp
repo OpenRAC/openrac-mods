@@ -12,6 +12,7 @@
 //
 // Run with the library's path: difficulty_rac2_load_test <difficulty.dylib|.so|.dll>.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -334,6 +335,59 @@ int host_replaying() {
     return 0;
 }
 
+// The port's play status (needed for play_notice) and the events' card shown last.
+int host_play_status(openrac_play_status*) {
+    return OPENRAC_HOOK_OK;
+}
+
+std::string g_notice;
+std::vector<std::string> g_notices;  // each card shown, "" for one taken away
+
+int host_notice(openrac_mod*, const char* text) {
+    g_notice = text ? text : "";
+    g_notices.push_back(g_notice);
+    return OPENRAC_HOOK_OK;
+}
+
+// What the card or line for an event says: the event's name on a port with cards (SDK 1.43), else
+// "Chaos: " and its whole text; -1 for "back to normal".
+std::string shown(int event) {
+#if defined(OPENRAC_CARD_BOLT)
+    if (event < 0) {
+        return "Chaos: Back to normal";
+    }
+
+    const std::string name = difficulty::kEvents[event].name;
+    return "Chaos: " + name.substr(0, name.find(": "));
+#else
+    return event < 0 ? "Chaos: back to normal"
+                     : std::string("Chaos: ") + difficulty::kEvents[event].name;
+#endif
+}
+
+#if defined(OPENRAC_CARD_BOLT)
+// A card (SDK 1.43): its title as the line, a change of title only; its bar as sent last.
+float g_card_bar = -1.0f;
+
+int host_card(openrac_mod*, const char* key, const openrac_card* card) {
+    const std::string title = card != nullptr && card->title != nullptr ? card->title : "";
+
+    if (key == nullptr || std::string(key) != "event"
+        || (card != nullptr && card->icon != OPENRAC_CARD_BOLT)) {
+        return OPENRAC_E_UNKNOWN;
+    }
+
+    g_card_bar = card != nullptr ? card->progress : -1.0f;
+
+    if (title != g_notice) {
+        g_notice = title;
+        g_notices.push_back(title);
+    }
+
+    return OPENRAC_OK;
+}
+#endif
+
 openrac_api make_api(const char* version) {
     openrac_api api;
     std::memset(&api, 0, sizeof api);
@@ -353,6 +407,11 @@ openrac_api make_api(const char* version) {
     api.setting_string = setting_string;
     api.hook = host_hook;
     api.on_frame = host_on_frame;
+    api.play_status = host_play_status;
+    api.play_notice = host_notice;
+#if defined(OPENRAC_CARD_BOLT)
+    api.play_card = host_card;
+#endif
     api.on_pad = host_on_pad;
     api.function = host_function;
     api.function_at = host_function_at;
@@ -483,7 +542,7 @@ int main(int argc, char** argv) {
     info.size = sizeof info;
     query(&info);
     CHECK(info.api_major == OPENRAC_MOD_API_MAJOR && info.api_minor == 12);
-    CHECK(std::strcmp(info.id, "difficulty") == 0 && std::strcmp(info.version, "1.5.3") == 0);
+    CHECK(std::strcmp(info.id, "difficulty") == 0 && std::strcmp(info.version, "1.6.0") == 0);
     g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
     CHECK(g_mem != nullptr);
     g_handle = reinterpret_cast<openrac_mod*>(&info);
@@ -680,7 +739,8 @@ int main(int argc, char** argv) {
     // Chaos: each level's values from the seed; loads on every disc.
     g_floats.clear();
     g_strings = {{"seed", "0A1B2C3D"}};
-    g_bools = {{"chaos", 1}, {"chaos_events", 1}};
+    g_bools = {{"chaos", 1}, {"chaos_events", 1}, {"chaos_notice", 1}};
+    g_notices.clear();
     CHECK(load_with("ntsc2") && g_failed.empty());
     {
         lay_game();
@@ -706,6 +766,9 @@ int main(int argc, char** argv) {
                 );
 
                 // One started: never Slow motion, Frenzy or Double time.
+                // The card says which, or "back to normal".
+                CHECK(g_notice == shown(now.event));
+
                 if (now.event >= 0) {
                     ++started;
                     CHECK(difficulty::kEvents[now.event].knob[0] != difficulty::kEnemySpeed);
@@ -715,6 +778,25 @@ int main(int argc, char** argv) {
         }
 
         CHECK(started >= 10);
+        // "Back to normal" goes away a few seconds after: the card is taken off.
+        CHECK(std::count(g_notices.begin(), g_notices.end(), std::string()) >= 10);
+    }
+
+    // The cards off: the events still run, no card shows.
+    g_bools = {{"chaos", 1}, {"chaos_events", 1}};
+    g_notices.clear();
+    CHECK(load_with("ntsc2") && g_failed.empty());
+    {
+        lay_game();
+        Hooks h = hooks();
+        h.level_load(1, 0);
+        const int publishes = g_publishes;
+
+        for (int i = 0; i < 60 * 60 * 10; ++i) {
+            g_frame(g_frame_user);
+        }
+
+        CHECK(g_publishes > publishes && g_notices.empty());
     }
 
     // A party: the host's game publishes what it plays by, its blank seed resolved.
