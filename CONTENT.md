@@ -8,8 +8,8 @@ files, its listing (text, pictures, videos) and anything it downloads.
 
 - **Game files.** Nothing from a Ratchet & Clank disc or from the game itself:
   code, data, text, pictures, sounds, models or levels, whole or in part. A
-  data pack is built by the tools from the player's own disc; it never ships
-  the disc's bytes.
+  data pack or a map is built by the tools from the player's own disc; it
+  never ships the disc's bytes.
 - **Re-uploads.** Someone else's mod without their permission. A fork the
   licence allows is fine; say what it is based on.
 - **Malware and hidden behaviour.** Anything that harms the player's computer,

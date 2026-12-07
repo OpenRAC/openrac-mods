@@ -362,14 +362,15 @@ class Bot:
         """The whole index checked with the change in place; this entry's problems become items."""
         review: list = []
         logged: list[str] = []
+        listed: set = set()
         index, errors, warnings = b.build(self.root, self.http, self.now, None, True, log=logged.append,
-                                          review=review)
+                                          review=review, listed=listed)
         mine = [e for e in errors if (where and where in e) or re.search(rf"\b{re.escape(mid)}\b", e)]
         self.item(not mine, "The index builds with this entry",
                   "; ".join(md(e) for e in mine[:3]) or "")
         held = [r for r in review if r["id"] == mid]
         skipped = [w.removeprefix(f"{mid}: skipped ") for w in logged if w.startswith(f"{mid}: skipped ")]
-        return {"index": index, "held": held, "skipped": skipped, "logged": logged}
+        return {"index": index, "held": held, "skipped": skipped, "logged": logged, "listed": listed}
 
     def newest_release_usable(self, owner: str, repo: str, mid: str, skipped: list[str]) -> None:
         """The build leaves a broken release out and lists an older one: say so, or the author is
@@ -468,7 +469,7 @@ class Bot:
                                                  **{k: v for k, v in listing.items() if k != "id"}})
             res = self.index_check(mid, mid)
             self.newest_release_usable(owner, repo, mid, res["skipped"])
-            listed = res["index"] and any(m["id"] == mid for m in res["index"]["mods"])
+            listed = mid in res["listed"]
             flagged = [h for h in res["held"] if h.get("findings")]
             if flagged:
                 danger = True
@@ -1207,7 +1208,7 @@ def main(argv: list[str] | None = None) -> int:
     h = sub.add_parser("held")
     h.add_argument("--file", type=Path, required=True)
     d = sub.add_parser("discussions")
-    d.add_argument("--index", type=Path, required=True)
+    d.add_argument("--index", type=Path, required=True, action="append", help="index.json, maps.json (repeat)")
     args = ap.parse_args(argv)
     run_id = os.environ.get("GITHUB_RUN_ID", "?")
     http = b.Offline(args.offline) if getattr(args, "offline", None) else b.Http(os.environ.get("GITHUB_TOKEN"))
@@ -1238,7 +1239,8 @@ def main(argv: list[str] | None = None) -> int:
         return held(json.loads(args.file.read_text()) if args.file.is_file() else {})
     if args.cmd == "review":
         return review(json.loads(args.file.read_text()) if args.file.is_file() else [])
-    return discussions(json.loads(args.index.read_text()), ROOT)
+    mods = [m for f in args.index if f.is_file() for m in json.loads(f.read_text()).get("mods", [])]
+    return discussions({"mods": mods}, ROOT)
 
 
 if __name__ == "__main__":
