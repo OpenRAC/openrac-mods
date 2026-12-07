@@ -20,7 +20,7 @@
  *     while the line is drawn ("Prize: X"). Each level keeps its own race index: Joba's copy of the
  *     race code reads its own, not Barlow's.
  *   - The Giant Clank pads (Dobbo's, Damosel's) and Maktar's portal to the Jamming Array: their
- *     notice (giant_clank_pad_update, portal_update) ends with " - Reward: X", the reward of the
+ *     notice (giant_clank_pad_update, portal_update) ends with ": X", the reward of the
  *     place the challenge beyond them is, as the item randomizer's RAC1 Giant Clank has it; so do
  *     the prompts of Dobbo's Facility Terminal (UpdateDobboPaidOfferNpc, its price's two) and of
  *     Notak's worker bots' door (coin_gated_door_update: pay them, they open it, and their scene
@@ -252,7 +252,7 @@ static void reward_in_sentence(r2_reward r, char* out, size_t size) {
     }
 }
 
-/* A notice of the game's with " - Reward: X" after it (RAC1's Giant Clank), place i's reward. */
+/* A notice of the game's with ": X" after it, place i's reward. */
 static int32_t text_with_reward(int32_t id, int i) {
     const char* text = text_game(id);
     if (text == NULL) {
@@ -301,9 +301,11 @@ static int32_t text_with_reward(int32_t id, int i) {
             return text_put(out);
         }
     }
-    // Else the reward after it (the bar is one line: the game's \x01 there is no line break).
+    // Else the reward after it, short ("Fight Thug Leader on Lunar City: Hypnomatic"): the bar is one
+    // line (the game's \x01 there is no line break, nor does it wrap), and " - Reward: " ran a long
+    // notice and its reward off its edge.
     reward_text(s_plan.reward[i], name, sizeof name);
-    snprintf(out, sizeof out, "%s - Reward: %s", text, name);
+    snprintf(out, sizeof out, "%s: %s", text, name);
     return text_put(out);
 }
 
@@ -312,6 +314,8 @@ static int32_t text_with_reward(int32_t id, int i) {
  * three discs. */
 static const int k_story_coords[3] = {6, 12, 16};
 #define TEXT_COORDS_DOWNLOADED 0x11EF
+/* Its last planet's (the notice's table, g_snd_indexed_table, has the planets 1..20). */
+#define TEXT_COORDS_LAST (TEXT_COORDS_DOWNLOADED + 20)
 
 /* The spaceship challenge place of the menu's case on this planet, else -1. */
 static int text_challenge_place(int menu_case) {
@@ -444,6 +448,20 @@ static int got_place(const char* text) {
         return -1;
     }
     return i;
+}
+
+/* Place i's reward got, in the game's words: coordinates as its own notice says them ("Downloading
+ * coordinates to Yeedil", TEXT_COORDS_DOWNLOADED + the planet, which the game has for the planets
+ * up to TEXT_COORDS_LAST's), anything else as "You got the \x0cDynamo\x08!". */
+static int32_t text_got(int i) {
+    char name[TEXT_BYTES], out[TEXT_BYTES];
+    const r2_reward r = s_plan.reward[i];
+    if (r.kind == R2R_COORD && r.value > 0 && TEXT_COORDS_DOWNLOADED + r.value <= TEXT_COORDS_LAST) {
+        return s_text_original(TEXT_COORDS_DOWNLOADED + r.value);
+    }
+    reward_in_sentence(r, name, sizeof name);
+    snprintf(out, sizeof out, "You got %s\x0c%s\x08!", r.kind == R2R_ITEM ? "the " : "", name);
+    return text_put(out);
 }
 
 static int32_t text_hook(int32_t id) {
@@ -672,16 +690,28 @@ static int32_t text_hook(int32_t id) {
         }
     }
 
+    // A coordinates place's notice ("Downloading coordinates to Maktar Nebula", the game's
+    // TEXT_COORDS_DOWNLOADED + the planet, as its scene unlocks the planet): its reward, said as the
+    // game says a thing got.
+    if (s_text_disc >= 0 && id > TEXT_COORDS_DOWNLOADED && id <= TEXT_COORDS_LAST) {
+        const int planet = id - TEXT_COORDS_DOWNLOADED;
+        const int i = s_coord_of[planet];
+        if (i >= 0 && r2_locations[i].level == s_level && had(i)
+            && !(s_plan.reward[i].kind == R2R_COORD && s_plan.reward[i].value == planet)) {
+            const int32_t at = text_got(i);
+            if (at != 0) {
+                return at;
+            }
+        }
+    }
+
     // The game's "You got the \x0cDynamo\x08!" (an item, a part, a platinum bolt, a boost got here):
     // the reward of the place it was got at, in the item's colour.
     if (s_text_disc >= 0) {
         const char* text = text_game(id);
         const int i = text != NULL ? got_place(text) : -1;
         if (i >= 0) {
-            reward_in_sentence(s_plan.reward[i], name, sizeof name);
-            snprintf(out, sizeof out, "You got %s\x0c%s\x08!", s_plan.reward[i].kind == R2R_ITEM ? "the " : "",
-                     name);
-            const int32_t at = text_put(out);
+            const int32_t at = text_got(i);
             if (at != 0) {
                 return at;
             }

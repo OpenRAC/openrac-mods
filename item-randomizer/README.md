@@ -262,7 +262,7 @@ options (ArchipelagoRAC2's yaml), by the same names.
 | Shuffle platinum bolts | on | The 40 platinum bolts join the pool. The platinum bolts you can spend are the ones you have had as rewards |
 | Mandatory items on platinum bolts | on | With platinum bolts shuffled: a platinum bolt's place may hold an item you need to go on. Off: only weapons, platinum bolts and bolt packs |
 | Randomize Megacorp Vendor | off | Each weapon the Megacorp vendor sells is a slot that gives something else. A planet's slots are for sale once you have its coordinates (or are on it), at every planet's vendor, the one you are at too. The slots for sale are listed first, then ammunition |
-| Show what places give | on | Going Commando: the game names what a shuffled place gives (off: the game's own words, a reward a surprise): a vendor's slot under the cursor (its name and description), an NPC's sale (its prompt), a spaceship challenge's reward line, the first hoverbike race's reward line ("Reward: X + 2000 Bolts"), the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's and Aranos Prison's plumber's prompts (" - Reward: X" after them), and the arenas' challenge titles (Maktar's Electrolyzer, Joba's Gravity Boots and Infiltrator). Aranos Prison's plumber and Todano's Qwark Statuette trade are places of Shuffle gadgets (the Qwark Statuette and the Armor Magnetizer join the pool; trading keeps the statuette). An item in the game's own words; needs the hook point `rac2.text.by_id` |
+| Show what places give | on | Going Commando: the game names what a shuffled place gives (off: the game's own words, a reward a surprise): a vendor's slot under the cursor (its name and description), an NPC's sale (its prompt), a spaceship challenge's reward line, the first hoverbike race's reward line ("Reward: X + 2000 Bolts"), the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's and Aranos Prison's plumber's prompts (": X" after them), and the arenas' challenge titles (Maktar's Electrolyzer, Joba's Gravity Boots and Infiltrator). Aranos Prison's plumber and Todano's Qwark Statuette trade are places of Shuffle gadgets (the Qwark Statuette and the Armor Magnetizer join the pool; trading keeps the statuette). An item in the game's own words; needs the hook point `rac2.text.by_id` |
 | Randomize Gadgetron Vendor | off | The same for the Gadgetron vendor's slots, Barlow's: for sale once you have Barlow's coordinates |
 | Extra Spaceship Challenge Locations | off | Every spaceship challenge gives a reward (a bolt pack in the game's place) the first time you win it |
 | Shuffle coordinates | off | Every planet's coordinates join the pool, and the 20 places that give coordinates (Notak's telescreen too) give something else. A game starts at the Ship Shack with the coordinates of three random planets of Oozla, Maktar Nebula, Endako, Feltzin System, Notak and Todano (APRac2's starting planets) |
@@ -377,6 +377,26 @@ codes and New games only).
 
 ## History
 
+- 2.7.16: Going Commando: Fizzwidget found on Boldan, the hero is flown on to the Ship Shack from
+  Aranos Prison (with Shuffle coordinates, as after the Thief): Aranos Prison stays off the ship's
+  map without its coordinates. Clank's packs are the player's again out of Aranos Prison, however
+  he leaves (the cell takes them as it loads and gave them back only at the prison's end, so the
+  Ship Shack's buttons or the trip on left a Heli-Pack or Thruster-Pack the game gave gone); the
+  packs the cell gives, escaped before, are not kept.
+  The places kept in the mod save data (the coordinates', the vendors' and the Hypnomatic Parts')
+  are kept in the game's own save too (its story bytes at +0xB8, by the seed's tag): Going
+  Commando's OpenRAC host never gives a loaded save's mod data back, so they were forgotten at each
+  load, and a reward of theirs (a pack among them) was not given again where the game took it.
+  The notices that name a place's reward after them (the Giant Clank pads, Maktar's portal, Dobbo's
+  Facility Terminal, the NPCs' sales) end with ": X" in place of " - Reward: X": the bar is one line
+  and does not wrap, so a long notice and reward ran off its edge.
+  A coordinates place's "Downloading coordinates to X" names its reward as a platinum bolt's
+  does ("You got the Lancer!"), and a reward that is coordinates, wherever it is got, says the
+  game's "Downloading coordinates to X" for its planet.
+  Dobbo's Facility Terminal sells its place with Hrugis Cloud's coordinates already had (it was
+  done as the level loaded, its robot and glide pad gone): its place not had, the teleporter to
+  its room taken, Hrugis Cloud is off the ship's map and the terminal's sale starts again; out of
+  the room (the teleporter back, the Ship Shack's shortcut), Hrugis Cloud is back on the map.
 - 2.7.15: Going Commando: New Game's own save (the game writes it as the tutorial starts, before the
   seed's tag), loaded, is a new game of the seed: the tutorial skipped, to the Ship Shack (it played
   as the game does, untagged). Barlow's elevator stays down after the inventor's place is bought

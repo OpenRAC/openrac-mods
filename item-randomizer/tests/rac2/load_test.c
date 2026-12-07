@@ -1405,6 +1405,52 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
         s_trigger_saw = -1;
         trigger(0);
         CHECK(s_trigger_saw == s_memory[maktar]); /* had: shown as it is */
+        // Dobbo's Facility Terminal, no reward trigger, is done at its first update with Hrugis Cloud
+        // on the map. Its place not had: by the ship, the map is left be; in the terminal's room (the
+        // teleporter taken), Hrugis Cloud's byte is off and the terminal done put back to state 0;
+        // out of the room again (or the place had), Hrugis Cloud is the player's.
+        const uint32_t hrugis = disc->map + 10u;
+        const uint32_t table = strcmp(disc->version, "ntsc2") == 0 ? 0x001B1ADCu : 0x001B1B5Cu;
+        const uint32_t first = 0x002EC000u, terminal = first + 0x100u;
+        uint8_t keep[12];
+        memcpy(keep, s_memory + table, 12);
+        set32(table, first);
+        set32(table + 8u, first + 2u * 0x100u);
+        const int16_t terminal_class = 3600;
+        const float terminal_at[3] = {315.6f, 595.2f, 393.9f};
+        memcpy(s_memory + terminal + 0xAAu, &terminal_class, 2);
+        memcpy(s_memory + terminal + 0x10u, terminal_at, sizeof terminal_at);
+        s_memory[terminal + 0x20u] = 9; /* done at the load: Hrugis Cloud on the map */
+        const int hrugis_had = (plan.start_planets >> 10) & 1u;
+        s_memory[hrugis] = 1;
+        tick(R2_OOZLA, 3);
+        CHECK(s_memory[hrugis] == 1);
+        s_hero_at[0] = 474.0f, s_hero_at[1] = 252.0f, s_hero_at[2] = 409.2f; /* by the ship */
+        tick(R2_DOBBO, 4);
+        CHECK(s_memory[hrugis] == 1 && s_memory[terminal + 0x20u] == 9);
+        s_hero_at[0] = 316.0f, s_hero_at[1] = 586.0f, s_hero_at[2] = 394.2f; /* the teleporter taken */
+        tick(R2_DOBBO, 4);
+        CHECK(s_memory[hrugis] == 0 && s_memory[terminal + 0x20u] == 0);
+        s_memory[terminal + 0x20u] = 1; /* its sale started */
+        tick(R2_DOBBO, 4);
+        CHECK(s_memory[hrugis] == 0 && s_memory[terminal + 0x20u] == 1);
+        s_hero_at[0] = 474.0f, s_hero_at[1] = 252.0f, s_hero_at[2] = 409.2f; /* the teleporter back */
+        tick(R2_DOBBO, 4);
+        CHECK(s_memory[hrugis] == (uint8_t)hrugis_had);
+        s_memory[hrugis] = 1;
+        s_hero_at[0] = 316.0f, s_hero_at[1] = 586.0f, s_hero_at[2] = 394.2f;
+        tick(R2_DOBBO, 4);
+        CHECK(s_memory[hrugis] == 0);
+        tick(R2_SHIP_SHACK, 5); /* the Ship Shack's shortcut */
+        CHECK(s_memory[hrugis] == (uint8_t)hrugis_had);
+        tick(R2_DOBBO, 6);
+        unlock(10); /* bought: the place had */
+        s_memory[hrugis] = 1;
+        tick(R2_DOBBO, 6);
+        CHECK(s_memory[hrugis] == 1);
+        memcpy(s_memory + table, keep, 12);
+        memset(s_memory + first, 0, 2u * 0x100u);
+        memset(s_hero_at, 0, sizeof s_hero_at);
     }
 
     // The Thief beaten, the game flies to Tabora: on to the Ship Shack, once, Tabora's coordinates
@@ -1419,6 +1465,36 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
     tick(R2_SHIP_SHACK, 22);
     tick(R2_TABORA, 23);
     CHECK(s_travelled == -1);
+
+    // Fizzwidget found, the game flies to Aranos Prison: on to the Ship Shack too.
+    tick(R2_BOLDAN, 24);
+    s_travelled = -1;
+    tick(R2_ARANOS_PRISON, 25);
+    CHECK(s_travelled == R2_SHIP_SHACK);
+
+    // The prison's cell takes Clank's packs (and gives both, escaped before): out of it, by the
+    // Ship Shack's buttons or the trip on, each pack is the player's as it was before the prison.
+    const uint32_t heli = OWNED + R2_HELI_PACK, thruster = OWNED + R2_THRUSTER_PACK;
+    tick(R2_BOLDAN, 26);
+    s_memory[heli] = 1;
+    s_memory[thruster] = 0;
+    tick(R2_BOLDAN, 26);
+    tick(R2_ARANOS_PRISON, 27);
+    s_memory[heli] = 0;
+    tick(R2_ARANOS_PRISON, 27);
+    CHECK(s_memory[heli] == 0); /* in the cell, taken */
+    tick(R2_SHIP_SHACK, 28);
+    CHECK(s_memory[heli] == 1 && s_memory[thruster] == 0);
+    s_memory[heli] = 0;
+    tick(R2_BOLDAN, 29);
+    tick(R2_ARANOS_PRISON, 30);
+    s_memory[heli] = s_memory[thruster] = 1;
+    tick(R2_SHIP_SHACK, 31);
+    CHECK(s_memory[heli] == 0 && s_memory[thruster] == 0);
+    s_memory[thruster] = 1; /* given out of the prison: his */
+    tick(R2_OOZLA, 32);
+    CHECK(s_memory[thruster] == 1);
+    s_memory[thruster] = 0;
     s_coords = 0;
 }
 
@@ -1563,6 +1639,7 @@ static void ap_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
     const uint32_t v2 = 0x52325632u;
     memcpy(s_save, &v2, 4);
     memset(s_save + 8, 0, 8); /* nothing had in the data */
+    memset(s_memory + disc->progress + 0xB8u, 0, 8); /* nor in the save (from before 2.7.16) */
     s_memory[disc->parts] = 0;
     s_memory[disc->parts + 2] = 1;
     s_memory[disc->parts + 5] = 0;
@@ -1690,6 +1767,57 @@ static void seed_per_new_game(openrac_mod_load_fn load, openrac_mod* mod, const 
     CHECK(get32(MARK_TAG) == tags[0]);
     give(R2_DYNAMO);
     CHECK(marked(xi));
+    // A save of the first game, loaded while another game's seed plays: its data (the places had
+    // kept there, R2V3) is that save's still, through the seed's switch and the ticks after.
+    {
+        const uint32_t kept[4] = {0x52325633u, tags[0], 0x00080001u, 0x00000100u};
+        memcpy(s_save, kept, sizeof kept);
+        s_save_size = sizeof kept;
+        memset(s_memory + disc->progress, 0, 0x100);
+        memset(s_memory + disc->clock, 0, 8);
+        memset(s_memory + OWNED, 0, R2_ITEM_COUNT);
+        new_game();
+        tick(R2_ARANOS, 150);
+        CHECK(get32(MARK_TAG) != 0 && get32(MARK_TAG) != tags[0]); /* a new game, its own seed */
+        memcpy(s_save, kept, sizeof kept); /* then the first game's save, loaded */
+        s_save_size = sizeof kept;
+        memset(s_memory + disc->progress, 0, 0x100);
+        set32(MARK_TAG, tags[0]);
+        memcpy(s_memory + disc->clock, k_clock, 8);
+        new_game();
+        for (uint32_t t = 0; t < 4; ++t) {
+            s_status.phase = t == 0 ? OPENRAC_PLAY_LOADING : OPENRAC_PLAY_PLAYING;
+            s_status.level = R2_ENDAKO;
+            s_status.loads = 151;
+            s_frame(NULL);
+        }
+        uint32_t now[4];
+        memcpy(now, s_save, sizeof now);
+        CHECK(now[1] == tags[0] && (now[2] & 0x00080001u) == 0x00080001u);
+        // ...and in the game's own save (the story bytes' +0xB8), as the tag is.
+        CHECK(get32(disc->progress + 0xB8u) == now[2] && get32(disc->progress + 0xBCu) == now[3]);
+
+        // Going Commando's host never gives a loaded save's data back (it cannot say which save
+        // the game plays): the next start, that save loaded, has its places had from the save.
+        const uint32_t lo = get32(disc->progress + 0xB8u), hi = get32(disc->progress + 0xBCu);
+        CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0);
+        s_save_size = 0;
+        memset(s_save, 0, sizeof kept);
+        memset(s_memory + disc->progress, 0, 0x100);
+        set32(MARK_TAG, tags[0]);
+        set32(disc->progress + 0xB8u, lo);
+        set32(disc->progress + 0xBCu, hi);
+        memcpy(s_memory + disc->clock, k_clock, 8);
+        new_game();
+        for (uint32_t t = 0; t < 4; ++t) {
+            s_status.phase = t == 0 ? OPENRAC_PLAY_LOADING : OPENRAC_PLAY_PLAYING;
+            s_status.level = R2_ENDAKO;
+            s_status.loads = 152;
+            s_frame(NULL);
+        }
+        CHECK(get32(disc->progress + 0xB8u) == lo && get32(disc->progress + 0xBCu) == hi);
+        CHECK((lo & 0x00080001u) == 0x00080001u); /* not the parts' alone, written over */
+    }
     // A save of a seed this mod never rolled: the game's own.
     memset(s_memory + disc->progress, 0, 0x100);
     set32(MARK_TAG, 0x12345678u);
@@ -2209,7 +2337,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                 CHECK(strcmp(text_at(text(id - 1)), line) == 0);
             } else if (place >= 0) {
                 expected_name(plan.reward[place], want, sizeof want);
-                snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
+                snprintf(line, sizeof line, "T%X: %s", (unsigned)id, want);
                 CHECK(strcmp(text_at(text(id)), line) == 0);
             }
             if (k_notices[n].notice_index >= 4) {
@@ -2254,7 +2382,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                     CHECK(strcmp(text_at(text(id)), "\x12 Buy Captain Qwark action figure for %d bolts.") == 0);
                 } else if (place >= 0) {
                     expected_name(plan.reward[place], want, sizeof want);
-                    snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)id, want);
+                    snprintf(line, sizeof line, "T%X: %s", (unsigned)id, want);
                     CHECK(strcmp(text_at(text(id)), line) == 0);
                 }
             }
@@ -2318,7 +2446,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             CHECK(trade >= 0 && plan.shuffled[trade]); /* Todano's trade: a place now */
             if (trade >= 0) {
                 expected_name(plan.reward[trade], want, sizeof want);
-                snprintf(line, sizeof line, "T%X - Reward: %s", (unsigned)k_npc[v].trader, want);
+                snprintf(line, sizeof line, "T%X: %s", (unsigned)k_npc[v].trader, want);
                 CHECK(strcmp(text_at(text(k_npc[v].trader)), line) == 0);
             }
             // An arena's challenge menu on screen (its footer): a title naming the Electrolyzer names
@@ -2411,6 +2539,59 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         set32(k_ids[k].race_joba, 0);
         memset(unknown, 0, 5);
     }
+
+    // A coordinates place's notice ("Downloading coordinates to X", 0x11EF + the planet), its place
+    // had as its scene unlocks the planet: the reward got, as the game says a thing got, or the
+    // reward planet's own notice for coordinates. On another level: the game's.
+    void (*unlock)(int32_t) = (void (*)(int32_t))hook_named("rac2.planet.unlock");
+    int coord_items = 0, coord_coords = 0;
+    for (size_t i = 0; unlock != NULL && i < r2_location_count; ++i) {
+        const r2_location* l = &r2_locations[i];
+        if (l->kind != R2K_COORD || !plan.shuffled[i] || l->key < 1 || l->key > 20 || l->key == l->level) {
+            continue;
+        }
+        const r2_reward r = plan.reward[i];
+        if (r.kind == R2R_COORD && r.value == l->key) {
+            continue;
+        }
+        const int32_t notice = 0x11EF + l->key;
+        tick(l->level, 640 + (uint32_t)i);
+        s_status.level = l->level;
+        unlock(l->key);
+        if (r.kind == R2R_COORD && r.value >= 1 && r.value <= 20) {
+            snprintf(line, sizeof line, "T%X", (unsigned)(0x11EF + r.value));
+            ++coord_coords;
+        } else {
+            expected_name(r, want, sizeof want);
+            if (r.kind != R2R_ITEM && (strncmp(want, "A ", 2) == 0 || strncmp(want, "An ", 3) == 0)) {
+                want[0] = 'a';
+            }
+            snprintf(line, sizeof line, "You got %s\x0c%s\x08!", r.kind == R2R_ITEM ? "the " : "", want);
+            ++coord_items;
+        }
+        CHECK(strcmp(text_at(text(notice)), line) == 0);
+        tick(l->level == R2_OOZLA ? R2_BARLOW : R2_OOZLA, 700 + (uint32_t)i);
+        snprintf(line, sizeof line, "T%X", (unsigned)notice);
+        CHECK(strcmp(text_at(text(notice)), line) == 0); /* elsewhere: the game's */
+    }
+    CHECK(coord_items > 0);
+
+    // A boost got whose reward is coordinates: the game's notice for that planet, not "You got".
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        const r2_reward r = plan.reward[i];
+        if (r2_locations[i].kind != R2K_NANOTECH || !plan.shuffled[i] || r.kind != R2R_COORD || r.value < 1
+            || r.value > 20 || s_memory[disc->nanotech + r2_locations[i].key]) {
+            continue;
+        }
+        tick(r2_locations[i].level, 760 + (uint32_t)i);
+        s_memory[disc->nanotech + r2_locations[i].key] = 1;
+        snprintf(line, sizeof line, "T%X", (unsigned)(0x11EF + r.value));
+        CHECK(strcmp(text_at(text(0x124A)), line) == 0);
+        ++coord_coords;
+        break;
+    }
+    printf("coordinates notices: %d items, %d coordinates\n", coord_items, coord_coords);
+
     // Show what places give off: no text hook taken, every text the game's.
     s_show_rewards = 0;
     CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && hook_named("rac2.text.by_id") == NULL);

@@ -101,6 +101,12 @@ static const r2_disc* s_disc;
 #define MARK_TAG (PROGRESS + 0xC0u)  /* the seed's tag, u32 */
 #define MARK_BITS (PROGRESS + 0xC4u) /* a bit per NPC, pickup or wrench place, u32 */
 #define MARK_START 31u                /* MARK_BITS: the starting weapons given */
+/* The vendors', coordinates' and parts' places had (the slot bits, R2V3's), u32[2]: in the game's
+ * own save too, as the tag is. OpenRAC keeps the mod save data beside each save, but Going
+ * Commando's play host does not say which save the game plays, so a loaded save's data is never
+ * taken: these places were forgotten at each load. The game's code reads its story bytes only below
+ * +0xA8 (each load and store of the executable's and the levels' with this block's base). */
+#define SLOT_BITS (PROGRESS + 0xB8u)
 #define WRENCH_RECORD 10u             /* the OmniWrench's byte in the weapons' records */
 
 #define DIR_SIZE 512
@@ -353,6 +359,14 @@ static uint32_t s_slots_loads = 0xFFFFFFFFu;
 static int s_slots_parts; /* the data read is R2V3's */
 static uint64_t parts_from_bytes(void);
 
+/* The slot bits in the game's save, the game the seed's (0 else). */
+static uint64_t slots_kept(void) {
+    if (!tag_ours(get32(MARK_TAG))) {
+        return 0;
+    }
+    return (uint64_t)get32(SLOT_BITS) | ((uint64_t)get32(SLOT_BITS + 4u) << 32);
+}
+
 static void slots_read(void* user) {
     (void)user;
     const reward_save_api* api = reward_save_host(s_api);
@@ -363,6 +377,16 @@ static void slots_read(void* user) {
         && (state[0] == SLOT_MAGIC || state[0] == SLOT_MAGIC3) && state[1] == seed_tag()) {
         s_slots = (uint64_t)state[2] | ((uint64_t)state[3] << 32);
         s_slots_parts = state[0] == SLOT_MAGIC3;
+    }
+    // The game's own save's bits, where it has them: the data the host holds may be another save's
+    // of the same seed (one played before in this start).
+    const uint64_t kept = slots_kept();
+    if (kept != 0) {
+        s_slots = kept;
+        s_slots_parts = 1; /* written with the parts' places, R2V3's */
+    } else if (s_slots != 0 && tag_ours(get32(MARK_TAG))) {
+        set32(SLOT_BITS, (uint32_t)s_slots); /* the host's (this start's) into the save */
+        set32(SLOT_BITS + 4u, (uint32_t)(s_slots >> 32));
     }
 }
 
@@ -390,6 +414,10 @@ static void slots_write(uint64_t bits) {
     s_slots = bits;
     if (api) {
         api->save_data_set(s_mod, state, sizeof state);
+    }
+    if (tag_ours(get32(MARK_TAG))) {
+        set32(SLOT_BITS, (uint32_t)bits);
+        set32(SLOT_BITS + 4u, (uint32_t)(bits >> 32));
     }
 }
 
@@ -1495,6 +1523,73 @@ static void coords_hold(int level) {
     }
 }
 
+/* Dobbo's Facility Terminal (UpdateDobboPaidOfferNpc, class 3600) is no reward trigger: at its first
+ * update, as the level loads, it is done (state 9: its sale, the robot and the glide pad after it
+ * skipped) when Hrugis Cloud's byte of the map is on. Its room is reached only by the teleporter by
+ * the ship (it lands the hero at (316, 586, 394), the terminal at (315.6, 595.2, 393.9)). So, the
+ * terminal's place not had, Hrugis Cloud is off the map only while the hero is in that room: the
+ * teleporter taken, the byte is off and a terminal done is put back to state 0, to start its sale
+ * now; out of the room (the teleporter back, the Ship Shack's shortcut, another level), Hrugis Cloud
+ * had, the byte is on again. */
+static const bn_disc* s_boldan_disc;
+#define TERMINAL_CLASS 3600
+#define TERMINAL_ROOM 40.0f /* the room: this far from the terminal */
+static int s_terminal_room;
+
+static int in_terminal_room(void) {
+    uint32_t first = 0, count = 0;
+    if (s_boldan_disc == NULL || s_api->hero_pose == NULL
+        || !bn_mobys(s_api->memory, s_api->relocate_data(s_boldan_disc->moby_table), &first, &count)) {
+        return 0;
+    }
+    openrac_pose pose;
+    memset(&pose, 0, sizeof pose);
+    pose.size = sizeof pose;
+    if (s_api->hero_pose(&pose) != OPENRAC_HOOK_OK) {
+        return 0;
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        const uint32_t moby = first + k * BN_MOBY_SIZE;
+        int16_t oclass;
+        memcpy(&oclass, byte_at(moby + 0xAAu), 2);
+        uint8_t* state = byte_at(moby + 0x20u);
+        if (oclass != TERMINAL_CLASS || *state >= 0x7Fu) {
+            continue;
+        }
+        float at[3];
+        memcpy(at, byte_at(moby + 0x10u), sizeof at);
+        const float dx = at[0] - pose.position[0], dy = at[1] - pose.position[1], dz = at[2] - pose.position[2];
+        if (dx * dx + dy * dy + dz * dz > TERMINAL_ROOM * TERMINAL_ROOM) {
+            return 0;
+        }
+        if (*state == 9u) {
+            *state = 0;
+            log_line(OPENRAC_LOG_INFO, "item randomizer: Dobbo's Facility Terminal, its place not had: its sale started again");
+        }
+        return 1;
+    }
+    return 0;
+}
+
+static void terminal_hold(int level) {
+    const int i = s_coord_of[R2_HRUGIS];
+    if (i < 0) {
+        return;
+    }
+    uint8_t* on = byte_at(s_disc->map + (uint32_t)R2_HRUGIS);
+    const int room = scene_on(i, level) && !had(i) && in_terminal_room();
+    if (room) {
+        *on = 0;
+    } else if (*on == 0 && planet_had(R2_HRUGIS)) {
+        *on = 1;
+    }
+    if (room != s_terminal_room) {
+        s_terminal_room = room;
+        log_line(OPENRAC_LOG_INFO, room ? "item randomizer: in Dobbo's Facility Terminal's room: Hrugis Cloud off the map"
+                                        : "item randomizer: out of Dobbo's Facility Terminal's room");
+    }
+}
+
 /* The ship's map's list (r2_disc.map_order): the game's MarkLevelAvailable appends a planet only
  * when its byte is off, so a planet whose byte the mod turned on (coords_hold, trigger_hook) before
  * its unlock ran was never listed, and one whose byte it turned off while listed was listed twice.
@@ -1625,30 +1720,78 @@ static void parts_tick(const openrac_play_status* st) {
     }
 }
 
-/* ---- the Thief's trip ----
+/* ---- the story's trips ----
  *
- * The Thief beaten on Siberius, the game flies the hero to Tabora. With Shuffle coordinates the
- * hero is flown on to the Ship Shack from there, whether or not the player has Tabora's
- * coordinates: the Thief's place gives its own reward, not the trip (and a Tabora the player has
- * not stays off his map: its own load passes only for a planet he has, unlock_hook). */
-static int s_thief_from = -1;               /* the level of the last tick in play */
-static uint32_t s_thief_sent = 0xFFFFFFFFu; /* the load the travel was asked at */
+ * The Thief beaten on Siberius, the game flies the hero to Tabora; Fizzwidget found on Boldan, to
+ * Aranos Prison. With Shuffle coordinates the hero is flown on to the Ship Shack from there, whether
+ * or not the player has that planet's coordinates: the place gives its own reward, not the trip
+ * (and a planet the player has not stays off his map: its own load passes only for a planet he
+ * has, unlock_hook). Aranos Prison's cell takes Clank's packs as it loads; cell_tick gives the
+ * player's back as he leaves. */
+static const struct {
+    int from, to;
+    const char* line;
+} k_trips[] = {
+    {R2_SIBERIUS, R2_TABORA, "item randomizer: the Thief's trip to Tabora, on to Slim Cognito's Ship Shack"},
+    {R2_BOLDAN, R2_ARANOS_PRISON,
+     "item randomizer: Fizzwidget's trip to Aranos Prison, on to Slim Cognito's Ship Shack"},
+};
+static int s_trip_from = -1;               /* the level of the last tick in play */
+static uint32_t s_trip_sent = 0xFFFFFFFFu; /* the load the travel was asked at */
 
-static void thief_trip_tick(const openrac_play_status* st) {
+static void trip_tick(const openrac_play_status* st) {
     if (st->phase != OPENRAC_PLAY_PLAYING) {
-        return; /* a scene's ticks (Tabora's landing) are not the level before */
+        return; /* a scene's ticks (the landing) are not the level before */
     }
-    const int from = s_thief_from;
-    s_thief_from = st->level;
-    if (!(s_plan.settings.rac2 & R2O_COORDS) || st->level != R2_TABORA || from != R2_SIBERIUS || st->loads == s_thief_sent
-        || s_api->play_travel == NULL) {
+    const int from = s_trip_from;
+    s_trip_from = st->level;
+    if (!(s_plan.settings.rac2 & R2O_COORDS) || st->loads == s_trip_sent || s_api->play_travel == NULL) {
         return;
     }
-    if (s_api->play_travel(s_mod, R2_SHIP_SHACK) == OPENRAC_HOOK_OK) {
-        s_thief_sent = st->loads;
-        log_line(OPENRAC_LOG_INFO, "item randomizer: the Thief's trip to Tabora, on to Slim "
-                                   "Cognito's Ship Shack");
+    for (size_t k = 0; k < sizeof k_trips / sizeof k_trips[0]; ++k) {
+        if (st->level == k_trips[k].to && from == k_trips[k].from
+            && s_api->play_travel(s_mod, R2_SHIP_SHACK) == OPENRAC_HOOK_OK) {
+            s_trip_sent = st->loads;
+            log_line(OPENRAC_LOG_INFO, k_trips[k].line);
+        }
     }
+}
+
+/* ---- Aranos Prison's cell ----
+ *
+ * The prison's lift scene (lift_scene_update, its first update) takes Clank's packs: the
+ * Heli-Pack's and the Thruster-Pack's owned and new bytes 0 with the cell not escaped, both 1 at
+ * its end or with it escaped before (owned or not). Left another way (the Ship Shack's buttons,
+ * the trip on), the packs stayed taken, and a pack the game gave (an unshuffled place's) was gone.
+ * So each pack is as it was on the level before the prison once the player is out of it; a pack
+ * from a place had there is given again with the rest at the level's start. */
+static const int k_cell_packs[2] = {R2_HELI_PACK, R2_THRUSTER_PACK};
+static uint8_t s_cell_kept[2][2]; /* each pack's owned and new bytes, out of the prison */
+static int s_cell_in;             /* in the prison, its packs kept */
+
+static void cell_tick(const openrac_play_status* st) {
+    if (st->phase == OPENRAC_PLAY_FRONT_END || !rando_on()) {
+        s_cell_in = 0; /* a game loaded is its own packs */
+        return;
+    }
+    if (st->phase != OPENRAC_PLAY_PLAYING && st->phase != OPENRAC_PLAY_SCENE) {
+        return;
+    }
+    if (st->level == R2_ARANOS_PRISON) {
+        s_cell_in = 1;
+        return;
+    }
+    for (int k = 0; k < 2; ++k) {
+        uint8_t* own = owned(k_cell_packs[k]);
+        uint8_t* fresh = byte_at(NEW_FLAG + (uint32_t)k_cell_packs[k]);
+        if (s_cell_in) {
+            *own = s_cell_kept[k][0];
+            *fresh = s_cell_kept[k][1];
+        }
+        s_cell_kept[k][0] = *own;
+        s_cell_kept[k][1] = *fresh;
+    }
+    s_cell_in = 0;
 }
 
 /* ---- Boldan's Nanotech at any hour (the setting boldan_nanotech_any_hour) ----
@@ -1805,6 +1948,8 @@ static void each_tick(void* user) {
     // (Only for an OpenRAC without the reward trigger's hook point: with it, trigger_hook.)
     if (s_trigger == NULL && rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
         coords_hold(st.level);
+    } else if (rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
+        terminal_hold(st.level);
     }
     if (rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
         map_mend();
@@ -1820,6 +1965,7 @@ static void each_tick(void* user) {
         vendor_tick();
     }
     text_tick();
+    cell_tick(&st);
     if ((st.phase != OPENRAC_PLAY_PLAYING && st.phase != OPENRAC_PLAY_SCENE) || !rando_on()) {
         return;
     }
@@ -1858,7 +2004,7 @@ static void each_tick(void* user) {
         wrench_hold();
     }
     shack_start_tick(&st);
-    thief_trip_tick(&st);
+    trip_tick(&st);
 }
 
 /* ---- the placement, and a party's ---- */
@@ -2234,8 +2380,9 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
     tweaks_install(api, mod);
 
     s_shack_from = -1;
-    s_thief_from = -1;
-    s_thief_sent = 0xFFFFFFFFu;
+    s_trip_from = -1;
+    s_trip_sent = 0xFFFFFFFFu;
+    s_cell_in = 0;
     s_parts_loads = 0xFFFFFFFFu;
     s_parts_level = -1;
     s_parts_playing = 0;
