@@ -2,7 +2,7 @@
   "format": 2,
   "id": "item-randomizer",
   "name": "Item randomizer",
-  "version": "2.6.18",
+  "version": "2.6.19",
   "author": "Keros",
   "description": "Shuffles what the game gives out (Ratchet & Clank, and Going Commando): the gadgets and weapons from NPCs and pickups, the vendor's weapons, the gold bolts and the infobots' coordinates, so each seed is a new route through the game. Every seed can be finished: what you need is only ever placed where you can get it without it. Share a seed's code and a friend plays the same game. Each seed writes a spoiler log to the mod's data folder. A save made with a seed belongs to that seed.",
   "license": "GPL-3.0-or-later",
@@ -93,7 +93,17 @@
     "rac1.moby.class_1035.update",
     "rac1.moby.moby1105.update",
     "rac1.moby.path_pickup.update",
-    "rac1.player.update"
+    "rac1.player.update",
+    "rac1.moby.drawbridge.update",
+    "rac1.moby.elevator_651.update",
+    "rac1.vendor.icon_strip.draw",
+    "rac1.ui.sprite.draw",
+    "rac1.ui.icon_frame",
+    "rac1.vendor.draw_details",
+    "rac1.npc.try_dialog",
+    "rac1.pickup.start_scene",
+    "rac1.gold_case.start_demo",
+    "rac1.gold_bolt.count_unspent"
   ],
   "settings": [
     {
