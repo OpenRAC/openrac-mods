@@ -1,0 +1,47 @@
+{
+  "id": "giant-clank",
+  "repo": "https://github.com/Clank700/giant-clank",
+  "path": "",
+  "description": "Play as Giant Clank in any Ratchet & Clank (2002) level. Buy him at Gadgetron vendors, equip him on the weapon wheel, and transform to use homing rockets, punches, cannon blasts, and jump stomps with native vendor/PDA ammo and 30 settings. Needs Ratchet & Clank 2 installed for runtime HUD icons.",
+  "tags": [
+    "gameplay",
+    "ui"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/Clank700/giant-clank/issues",
+    "discord": "https://discord.gg/kuUxSkeaGa",
+    "docs": "https://github.com/Clank700/giant-clank/blob/master/docs/CONTROLS.md"
+  },
+  "media": {
+    "videos": [
+      {
+        "youtube": "zDsR9Qux31o",
+        "caption": "Trailer"
+      }
+    ],
+    "screenshots": [
+      {
+        "src": "index/media/giant-clank/41d8ef814e61.jpeg"
+      },
+      {
+        "src": "index/media/giant-clank/feb68f2a4be5.webp"
+      },
+      {
+        "src": "index/media/giant-clank/07c6a361be3c.webp"
+      },
+      {
+        "src": "index/media/giant-clank/2ce2385e10b1.webp"
+      },
+      {
+        "src": "index/media/giant-clank/1137728e2d5e.webp"
+      },
+      {
+        "src": "index/media/giant-clank/df859114e98f.webp"
+      }
+    ]
+  }
+}
