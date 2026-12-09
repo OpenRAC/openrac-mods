@@ -82,6 +82,82 @@ msgctxt "caption:12"
 msgid "caption:12"
 msgstr "Planeta Veldin"
 
+msgctxt "caption:100"
+msgid "caption:100"
+msgstr "Planina Kyzil, planeta Veldin"
+
+msgctxt "caption:101"
+msgid "caption:101"
+msgstr "(11:13 místního času)"
+
+msgctxt "caption:102"
+msgid "caption:102"
+msgstr "Mezitím v továrně na nedaleké planetě{AD}"
+
+msgctxt "caption:103"
+msgid "caption:103"
+msgstr "Přiblížení k planetě Veldin{AD}"
+
+msgctxt "caption:104"
+msgid "caption:104"
+msgstr "(11:47 místního času)"
+
+msgctxt "caption:105"
+msgid "caption:105"
+msgstr "Vlajková loď předsedy Dreka"
+
+msgctxt "caption:106"
+msgid "caption:106"
+msgstr "Oběžná dráha Veldinu"
+
+msgctxt "caption:107"
+msgid "caption:107"
+msgstr "Zpět na vlajkové lodi předsedy Dreka"
+
+msgctxt "caption:108"
+msgid "caption:108"
+msgstr "Vstup do atmosféry planety Novalis"
+
+msgctxt "caption:109"
+msgid "caption:109"
+msgstr ""
+"Mezitím\n"
+"na vlajkové lodi výkonného předsedy Dreka{AD}"
+
+msgctxt "caption:10A"
+msgid "caption:10A"
+msgstr "Oběžná dráha Eudory"
+
+msgctxt "caption:10B"
+msgid "caption:10B"
+msgstr ""
+"Jinde, na vlajkové lodi\n"
+"nejvyššího výkonného předsedy Dreka{AD}"
+
+msgctxt "caption:10C"
+msgid "caption:10C"
+msgstr "Vlajková loď nejvyššího výkonného předsedy Dreka"
+
+msgctxt "caption:10D"
+msgid "caption:10D"
+msgstr "Oběžná dráha Oltanisu"
+
+msgctxt "caption:10E"
+msgid "caption:10E"
+msgstr ""
+"Jinde, na vlajkové lodi ultimátního\n"
+"nejvyššího výkonného předsedy Dreka{AD}"
+
+msgctxt "caption:10F"
+msgid "caption:10F"
+msgstr ""
+"Vlajková loď ultimátního\n"
+"nejvyššího výkonného předsedy Dreka{AD}"
+
+msgctxt "caption:110"
+msgid "caption:110"
+msgstr "Oběžná dráha Kalebo III"
+
 msgctxt "id:0000"
 msgid "id:0000"
 msgstr "{0C}Bombovou rukavici{08} vybav pomocí [CIRCLE] a dalším [CIRCLE] s ní vystřel. Můžeš ji použít i z pohledu z první osoby, když podržíš [L1]."
@@ -2952,7 +3028,7 @@ msgstr "Podívej se, co se stalo po Drekově porážce!"
 
 msgctxt "id:4FD5"
 msgid "id:4FD5"
-msgstr "Záznam nápovědy"
+msgstr "Záznamy"
 
 msgctxt "id:4FD6"
 msgid "id:4FD6"

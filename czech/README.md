@@ -69,8 +69,9 @@ key and the Czech for each text. The English comes from your own disc:
 
 **Keys.** `id:523E` is a message id of the PAL v2.00 disc, `line:89ABCDEF` a subtitle by the
 FNV-1a of its English text, `caption:1` the caption of the flight to level 1 ("Planeta Novalis":
-a picture on the disc, which OpenRAC draws from the text in the game's font). One translation
-serves every disc.
+a picture on the disc, which OpenRAC draws from the text in the game's font), `caption:100` to
+`caption:110` the story's captions ("Přiblížení k planetě Veldin…", pictures too; a line break
+starts a second line). One translation serves every disc.
 
 ## Other languages
 
