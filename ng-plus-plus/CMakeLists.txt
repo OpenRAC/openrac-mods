@@ -34,6 +34,7 @@ add_library(ng_plus_plus_core STATIC
   src/shots.cpp
   src/tuning_rules.cpp
   src/zodiac_credit.cpp
+  src/kill_credit.cpp
   src/tuning.cpp
   src/ship_upgrades.cpp
   src/space_missions.cpp
@@ -125,6 +126,12 @@ if(BUILD_TESTING)
   target_link_libraries(ng_plus_plus_zodiac_credit_test PRIVATE ng_plus_plus_core)
   set_target_properties(ng_plus_plus_zodiac_credit_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME ng_plus_plus_zodiac_credit COMMAND ng_plus_plus_zodiac_credit_test)
+
+  # 0.6.24's kill credit: the Clank Zapper's and the Walloper's last hits name their kills.
+  add_executable(ng_plus_plus_kill_credit_test tests/kill_credit_test.cpp)
+  target_link_libraries(ng_plus_plus_kill_credit_test PRIVATE ng_plus_plus_core)
+  set_target_properties(ng_plus_plus_kill_credit_test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  add_test(NAME ng_plus_plus_kill_credit COMMAND ng_plus_plus_kill_credit_test)
 
   # 0.6.6's armour paint: none in a scene, none without Carbonox, the tier's in play.
   add_executable(ng_plus_plus_paint_test tests/paint_test.cpp)
