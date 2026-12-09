@@ -11,7 +11,8 @@ The Czech mod's translation files (README.md, "Translating").
                                          and Czech only, never the game's text
   po.py check PO [--pot POT]             the tags each Czech text keeps (with the template: as the
                                          game's text has them), texts too long, and how much is done
-  po.py build GAME PO -o CPP             the translated texts as the library's table (CMake runs it)
+  po.py build GAME PO -o CPP [--keys K...] the translated texts as the library's table, with the
+                                         other discs' keys (CMake runs it)
 
 PO defaults to po/rac1.po beside this folder. A text is keyed in msgctxt, as the developer's dump
 writes it: "id:523E" (a message id of PAL v2.00) or "line:89ABCDEF" (a line with no id, by the
@@ -34,7 +35,9 @@ DEFAULT_PO = ROOT / "po" / "rac1.po"
 
 # The tags of the game's control bytes (src/common/text.h).
 TAG = re.compile(r"\[(?:CROSS|CIRCLE|TRIANGLE|SQUARE|L1|L2|R1|R2|L3|R3)\]|\{[0-9A-F]{2}\}")
-KEY = re.compile(r"(id|line):([0-9A-F]+)")
+# Each key kind's name in texts.h.
+KINDS = {"id": "k_text_id", "line": "k_text_line", "caption": "k_text_caption"}
+KEY = re.compile(r"(id|line|caption):([0-9A-F]+)")
 # The most bytes of a text, as the game takes it (openrac_api.text_table): UTF-8 is never shorter.
 TEXT_MAX = 1023
 # A Czech text this many times longer than the game's may not fit where the game shows it.
@@ -212,26 +215,58 @@ def cpp_string(text: str) -> str:
     return '"' + "".join(out) + '"'
 
 
-def build(game: str, entries: Dict[str, Entry]) -> str:
+def read_keys(path: Path) -> Dict[str, str]:
+    """A disc's keys file (tools/keys.py): its key, and PAL v2.00's or "-"."""
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            theirs, ours = line.split("\t")
+            if not KEY.fullmatch(theirs) or not (ours == "-" or KEY.fullmatch(ours)):
+                raise ValueError(f"{path}: not a key line: {line!r}")
+            out[theirs] = ours
+    return out
+
+
+def build(game: str, entries: Dict[str, Entry], keys: Dict[str, Dict[str, str]]) -> str:
     rows = []
     for key in sorted(entries, key=key_order):
         e = entries[key]
         m = KEY.fullmatch(key)
         if not e.translated or not m:
             continue
-        kind = "k_text_id" if m.group(1) == "id" else "k_text_line"
+        kind = KINDS[m.group(1)]
         rows.append(f"    {{{kind}, 0x{int(m.group(2), 16):X}u, {cpp_string(e.text)}}},")
     body = "\n".join(rows) if rows else ""
+    discs = []
+    for disc in sorted(keys):
+        krows = []
+        for theirs in sorted(keys[disc], key=key_order):
+            ours = keys[disc][theirs]
+            t, o = KEY.fullmatch(theirs), KEY.fullmatch(ours)
+            kind = KINDS[t.group(1)]
+            krows.append(f"    {{{kind}, 0x{int(t.group(2), 16):X}u, "
+                         f"0x{int(o.group(2), 16) if o else 0:X}u, {'false' if o else 'true'}}},")
+        discs.append((disc, krows))
+    disc_arrays = "".join(
+        f"constexpr std::array<DiscKey, {len(krows)}> k_{game}_{disc}_keys = {{{{\n"
+        + "\n".join(krows) + "\n}};\n\n" for disc, krows in discs)
+    disc_cases = "".join(
+        f'    if (disc == "{disc}") {{\n        return k_{game}_{disc}_keys;\n    }}\n' for disc, _ in discs)
     return (
         "// Written by czech/tools/po.py from the translation; do not edit.\n"
         '#include "texts.h"\n\n'
-        "#include <array>\n\n"
+        "#include <array>\n#include <string_view>\n\n"
         "namespace czech {\n\n"
         "namespace {\n\n"
         f"constexpr std::array<Text, {len(rows)}> k_{game}_texts = {{{{\n{body}\n}}}};\n\n"
-        "}  // namespace\n\n"
+        + disc_arrays
+        + "}  // namespace\n\n"
         f"std::span<const Text> {game}_texts() {{\n"
         f"    return k_{game}_texts;\n"
+        "}\n\n"
+        f"std::span<const DiscKey> {game}_disc_keys(std::string_view disc) {{\n"
+        + disc_cases
+        + "    return {};\n"
         "}\n\n"
         "}  // namespace czech\n"
     )
@@ -254,6 +289,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("game")
     p.add_argument("po", type=Path)
     p.add_argument("-o", "--output", type=Path, required=True)
+    p.add_argument("--keys", type=Path, nargs="*", default=[],
+                   help="other discs' keys: <game>-<disc>.keys (tools/keys.py)")
     args = parser.parse_args(argv)
 
     try:
@@ -308,7 +345,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             if bad:
                 print("\n".join(bad), file=sys.stderr)
                 return 1
-            args.output.write_text(build(args.game, entries), encoding="utf-8")
+            keys = {path.stem.split("-", 1)[1]: read_keys(path) for path in args.keys}
+            args.output.write_text(build(args.game, entries, keys), encoding="utf-8")
 
     except (OSError, ValueError) as e:
         print(f"po.py: {e}", file=sys.stderr)

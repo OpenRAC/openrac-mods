@@ -8,15 +8,19 @@
 # tools/po.py builds the texts' table from the translation.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(czech_rac1_texts ${CMAKE_CURRENT_BINARY_DIR}/texts_rac1.cpp)
+# The other discs' keys (tools/keys.py).
+set(czech_rac1_keys ${CMAKE_CURRENT_SOURCE_DIR}/po/rac1-pal1.keys
+                    ${CMAKE_CURRENT_SOURCE_DIR}/po/rac1-ntsc.keys)
 add_custom_command(
   OUTPUT ${czech_rac1_texts}
   COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/po.py build rac1
-          ${CMAKE_CURRENT_SOURCE_DIR}/po/rac1.po -o ${czech_rac1_texts}
+          ${CMAKE_CURRENT_SOURCE_DIR}/po/rac1.po -o ${czech_rac1_texts} --keys ${czech_rac1_keys}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/po.py ${CMAKE_CURRENT_SOURCE_DIR}/po/rac1.po
+          ${czech_rac1_keys}
   COMMENT "czech: the rac1 texts from po/rac1.po")
 
 # The shared part, compiled into the library and, for the tests, into a library of its own.
-set(czech_core src/common/text.cpp src/common/letters.cpp)
+set(czech_core src/common/text.cpp src/common/letters.cpp src/common/texts.cpp)
 
 # The mod's library and the manifest it is packaged with.
 openrac_add_mod(czech MANIFEST openrac-mod.json

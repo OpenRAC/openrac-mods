@@ -6,6 +6,82 @@ msgstr ""
 "Language: cs\n"
 
 
+msgctxt "caption:0"
+msgid "caption:0"
+msgstr "Planeta Veldin"
+
+msgctxt "caption:1"
+msgid "caption:1"
+msgstr "Planeta Novalis"
+
+msgctxt "caption:2"
+msgid "caption:2"
+msgstr "Planeta Aridia"
+
+msgctxt "caption:3"
+msgid "caption:3"
+msgstr "Planeta Kerwan"
+
+msgctxt "caption:4"
+msgid "caption:4"
+msgstr "Planeta Eudora"
+
+msgctxt "caption:5"
+msgid "caption:5"
+msgstr "Planeta Rilgar"
+
+msgctxt "caption:6"
+msgid "caption:6"
+msgstr "Stanice Blarg"
+
+msgctxt "caption:7"
+msgid "caption:7"
+msgstr "Planeta Umbris"
+
+msgctxt "caption:8"
+msgid "caption:8"
+msgstr "Planeta Batalia"
+
+msgctxt "caption:9"
+msgid "caption:9"
+msgstr "Planeta Gaspar"
+
+msgctxt "caption:A"
+msgid "caption:A"
+msgstr "Planeta Orxon"
+
+msgctxt "caption:B"
+msgid "caption:B"
+msgstr "Planeta Pokitaru"
+
+msgctxt "caption:C"
+msgid "caption:C"
+msgstr "Planeta Hoven"
+
+msgctxt "caption:D"
+msgid "caption:D"
+msgstr "Základna Gemlik"
+
+msgctxt "caption:E"
+msgid "caption:E"
+msgstr "Planeta Oltanis"
+
+msgctxt "caption:F"
+msgid "caption:F"
+msgstr "Planeta Quartu"
+
+msgctxt "caption:10"
+msgid "caption:10"
+msgstr "Planeta Kalebo III"
+
+msgctxt "caption:11"
+msgid "caption:11"
+msgstr "Drekova flotila"
+
+msgctxt "caption:12"
+msgid "caption:12"
+msgstr "Planeta Veldin"
+
 msgctxt "id:0000"
 msgid "id:0000"
 msgstr "{0C}Bombovou rukavici{08} vybav pomocí [CIRCLE] a dalším [CIRCLE] s ní vystřel. Můžeš ji použít i z pohledu z první osoby, když podržíš [L1]."
@@ -1222,10 +1298,6 @@ msgctxt "id:4E33"
 msgid "id:4E33"
 msgstr "Své {0C}zlaté šrouby{08} můžeš vyměnit za zlaté zbraně tady na planetě Novalis nebo na základně Gemlik v mlhovině G34."
 
-msgctxt "id:4E34"
-msgid "id:4E34"
-msgstr "#"
-
 msgctxt "id:4E35"
 msgid "id:4E35"
 msgstr "tlačítko kolečko"
@@ -2370,10 +2442,6 @@ msgctxt "id:4F53"
 msgid "id:4F53"
 msgstr "z"
 
-msgctxt "id:4F54"
-msgid "id:4F54"
-msgstr "????"
-
 msgctxt "id:4F55"
 msgid "id:4F55"
 msgstr "[L1]/[R1] další planety"
@@ -2853,10 +2921,6 @@ msgstr "Video 'Jak se to dělalo'"
 msgctxt "id:4FCC"
 msgid "id:4FCC"
 msgstr "Reklamy"
-
-msgctxt "id:4FCD"
-msgid "id:4FCD"
-msgstr "????"
 
 msgctxt "id:4FCE"
 msgid "id:4FCE"
@@ -7073,3 +7137,2555 @@ msgstr "Potřebuješ 10 000 šroubů a 4 {0C}zlaté šrouby{08}{01}na zlatý {0C
 msgctxt "id:5401"
 msgid "id:5401"
 msgstr "[TRIANGLE] Znovu získat {0C}R.Y.N.O.{08}"
+
+msgctxt "line:004E8B5F"
+msgid "line:004E8B5F"
+msgstr "Najali mě, abych přestavěl svůj zvětšovací stroj na výrobu obřích, těžce ozbrojených robotů."
+
+msgctxt "line:00D0D4F9"
+msgid "line:00D0D4F9"
+msgstr "Tak, přátelé, to je pro dnešek vše. Večer si nalaďte Infoboty na kanál Qwark Classic, kde běží 'Souboj nad Kaňonem smrti' s vaším oddaným v hlavní roli. Děkuji a mějte Qwarkovský den."
+
+msgctxt "line:02B7E426"
+msgid "line:02B7E426"
+msgstr "Hmmm{AD}bylo to pí lomeno nekonečnem, nebo{AD}"
+
+msgctxt "line:030969C1"
+msgid "line:030969C1"
+msgstr "To je ušlechtilý cíl, pane."
+
+msgctxt "line:0380B232"
+msgid "line:0380B232"
+msgstr "Cože? Neslyším tě!"
+
+msgctxt "line:04F1A997"
+msgid "line:04F1A997"
+msgstr "To se ještě uvidí."
+
+msgctxt "line:05026021"
+msgid "line:05026021"
+msgstr "Vítejte na fitness dráze kapitána Qwarka. Pokud jste dost silní, rychlí a chytří, abyste zdolali mou výzvu, dostanete odměnu od mé hlavní trenérky. Stačí se dostat na třetí ostrov a dráha je hotová. Hodně štěstí!"
+
+msgctxt "line:052E57CE"
+msgid "line:052E57CE"
+msgstr "Tady Darla Gratch v přímém přenosu z Gorda City."
+
+msgctxt "line:0578516F"
+msgid "line:0578516F"
+msgstr "Hej, počkej!"
+
+msgctxt "line:0603A6EB"
+msgid "line:0603A6EB"
+msgstr "Že máme problém? Já chci jen kyslíkovou masku, takže jestli neumíte otevřít zámek, je to váš problém! Tak sem s tou maskou!"
+
+msgctxt "line:064898EA"
+msgid "line:064898EA"
+msgstr "Socioekonomická nerovnost."
+
+msgctxt "line:06840DEB"
+msgid "line:06840DEB"
+msgstr "Nemá dost šroubů."
+
+msgctxt "line:07431FF8"
+msgid "line:07431FF8"
+msgstr "Vylepšení?"
+
+msgctxt "line:07BD27F5"
+msgid "line:07BD27F5"
+msgstr "Jdu najít svůj prapor. Hodně štěstí."
+
+msgctxt "line:07EF8B0C"
+msgid "line:07EF8B0C"
+msgstr "Co to tam máš!?"
+
+msgctxt "line:08A6EDF9"
+msgid "line:08A6EDF9"
+msgstr "Neměl bys podceňovat předsedu Dreka{AD}je velmi nebezpečný. Musíme najít kapitána Qwarka"
+
+msgctxt "line:08C7FEB4"
+msgid "line:08C7FEB4"
+msgstr "No, já mizím. Uvidíme se na závodech, kámoši."
+
+msgctxt "line:090C6BEF"
+msgid "line:090C6BEF"
+msgstr "Ne, ne, šetři se. Vím, jak to chodí. Ukecáš mě, ať tě pustím dovnitř. Vyfotíš kapitána ve spodkách."
+
+msgctxt "line:091D99D4"
+msgid "line:091D99D4"
+msgstr "Hledám Dreka."
+
+msgctxt "line:0953AB1D"
+msgid "line:0953AB1D"
+msgstr "Fakt? Skvělá práce, detektive."
+
+msgctxt "line:09B14102"
+msgid "line:09B14102"
+msgstr "Počkej! Neříkej mi to - Roztrhá Tě Na Kusy!"
+
+msgctxt "line:09CB103E"
+msgid "line:09CB103E"
+msgstr "Větší než galaxie?"
+
+msgctxt "line:09F6BBCB"
+msgid "line:09F6BBCB"
+msgstr "Jezdil jsi někdy na hoverboardu?"
+
+msgctxt "line:0A796D4B"
+msgid "line:0A796D4B"
+msgstr "Přesně to jsem říkal!"
+
+msgctxt "line:0AB6AE43"
+msgid "line:0AB6AE43"
+msgstr "Hele, ten poručík nevypadá tak drsně. Vyřídíme ho sami."
+
+msgctxt "line:0B10EDC0"
+msgid "line:0B10EDC0"
+msgstr "Slez ze mě, ty idiote!"
+
+msgctxt "line:0B3BEAD6"
+msgid "line:0B3BEAD6"
+msgstr "Hmmm."
+
+msgctxt "line:0B66C693"
+msgid "line:0B66C693"
+msgstr "Takový zámek jsem ještě neviděl."
+
+msgctxt "line:0B6B4566"
+msgid "line:0B6B4566"
+msgstr "Ale no tak!"
+
+msgctxt "line:0B6DD0EB"
+msgid "line:0B6DD0EB"
+msgstr "Tak, tohle ani nebude bolet."
+
+msgctxt "line:0C42F1B3"
+msgid "line:0C42F1B3"
+msgstr "Zkus to!"
+
+msgctxt "line:0C6A0A1B"
+msgid "line:0C6A0A1B"
+msgstr "Chystá se hrozné spiknutí, které má zničit naše planety{AD}"
+
+msgctxt "line:0C94360D"
+msgid "line:0C94360D"
+msgstr "Figurant pro testy Sacího kanónu a administrativní asistent"
+
+msgctxt "line:0CD37A04"
+msgid "line:0CD37A04"
+msgstr "To už je řeč. Viděl jsi všechny ty super pomůcky, co tu vyrábějí? Pojďme si nějaké pořídit!"
+
+msgctxt "line:0D7862CC"
+msgid "line:0D7862CC"
+msgstr "Osobně, kámo. Viděli jste tu epickou vesmírnou bitvu, ve které jsem byl?"
+
+msgctxt "line:0E272FA1"
+msgid "line:0E272FA1"
+msgstr "Hele, Ratchete, sledoval jsem tě a ještě jsem neviděl nikoho s takovým talentem. Je z tebe budoucí hrdina!"
+
+msgctxt "line:0F9C84B4"
+msgid "line:0F9C84B4"
+msgstr "Byl Skidův agent. Neviděl jsem ho, co jsme ztroskotali, a agent bez klienta je jak blecha bez psa."
+
+msgctxt "line:0FBF2F5E"
+msgid "line:0FBF2F5E"
+msgstr "Přesně tak, kámo!"
+
+msgctxt "line:0FC63C6C"
+msgid "line:0FC63C6C"
+msgstr "Ale jistě! Je tu jen{AD}jeden{AD}problém. Jsem{AD}"
+
+msgctxt "line:1030637E"
+msgid "line:1030637E"
+msgstr "Jasně! Prostě se podívej do támhleté kamery a řekni, co tě napadne."
+
+msgctxt "line:10C9D677"
+msgid "line:10C9D677"
+msgstr "Ale, ale. Vy dva mě pořád překvapujete."
+
+msgctxt "line:10D0579C"
+msgid "line:10D0579C"
+msgstr "Ten muž z Infobotu."
+
+msgctxt "line:10E0A63F"
+msgid "line:10E0A63F"
+msgstr "Buď hodný!"
+
+msgctxt "line:11041FBA"
+msgid "line:11041FBA"
+msgstr "No, viděli jsme vaši reklamu na Infobotu. Byl jste s kapitánem Qwarkem. Hledáme ho. Mysleli jsme, že nám pomůžete."
+
+msgctxt "line:11CED7CA"
+msgid "line:11CED7CA"
+msgstr "Tak jo, kluci, zbývá překonat ještě jeden čas. Chcete zkusit galaktický rekord?"
+
+msgctxt "line:120FE4C3"
+msgid "line:120FE4C3"
+msgstr "Překalibroval jsem ovládání, aby reagovalo jen na tvůj vzor obvodů."
+
+msgctxt "line:12AD52D0"
+msgid "line:12AD52D0"
+msgstr "Musíme se dostat na měsíční základnu a zastavit Dreka."
+
+msgctxt "line:137453AA"
+msgid "line:137453AA"
+msgstr "Jo, jenže teď chci jediné - najít Qwarka!"
+
+msgctxt "line:14636888"
+msgid "line:14636888"
+msgstr "Hele, napadlo mě, mám teď slevu na pomůcky?"
+
+msgctxt "line:14E9F1CB"
+msgid "line:14E9F1CB"
+msgstr "Rádo se stalo!"
+
+msgctxt "line:15647F16"
+msgid "line:15647F16"
+msgstr "Máš naprostou pravdu."
+
+msgctxt "line:177B1FF6"
+msgid "line:177B1FF6"
+msgstr "Ne, ne. Osobní dodávkový asistent. S tímhle zařízením si koupíte munici kdekoli a kdykoli chcete."
+
+msgctxt "line:17A7376E"
+msgid "line:17A7376E"
+msgstr "Cos mi to právě řekl?"
+
+msgctxt "line:18872D10"
+msgid "line:18872D10"
+msgstr "Ehm{AD}to jsem nikdy nezkoušel, ale{AD}teoreticky{AD}ano."
+
+msgctxt "line:18EA7720"
+msgid "line:18EA7720"
+msgstr "Tak se{AD}ehm{AD}uvidíme později."
+
+msgctxt "line:1921601E"
+msgid "line:1921601E"
+msgstr "Ratchete{AD}?"
+
+msgctxt "line:19C05392"
+msgid "line:19C05392"
+msgstr "Vlastně jsem malý robot."
+
+msgctxt "line:1AA6BE04"
+msgid "line:1AA6BE04"
+msgstr "Přestaň fňukat! Dal jsem ti skvělou cenu! Pff!"
+
+msgctxt "line:1B58EBF9"
+msgid "line:1B58EBF9"
+msgstr "Mluv za sebe. A dej ty ruce dolů, vypadáš směšně."
+
+msgctxt "line:1B7CDB8A"
+msgid "line:1B7CDB8A"
+msgstr "Vezmeš ten raketoplán na měsíční základnu a přepadneš ty dva darebáky, až dorazí."
+
+msgctxt "line:1BAC1912"
+msgid "line:1BAC1912"
+msgstr "Ach ano{AD}kdo to zase byl?"
+
+msgctxt "line:1BE8C038"
+msgid "line:1BE8C038"
+msgstr "To jo!"
+
+msgctxt "line:1D25EBA5"
+msgid "line:1D25EBA5"
+msgstr "Ale pane, jsem si jist, že kapitán Qwark pochopí, jakmile my{AD}"
+
+msgctxt "line:1D3E6D5C"
+msgid "line:1D3E6D5C"
+msgstr "Tady už nejde o kapitána Qwarka. Umírají nevinní lidé."
+
+msgctxt "line:1D3FD646"
+msgid "line:1D3FD646"
+msgstr "Ale ano, ano! Vím, kdo jste."
+
+msgctxt "line:1D402AE6"
+msgid "line:1D402AE6"
+msgstr "Ty{AD}ty{AD}zlý malý{AD}"
+
+msgctxt "line:1D942732"
+msgid "line:1D942732"
+msgstr "Možná bychom tam mohli získat loď."
+
+msgctxt "line:1D96B84F"
+msgid "line:1D96B84F"
+msgstr "Ale Drek to město zničí! Musíme na tu základnu!"
+
+msgctxt "line:1ECF5CAC"
+msgid "line:1ECF5CAC"
+msgstr "Šprt."
+
+msgctxt "line:1EEB63C6"
+msgid "line:1EEB63C6"
+msgstr "Pokusím se, abys na mě byla hrdá, mami."
+
+msgctxt "line:1F1DBC3C"
+msgid "line:1F1DBC3C"
+msgstr "Ten \"kámen\" je Raritanium!"
+
+msgctxt "line:1F300771"
+msgid "line:1F300771"
+msgstr "Návštěvníci dostanou zdarma kyslíkovou masku k průzkumu našich teplých vod."
+
+msgctxt "line:206D749E"
+msgid "line:206D749E"
+msgstr "Óóó."
+
+msgctxt "line:20AD811E"
+msgid "line:20AD811E"
+msgstr "Tady, vezmi si tohle."
+
+msgctxt "line:215D52CA"
+msgid "line:215D52CA"
+msgstr "Zdravím vás opět, drazí Blargové. Doufám, že se máte dobře."
+
+msgctxt "line:21AB9EE9"
+msgid "line:21AB9EE9"
+msgstr "Ale jo, ale bylo to slabý, slabý, SLABÝ! Když jsem závodila, takový trati jsem jedla k snídani."
+
+msgctxt "line:21BA05B7"
+msgid "line:21BA05B7"
+msgstr "Jo, ale jestli má takovou pomoc, tak se asi nemáme čeho bát."
+
+msgctxt "line:21D84359"
+msgid "line:21D84359"
+msgstr "Ty?! Ne, mohl bych přijít o práci."
+
+msgctxt "line:222117CE"
+msgid "line:222117CE"
+msgstr "Tak jo, Clanku, jdeme na to."
+
+msgctxt "line:230A5136"
+msgid "line:230A5136"
+msgstr "Hej, to by se mi hodilo!"
+
+msgctxt "line:232274C7"
+msgid "line:232274C7"
+msgstr "Projev Důvěrné Afekce?"
+
+msgctxt "line:233CCC60"
+msgid "line:233CCC60"
+msgstr "Ratchete, teď není čas být opatrný. Dosáhli jsme svého cíle."
+
+msgctxt "line:23732064"
+msgid "line:23732064"
+msgstr "Promiňte, pane, nedělá vám starosti ta{AD}ehm{AD}invaze?"
+
+msgctxt "line:243188CB"
+msgid "line:243188CB"
+msgstr "Co je?"
+
+msgctxt "line:24474390"
+msgid "line:24474390"
+msgstr "Platinový Zoomerator! Možná to bude ten důkaz tvých úspěchů, který Skidův agent chce."
+
+msgctxt "line:247BD3D5"
+msgid "line:247BD3D5"
+msgstr "Ne, já roboty stavím. Já sám nejsem robotí chlap, jako takový. Ha-ha."
+
+msgctxt "line:24ED3BCC"
+msgid "line:24ED3BCC"
+msgstr "No tak, Clanku, nemůžeš{AD}aspoň jednou{AD}vypnout a užít si trochu úspěchu?"
+
+msgctxt "line:2620833F"
+msgid "line:2620833F"
+msgstr "Ach! Focení u vašeho nablýskaného raketoplánu. Skvělý nápad!"
+
+msgctxt "line:2849B3ED"
+msgid "line:2849B3ED"
+msgstr "Přineseš mi další Raritanium."
+
+msgctxt "line:2892CE6E"
+msgid "line:2892CE6E"
+msgstr "To ti celou dobu říkám!"
+
+msgctxt "line:2899EF4C"
+msgid "line:2899EF4C"
+msgstr "Ehm{AD}"
+
+msgctxt "line:28C6EB88"
+msgid "line:28C6EB88"
+msgstr "To by mělo stačit!"
+
+msgctxt "line:28D31E21"
+msgid "line:28D31E21"
+msgstr "Děkuji, slečno. Vaše řemeslná práce je vynikající!"
+
+msgctxt "line:28F5E59A"
+msgid "line:28F5E59A"
+msgstr "Co na to říct? Skid McMarx je minulost. Vy jste nejrychlejší jezdci v galaxii!"
+
+msgctxt "line:295F7E35"
+msgid "line:295F7E35"
+msgstr "Mami?"
+
+msgctxt "line:297DAEA6"
+msgid "line:297DAEA6"
+msgstr "Áále, moc přemýšlíš. Pojď, jdeme."
+
+msgctxt "line:29829B50"
+msgid "line:29829B50"
+msgstr "Cože?"
+
+msgctxt "line:29A8495E"
+msgid "line:29A8495E"
+msgstr "Zdravím vás znovu všechny. Tady nejvyšší výkonný předseda Drek s novinkami o našem postupu."
+
+msgctxt "line:2A078D20"
+msgid "line:2A078D20"
+msgstr "Tak, kamarádíčku. Lepší než novej!"
+
+msgctxt "line:2A37B786"
+msgid "line:2A37B786"
+msgstr "A teď ten chlap vyhodí do vzduchu celou planetu! To je fakt podlé!"
+
+msgctxt "line:2AA9BE94"
+msgid "line:2AA9BE94"
+msgstr "Už můžete slézt dolů."
+
+msgctxt "line:2ABBE20B"
+msgid "line:2ABBE20B"
+msgstr "Páni - ta věc je těžká!"
+
+msgctxt "line:2ADA9784"
+msgid "line:2ADA9784"
+msgstr "Vy jste přátelský, že ano?"
+
+msgctxt "line:2B6BF4AF"
+msgid "line:2B6BF4AF"
+msgstr "Áále, ten je v pohodě. Jenže jsem měl trochu potíž dostat se zpátky k lodi{AD}"
+
+msgctxt "line:2B74C978"
+msgid "line:2B74C978"
+msgstr "Drekovu loď jsem neviděl. Asi jsme ho minuli!"
+
+msgctxt "line:2BFEB023"
+msgid "line:2BFEB023"
+msgstr "Čemu se usmíváš?"
+
+msgctxt "line:2C2CC33F"
+msgid "line:2C2CC33F"
+msgstr "Spravím tě rychlejc, než ropucha skočí!"
+
+msgctxt "line:2D411889"
+msgid "line:2D411889"
+msgstr "Jmenuju se Steve. Těší mě."
+
+msgctxt "line:2E035FDE"
+msgid "line:2E035FDE"
+msgstr "Aaaaaaaaaaaaaaarrrrrggggghhhhhh{AD}{AD}{AD}"
+
+msgctxt "line:2E2B7DC1"
+msgid "line:2E2B7DC1"
+msgstr "Pohleďte na tu moc{AD}"
+
+msgctxt "line:2E34BCF6"
+msgid "line:2E34BCF6"
+msgstr "Jsou magnetické. Zdá se, že jsem k nim přilepený."
+
+msgctxt "line:2EDB3CE9"
+msgid "line:2EDB3CE9"
+msgstr "Moment, moment, vidím, že vážně chcete letět naší stíhačkou, tak víte co. Zajděte za Bobem do jeho Roboshacku. Ten se v těch zámcích vyzná."
+
+msgctxt "line:2F004B87"
+msgid "line:2F004B87"
+msgstr "Uuuf!"
+
+msgctxt "line:2F054550"
+msgid "line:2F054550"
+msgstr "Co se{AD}stalo?"
+
+msgctxt "line:2FCAA023"
+msgid "line:2FCAA023"
+msgstr "Hej! Potřebujete pomoct to opravit?"
+
+msgctxt "line:30525844"
+msgid "line:30525844"
+msgstr "Grr! Ti dva!"
+
+msgctxt "line:305BB107"
+msgid "line:305BB107"
+msgstr "Potřebuje naši pomoc!"
+
+msgctxt "line:3064A136"
+msgid "line:3064A136"
+msgstr "Smůla - život není fér."
+
+msgctxt "line:30D2C083"
+msgid "line:30D2C083"
+msgstr "Jestli nevidíš, jak je tahle situace vážná, tak opravdu máš problém."
+
+msgctxt "line:312919D2"
+msgid "line:312919D2"
+msgstr "Toho mýho pitomýho bráchu sem naučil všecko, co umí. Hele, jestli chcete pořádnou výbavu, můžu tomu prťavci přidělat Tryskový batoh."
+
+msgctxt "line:319623D3"
+msgid "line:319623D3"
+msgstr "Cože? Teď?!"
+
+msgctxt "line:31FD1243"
+msgid "line:31FD1243"
+msgstr "Ne. Musíme dál hledat kapitána Qwarka."
+
+msgctxt "line:32752A28"
+msgid "line:32752A28"
+msgstr "Jak jsi to věděl?"
+
+msgctxt "line:32F7BDC1"
+msgid "line:32F7BDC1"
+msgstr "Ale rozhodně. Á, tady - vezmi si tohle."
+
+msgctxt "line:3332EC43"
+msgid "line:3332EC43"
+msgstr "Možná bychom mohli získat loď od některého z obyvatel."
+
+msgctxt "line:3395FFA8"
+msgid "line:3395FFA8"
+msgstr "Ach{AD} Víte, můj přítel a já potřebujeme s kapitánem mluvit o věci galaktické bezpečnosti."
+
+msgctxt "line:33993AAD"
+msgid "line:33993AAD"
+msgstr "Hele, vy jste ten robotí chlap, ne?"
+
+msgctxt "line:33C247BD"
+msgid "line:33C247BD"
+msgstr "Tvoje logika je chvályhodná. Jenže kapitána Qwarka jsem neviděl od natáčení té reklamy. Mimochodem, jedeš na standardních sesterských deskách XP-18?"
+
+msgctxt "line:340AA0A6"
+msgid "line:340AA0A6"
+msgstr "Jo? Ale vzhled není všechno."
+
+msgctxt "line:342A0F44"
+msgid "line:342A0F44"
+msgstr "Žádný problém. Ten kámen si od vás klidně vezmu taky."
+
+msgctxt "line:356BCDA1"
+msgid "line:356BCDA1"
+msgstr "Páni! Jestli tu věc někdy vyladí, musím si jednu pořídit."
+
+msgctxt "line:356C740F"
+msgid "line:356C740F"
+msgstr "Ehm{AD}ahoj? Tady Ratchet pro{AD}ehm{AD}hoverboardy Gadgetron. A jestli{AD}ehm{AD}"
+
+msgctxt "line:3579BCE6"
+msgid "line:3579BCE6"
+msgstr "Takže ať bojujete se zločinem, nebo jen se špínou{AD}he-he. Zajděte do Alovy Robodílny v Metropolisu pro všechny robotické opravy."
+
+msgctxt "line:35AB78BB"
+msgid "line:35AB78BB"
+msgstr "On{AD}za{AD}to{AD}za{AD}platí."
+
+msgctxt "line:35AFC1E3"
+msgid "line:35AFC1E3"
+msgstr "Novinka: útočí obří roboti. Únikové transportéry odvážejí všechny boháče z téhle zatracené planety."
+
+msgctxt "line:36006296"
+msgid "line:36006296"
+msgstr "Ne. Musíme na měsíční základnu najít Qwarka! Jestli je tam Drek, Qwark je nejspíš s ním!"
+
+msgctxt "line:361CA429"
+msgid "line:361CA429"
+msgstr "Na kvalitu Gadgetronu se vždycky můžete spolehnout, nebo nejsem{AD}ehm{AD}Steve!"
+
+msgctxt "line:3673EFD0"
+msgid "line:3673EFD0"
+msgstr "No, už ne. Všechno to toxické vypouštění zahladilo každou stopu."
+
+msgctxt "line:36DAB667"
+msgid "line:36DAB667"
+msgstr "No, jako předseda planety bych vám mohl půjčit naši kurýrní loď."
+
+msgctxt "line:37098CA2"
+msgid "line:37098CA2"
+msgstr "Ano, i vy můžete být tak fit a pohlední jako váš hrdina, kapitán Qwark. No, možná ne tak pohlední{AD}he-he. Přijměte výzvu a zkuste získat odměnu!"
+
+msgctxt "line:3726571A"
+msgid "line:3726571A"
+msgstr "Nezklameme vás, pane. Slibujeme."
+
+msgctxt "line:3742C97C"
+msgid "line:3742C97C"
+msgstr "Máte to úplně špatně{AD}"
+
+msgctxt "line:37D698C6"
+msgid "line:37D698C6"
+msgstr "Vážně?"
+
+msgctxt "line:37E34C23"
+msgid "line:37E34C23"
+msgstr "Myslím, že tohle by mělo stačit, tady to máte!"
+
+msgctxt "line:384DC9B9"
+msgid "line:384DC9B9"
+msgstr "Myslíš ty a tvůj chodící foťák? Z vás paparazzi se mi dělá zle. A teď zmizte."
+
+msgctxt "line:38B2378A"
+msgid "line:38B2378A"
+msgstr "Platí!"
+
+msgctxt "line:38B3C0F5"
+msgid "line:38B3C0F5"
+msgstr "Hydrodisplacer."
+
+msgctxt "line:38C2AD15"
+msgid "line:38C2AD15"
+msgstr "To si piš."
+
+msgctxt "line:39841A34"
+msgid "line:39841A34"
+msgstr "Hele, vás dva znám."
+
+msgctxt "line:39C964F2"
+msgid "line:39C964F2"
+msgstr "Chov mutantních zvířat, opravář robotů{AD}"
+
+msgctxt "line:3A6E5A2D"
+msgid "line:3A6E5A2D"
+msgstr "Co na tom záleží?"
+
+msgctxt "line:3ACF15F9"
+msgid "line:3ACF15F9"
+msgstr "Aspoň nejsem zbabělec!"
+
+msgctxt "line:3B04959B"
+msgid "line:3B04959B"
+msgstr "Co ty o mně víš?! Celou dobu jsi hledal Qwarka! Ty o mně nevíš vůbec nic!"
+
+msgctxt "line:3B5EA4C8"
+msgid "line:3B5EA4C8"
+msgstr "No dobře, tak si posluž. Jen nic nerozbij."
+
+msgctxt "line:3B7CBA2A"
+msgid "line:3B7CBA2A"
+msgstr "Robotický zapalovací systém."
+
+msgctxt "line:3B808777"
+msgid "line:3B808777"
+msgstr "Když vyřídíš všechny Písečné žraloky, možná bych pro tebe měl náhradní hoverboard."
+
+msgctxt "line:3B9EB70E"
+msgid "line:3B9EB70E"
+msgstr "Verze 7.66."
+
+msgctxt "line:3BE39588"
+msgid "line:3BE39588"
+msgstr "To jsi."
+
+msgctxt "line:3C54B9B8"
+msgid "line:3C54B9B8"
+msgstr "Tak a je to, Clanku! Dostaneme ho!"
+
+msgctxt "line:3CF64DE2"
+msgid "line:3CF64DE2"
+msgstr "Sleduju, jak postupuješ, tady{AD}pšt{AD}vezmi si to. Je to Map-o-matic. Bude se ti hodit."
+
+msgctxt "line:3D5E105B"
+msgid "line:3D5E105B"
+msgstr "Nemáme čas na malichernosti, pane."
+
+msgctxt "line:3D7FCED7"
+msgid "line:3D7FCED7"
+msgstr "I kdybych chtěl, nemůžu. Chybí mi důležitá součástka lodi."
+
+msgctxt "line:3E08276D"
+msgid "line:3E08276D"
+msgstr "A je to, zlatíčko. Vypadáš moc fešně."
+
+msgctxt "line:3E599D00"
+msgid "line:3E599D00"
+msgstr "Argh{AD}Žádný signál!"
+
+msgctxt "line:3E6E041A"
+msgid "line:3E6E041A"
+msgstr "Přesně tak{AD}já sem frajer!"
+
+msgctxt "line:3ECEAD67"
+msgid "line:3ECEAD67"
+msgstr "No dobře, dobře. Dám vám i zaměstnaneckou slevu."
+
+msgctxt "line:3EF78308"
+msgid "line:3EF78308"
+msgstr "Dokončili jsme okruh, madam."
+
+msgctxt "line:3F07875A"
+msgid "line:3F07875A"
+msgstr "Úplně nový Z-3000! Ty se ani nedají koupit{AD}"
+
+msgctxt "line:3F148FC9"
+msgid "line:3F148FC9"
+msgstr "Nevíš, kde bych toho pána našel?"
+
+msgctxt "line:3F203812"
+msgid "line:3F203812"
+msgstr "Lidi na těch planetách jsou v háji. No, hodně štěstí s tím, aby ti pomohl kapitán Qwark."
+
+msgctxt "line:3FD6E7FC"
+msgid "line:3FD6E7FC"
+msgstr "Má paže se zdá být vážně poškozená."
+
+msgctxt "line:3FE2DED3"
+msgid "line:3FE2DED3"
+msgstr "Rádi bychom vám pomohli, pane McMarxi, ale Ratchet a já musíme najít kapitána{AD}"
+
+msgctxt "line:3FE594A8"
+msgid "line:3FE594A8"
+msgstr "Uf, to bylo o fous."
+
+msgctxt "line:4095CB49"
+msgid "line:4095CB49"
+msgstr "Moc díky. Hodně štěstí se záchranou galaxie nebo co."
+
+msgctxt "line:40AF2433"
+msgid "line:40AF2433"
+msgstr "Ehm{AD}zaměstnanecká sleva platí až po 2 letech ve firmě. Ale tohle ti dát můžu."
+
+msgctxt "line:4113F450"
+msgid "line:4113F450"
+msgstr "Tohle je mnohem větší než ty nebo já. Byl jsem fakt sobecký, když jsem řešil jen Qwarka."
+
+msgctxt "line:412C1CD4"
+msgid "line:412C1CD4"
+msgstr "Je mi z vás dvou zle."
+
+msgctxt "line:4225CA85"
+msgid "line:4225CA85"
+msgstr "Jasně. Musíme najít Qwarka. Ale až ho najdeme, nebylo by fajn mu říct, kde je předseda Drek?"
+
+msgctxt "line:42265BBF"
+msgid "line:42265BBF"
+msgstr "Zapomněl jsi? Potřebuješ robotický zapalovací systém."
+
+msgctxt "line:42452B96"
+msgid "line:42452B96"
+msgstr "Ty zatracený kameny jsou moc tvrdý! Pořád mi praská vrták."
+
+msgctxt "line:424932D9"
+msgid "line:424932D9"
+msgstr "Já, pane, jsem vybaven nejnovějším robotickým zapalovacím systémem. Můj program mi dovolí nastartovat jakoukoli loď."
+
+msgctxt "line:42F0F18F"
+msgid "line:42F0F18F"
+msgstr "Ahoj, zlato."
+
+msgctxt "line:4355F19E"
+msgid "line:4355F19E"
+msgstr "Prokázal jsi odvahu, když ses dostal až sem, vojáku, a za to tě odměním."
+
+msgctxt "line:43FFF6DB"
+msgid "line:43FFF6DB"
+msgstr "O tom upřímně pochybuji."
+
+msgctxt "line:447C7517"
+msgid "line:447C7517"
+msgstr "Hledám velmi nepolapitelnou a tajnou látku!"
+
+msgctxt "line:44978743"
+msgid "line:44978743"
+msgstr "Tu práci poznávám. Vy ste byli u Ala, co?"
+
+msgctxt "line:44B8BE3E"
+msgid "line:44B8BE3E"
+msgstr "Hele, vy dva jste první přátelské tváře, co jsem viděl za několik týdnů."
+
+msgctxt "line:453178C3"
+msgid "line:453178C3"
+msgstr "To by bylo velmi užitečné pro plavání pod vodou."
+
+msgctxt "line:4534C936"
+msgid "line:4534C936"
+msgstr "No to mě podrž! Díky, parťáku."
+
+msgctxt "line:45C0FCA4"
+msgid "line:45C0FCA4"
+msgstr "Aha."
+
+msgctxt "line:45C7FCF0"
+msgid "line:45C7FCF0"
+msgstr "Ozubená kola. Kovové piliny. Prach."
+
+msgctxt "line:461BE144"
+msgid "line:461BE144"
+msgstr "Zdravím, výkonný předsedo Dreku."
+
+msgctxt "line:4622DD80"
+msgid "line:4622DD80"
+msgstr "Hej, opatrně!"
+
+msgctxt "line:478A7F42"
+msgid "line:478A7F42"
+msgstr "Přesně to navrhuji."
+
+msgctxt "line:47B4EF41"
+msgid "line:47B4EF41"
+msgstr "Navzdory mé dřívější kritice musím uznat, že se tvé pilotní schopnosti zlepšují."
+
+msgctxt "line:47E05E7C"
+msgid "line:47E05E7C"
+msgstr "{AD}{AD}áááááááááách!!!"
+
+msgctxt "line:47EC6CC4"
+msgid "line:47EC6CC4"
+msgstr "Neubližujte mi! Neubližujte mi! Co jste zač? Žoldáci? Mučitelé? Vrazi? Řeknu vám cokoli! Tady, vemte si můj Infobot, nic jiného mi nezbylo!"
+
+msgctxt "line:49656E57"
+msgid "line:49656E57"
+msgstr "Když se dobrovolně necháš zvětšit, možná ty roboty zdržíš dost dlouho na to, abych ten stroj stihl poškodit."
+
+msgctxt "line:4A511D9E"
+msgid "line:4A511D9E"
+msgstr "Přímo tam, v té zamčené garáži. Jeden turista nabourá stíhačku a bum! Žaloba!"
+
+msgctxt "line:4B04443F"
+msgid "line:4B04443F"
+msgstr "Ratchete?"
+
+msgctxt "line:4C22A543"
+msgid "line:4C22A543"
+msgstr "Ta není na prodej."
+
+msgctxt "line:4C763955"
+msgid "line:4C763955"
+msgstr "Co myslíš, že tím myslí, géniusi? On nám nepomůže; on nás zabije."
+
+msgctxt "line:4C7C61BD"
+msgid "line:4C7C61BD"
+msgstr "Víš, tentokrát myslím na to samé co ty!"
+
+msgctxt "line:4CB99D02"
+msgid "line:4CB99D02"
+msgstr "Hele. Myslíš na to samý co já?"
+
+msgctxt "line:4D2166F5"
+msgid "line:4D2166F5"
+msgstr "Grr! Kdo ví, kde je Qwark teď! Jestli ty dva chceme chytit, potřebujeme rychlejší loď."
+
+msgctxt "line:4D89F229"
+msgid "line:4D89F229"
+msgstr "Únikové transportéry?"
+
+msgctxt "line:4E2F3B6F"
+msgid "line:4E2F3B6F"
+msgstr "Asi ano."
+
+msgctxt "line:4E58736A"
+msgid "line:4E58736A"
+msgstr "Hej, co tu děláš?"
+
+msgctxt "line:4F13B677"
+msgid "line:4F13B677"
+msgstr "Přesně tak! Kdybych věděl, že za tím je Drek, nikdy bych to neudělal."
+
+msgctxt "line:50209C24"
+msgid "line:50209C24"
+msgstr "Ale proč? To přece není tak těžké rozluštit. Jsem oficiální mluvčí Drekovy nové planety. Nemůžu dovolit, abyste mi vy dva překazili návrat."
+
+msgctxt "line:503776E4"
+msgid "line:503776E4"
+msgstr "Kapitán Qwark?"
+
+msgctxt "line:50C44C2A"
+msgid "line:50C44C2A"
+msgstr "Cože?{AD}eh, loď? Vy mě nebudete mučit?"
+
+msgctxt "line:50CF43E8"
+msgid "line:50CF43E8"
+msgstr "To si piš, mladej! A jako bonus za podpis mám{AD}tohle"
+
+msgctxt "line:50D99212"
+msgid "line:50D99212"
+msgstr "Proč?"
+
+msgctxt "line:52D6F38C"
+msgid "line:52D6F38C"
+msgstr "No{AD} tudy, kudy jsme přišli, odsud nevypadneme."
+
+msgctxt "line:5420AB18"
+msgid "line:5420AB18"
+msgstr "Hej, super! To je{AD}je{AD}Co to je?"
+
+msgctxt "line:543CAFFB"
+msgid "line:543CAFFB"
+msgstr "Já vím."
+
+msgctxt "line:5461A29E"
+msgid "line:5461A29E"
+msgstr "Proto chodím do Alovy Robodílny pro všechny elektronické potřeby. Al je výhradní opravna mých super elektro pomůcek, co jsem byl malý jako písečná myš. Co Al neopraví, to není rozbité. Že, Ale?"
+
+msgctxt "line:546B0707"
+msgid "line:546B0707"
+msgstr "Vím, že uděláš správnou věc."
+
+msgctxt "line:549C81FA"
+msgid "line:549C81FA"
+msgstr "Jo, jasně! Máme tu novou loď. Pojďme si pro něj."
+
+msgctxt "line:54A07F7C"
+msgid "line:54A07F7C"
+msgstr "No, každý týden je v rádiu. Jinak{AD}nevím. Hele, co je vlastně s tím zachraňováním sluneční soustavy?"
+
+msgctxt "line:54D3A9D7"
+msgid "line:54D3A9D7"
+msgstr "Hej, dáš mi je, nebo ne?!"
+
+msgctxt "line:55AAAB8A"
+msgid "line:55AAAB8A"
+msgstr "Dělo funguje, ty malej trumbero. Problém jsou místní. Nemají dost zručných lidí, aby ho obsluhovali."
+
+msgctxt "line:55CD6A06"
+msgid "line:55CD6A06"
+msgstr "Jo, to se dá říct. Všichni zákazníci buď odešli, nebo skončili jako oběd, tak to tu zavírám. Ale shodou okolností mám jednu, považte, jednu poslední kyslíkovou masku."
+
+msgctxt "line:56378056"
+msgid "line:56378056"
+msgstr "Kapitán Qwark!"
+
+msgctxt "line:5669F2CF"
+msgid "line:5669F2CF"
+msgstr "Tohle jsem vytáhl z rozbitého robota. Dej mi pár šroubů na autobus a je tvoje."
+
+msgctxt "line:5697A261"
+msgid "line:5697A261"
+msgstr "Hmm rgght hrrr."
+
+msgctxt "line:57EAAAA8"
+msgid "line:57EAAAA8"
+msgstr "Nejsem si jist tvou logikou."
+
+msgctxt "line:5824CC19"
+msgid "line:5824CC19"
+msgstr "Ach můj ty bože!"
+
+msgctxt "line:597A032B"
+msgid "line:597A032B"
+msgstr "Ano. Ventilační šachtou. Ale budeme potřebovat něco speciálního, abychom po ní mohli chodit."
+
+msgctxt "line:5998E39A"
+msgid "line:5998E39A"
+msgstr "Hele, zajedeme tam jen na chvíli pro kyslíkovou masku."
+
+msgctxt "line:59ED5FAA"
+msgid "line:59ED5FAA"
+msgstr "Paráda!"
+
+msgctxt "line:5A7A4903"
+msgid "line:5A7A4903"
+msgstr "Možná zranění z boje se zlem?"
+
+msgctxt "line:5AF49C6D"
+msgid "line:5AF49C6D"
+msgstr "No, aspoň jiné ryby. Hele, neříkal ten komando, že se do toho areálu můžeme dostat?"
+
+msgctxt "line:5B219C0D"
+msgid "line:5B219C0D"
+msgstr "Fajn, tak jdeme. Vrátíme se sem později."
+
+msgctxt "line:5BB9FEC4"
+msgid "line:5BB9FEC4"
+msgstr "Aaarrrgh!!!"
+
+msgctxt "line:5BCEDE72"
+msgid "line:5BCEDE72"
+msgstr "Tak jo, hoverboy - co zkusit rekord trati?"
+
+msgctxt "line:5BDE0096"
+msgid "line:5BDE0096"
+msgstr "Ukažte mi ten vrták."
+
+msgctxt "line:5C13ECC7"
+msgid "line:5C13ECC7"
+msgstr "Máš štěstí, že to potřebuju, abych se dostal k té stíhačce, jinak bys měl smůlu, kámo!"
+
+msgctxt "line:5C773823"
+msgid "line:5C773823"
+msgstr "Mám to."
+
+msgctxt "line:5C8C7DC3"
+msgid "line:5C8C7DC3"
+msgstr "Jsem zpátky."
+
+msgctxt "line:5CCFD282"
+msgid "line:5CCFD282"
+msgstr "Počkat, myslíte Skida McMarxe?!"
+
+msgctxt "line:5CEA4210"
+msgid "line:5CEA4210"
+msgstr "Já to věděl."
+
+msgctxt "line:5DA761A3"
+msgid "line:5DA761A3"
+msgstr "Ále, zapomeň na to. Oba se potřebujeme dostat na tuhle planetu a na tom jediném záleží."
+
+msgctxt "line:5DBCAA21"
+msgid "line:5DBCAA21"
+msgstr "Výborně. Teď jen vstup do stroje a uvidíme, co se stane."
+
+msgctxt "line:5DE5E619"
+msgid "line:5DE5E619"
+msgstr "Tak jo, chytráku, neměl bys náhodou sedět v jednom z těch transportérů?"
+
+msgctxt "line:5EE01955"
+msgid "line:5EE01955"
+msgstr "Synku, naše obrana je to nejlepší, co se dá za peníze koupit. Vůbec si s tím nelam hlavu."
+
+msgctxt "line:5F18131D"
+msgid "line:5F18131D"
+msgstr "To je Zvukový přivolávač. Slouží k přilákání písečných myší."
+
+msgctxt "line:5F30022B"
+msgid "line:5F30022B"
+msgstr "Vynechte zdvořilosti, poručíku. Mé zdroje tvrdí, že nestíháte. Musíte tu planetu připravit k vytěžení pro náš nový svět!"
+
+msgctxt "line:5F82878B"
+msgid "line:5F82878B"
+msgstr "Víš, co to znamená?"
+
+msgctxt "line:5F9F505A"
+msgid "line:5F9F505A"
+msgstr "No nazdar."
+
+msgctxt "line:6057E2F9"
+msgid "line:6057E2F9"
+msgstr "Zajímavé."
+
+msgctxt "line:6064BDFE"
+msgid "line:6064BDFE"
+msgstr "To je fuk!"
+
+msgctxt "line:610466E1"
+msgid "line:610466E1"
+msgstr "Ratchete!"
+
+msgctxt "line:61093688"
+msgid "line:61093688"
+msgstr "Ale, ale, ale. Vypadá to, že je přece jen k něčemu dobrý."
+
+msgctxt "line:616F11D9"
+msgid "line:616F11D9"
+msgstr "Vsadím se, že to není všechno."
+
+msgctxt "line:61D69968"
+msgid "line:61D69968"
+msgstr "Pak jsem{AD}váš člověk!"
+
+msgctxt "line:620739C4"
+msgid "line:620739C4"
+msgstr "Upřímně, inženýr pomůcek si zaslouží trochu víc respektu, jestli chcete vědět."
+
+msgctxt "line:6276A945"
+msgid "line:6276A945"
+msgstr "Kde?"
+
+msgctxt "line:628B56F1"
+msgid "line:628B56F1"
+msgstr "Jestli pracují pro předsedu Dreka, možná vědí, kde je."
+
+msgctxt "line:63EDCD0A"
+msgid "line:63EDCD0A"
+msgstr "A já tu zatím trčím za šest šroubů na hodinu a ještě poslouchám kázání od toho skrblíka Qwarka."
+
+msgctxt "line:6485E0DC"
+msgid "line:6485E0DC"
+msgstr "Urrgh{AD}"
+
+msgctxt "line:6501F917"
+msgid "line:6501F917"
+msgstr "Che, che, che. Miluju, když plán vyjde."
+
+msgctxt "line:65C738CA"
+msgid "line:65C738CA"
+msgstr "Raritanium?"
+
+msgctxt "line:666D8105"
+msgid "line:666D8105"
+msgstr "Je čas začít s tvým novým úkolem."
+
+msgctxt "line:66998AE3"
+msgid "line:66998AE3"
+msgstr "Ano, a díky Galaxii, že jste mě našli."
+
+msgctxt "line:66A26DAC"
+msgid "line:66A26DAC"
+msgstr "To musí být loď, která poveze tu bombu."
+
+msgctxt "line:66E7C65B"
+msgid "line:66E7C65B"
+msgstr "Roztrhá Tě Na Kusy."
+
+msgctxt "line:66FC6676"
+msgid "line:66FC6676"
+msgstr "Kradený?! Hele, plechovko, říkal jsem snad, že je kradenej? Radši si dávej pozor na pusu, nebo ti{AD}"
+
+msgctxt "line:6889D65D"
+msgid "line:6889D65D"
+msgstr "Takže dovnitř nejdeš, dokud nedostanu všimné. Předem."
+
+msgctxt "line:688EF253"
+msgid "line:688EF253"
+msgstr "Myslím, že se jí líbím!"
+
+msgctxt "line:68B9502F"
+msgid "line:68B9502F"
+msgstr "To bylo{AD}ehm{AD}něco."
+
+msgctxt "line:68D7839B"
+msgid "line:68D7839B"
+msgstr "Jo, když jsi tak chytrý, jak to, že ses nechal napálit Qwarkovým pitomým trikem?"
+
+msgctxt "line:692F8AA6"
+msgid "line:692F8AA6"
+msgstr "Ty jsi fakt idiot!"
+
+msgctxt "line:69EB3CD8"
+msgid "line:69EB3CD8"
+msgstr "Myslíš, že jde o tohle? Kdo myslíš, že zamořil náš minulý svět? Já. Jde jen a jen o jedno. O peníze{AD}a pořádně moc. Víš, za každý čtvereční centimetr mého nového světa už mám zaplaceno. Až se obyvatelé nastěhují, začnu zamořovat i tenhle svět a celé to začne nanovo. Ach, geniální!"
+
+msgctxt "line:6A6E320B"
+msgid "line:6A6E320B"
+msgstr "Jak mnozí z vás vědí, naše domovská planeta už není obyvatelná."
+
+msgctxt "line:6AAB81A5"
+msgid "line:6AAB81A5"
+msgstr "Stíhačku, jo{AD}? Dobře, ale ať nás nezkusíte natáhnout."
+
+msgctxt "line:6AD24C5B"
+msgid "line:6AD24C5B"
+msgstr "Víš, jak to myslím. Co to je?"
+
+msgctxt "line:6BD927D3"
+msgid "line:6BD927D3"
+msgstr "Zná kapitána Qwarka?"
+
+msgctxt "line:6BEC96E5"
+msgid "line:6BEC96E5"
+msgstr "Jé, promiň."
+
+msgctxt "line:6C030905"
+msgid "line:6C030905"
+msgstr "To vidim!"
+
+msgctxt "line:6CAB49BE"
+msgid "line:6CAB49BE"
+msgstr "Uuuf!"
+
+msgctxt "line:6D709DEF"
+msgid "line:6D709DEF"
+msgstr "Jste v pořádku?"
+
+msgctxt "line:6D8DFF40"
+msgid "line:6D8DFF40"
+msgstr "Pak musíte znát BTS: Blargskou taktickou výzkumnou stanici. Zdravím, jsem nejvyšší výkonný předseda Drek a my v BTS hledáme motivované jedince na tyto vzrušující pozice:"
+
+msgctxt "line:6DBAFD0D"
+msgid "line:6DBAFD0D"
+msgstr "Ale Dreka jsme tím nenašli!"
+
+msgctxt "line:6E73D29A"
+msgid "line:6E73D29A"
+msgstr "Ne, to jsem říkal já!"
+
+msgctxt "line:6E7C77C1"
+msgid "line:6E7C77C1"
+msgstr "Ale to by mě zničilo! To byste neudělal!"
+
+msgctxt "line:6ECB8DB5"
+msgid "line:6ECB8DB5"
+msgstr "Tester klouzacích bot, technik montáže hlavic{AD}"
+
+msgctxt "line:6ECE6C80"
+msgid "line:6ECE6C80"
+msgstr "To bombardování bylo asi pěkně hlasitý, co?"
+
+msgctxt "line:6F4C6D8F"
+msgid "line:6F4C6D8F"
+msgstr "Ahoj, \"kapitáne Ratchete\"!"
+
+msgctxt "line:6FEC6E75"
+msgid "line:6FEC6E75"
+msgstr "Děkuji{AD}na shledanou!"
+
+msgctxt "line:6FF73878"
+msgid "line:6FF73878"
+msgstr "Á{AD}vy víte o těch udělátkách, co? To si pište, že pomůže! Má rovnou zabudovaný speciální silový úder."
+
+msgctxt "line:705A301B"
+msgid "line:705A301B"
+msgstr "Planetobijce připojíme k téhle lodi, dopravíme ho na oběžnou dráhu planety a pustíme. Bum! Che-che. Vskutku geniální."
+
+msgctxt "line:717436B0"
+msgid "line:717436B0"
+msgstr "Jsme pod palbou! Jsme pod palbou! Lodě nás bombardují ze vzduchu!"
+
+msgctxt "line:71C42EB8"
+msgid "line:71C42EB8"
+msgstr "Neber to tak doslova, synku. Problém je, že trčím na téhle zapadlé planetě a můj hvězdný klient je bůhvíkde."
+
+msgctxt "line:71E18A3A"
+msgid "line:71E18A3A"
+msgstr "Viděl jsi to!"
+
+msgctxt "line:72411DE6"
+msgid "line:72411DE6"
+msgstr "Ano, pane. Nezklamu."
+
+msgctxt "line:73B0845A"
+msgid "line:73B0845A"
+msgstr "Hej, hej, hej! Tisková konference skončila. Kapitán Qwark nechce, aby ho v přívěsu otravovali další reportéři."
+
+msgctxt "line:74782B82"
+msgid "line:74782B82"
+msgstr "A proč myslíš, že to tak je?"
+
+msgctxt "line:74CD71D7"
+msgid "line:74CD71D7"
+msgstr "Takže jste vynálezce!"
+
+msgctxt "line:74E83E11"
+msgid "line:74E83E11"
+msgstr "Sejdeme se v{AD}Sejdeme se v mém velitelství."
+
+msgctxt "line:753398B1"
+msgid "line:753398B1"
+msgstr "To je jen moje práce - nic si nenamlouvej. A mimochodem, vyhrál jsi hromadu šroubů!"
+
+msgctxt "line:75BEAE21"
+msgid "line:75BEAE21"
+msgstr "Jo, kapitán Qwark se fakt zaprodal."
+
+msgctxt "line:760433E1"
+msgid "line:760433E1"
+msgstr "Fíha, myslel jsem, že tentokrát je po mně. Nějaký nano-mozek z genetiky zase nechal otevřené klece."
+
+msgctxt "line:76083911"
+msgid "line:76083911"
+msgstr "No, zaletíme na vesmírnou stanici a promluvíme si s vědci. Pracujou pro Dreka, takže určitě vědí, kde je."
+
+msgctxt "line:7608840C"
+msgid "line:7608840C"
+msgstr "Resort Jowai, Pokitaru!"
+
+msgctxt "line:76878E89"
+msgid "line:76878E89"
+msgstr "Ten se mi líbí."
+
+msgctxt "line:77630087"
+msgid "line:77630087"
+msgstr "Tato kdysi mírumilovná planeta je dnes trhána na kusy nevyprovokovaným útokem."
+
+msgctxt "line:77B059D1"
+msgid "line:77B059D1"
+msgstr "Hned jsem zpátky."
+
+msgctxt "line:77C0EA57"
+msgid "line:77C0EA57"
+msgstr "Kapitán Qwark o nás ví?"
+
+msgctxt "line:77DBB910"
+msgid "line:77DBB910"
+msgstr "Dělám si legraci! Promiň, ten není na prodej. A co je vůbec RYNO?"
+
+msgctxt "line:78680967"
+msgid "line:78680967"
+msgstr "Posluž si."
+
+msgctxt "line:786DD6F4"
+msgid "line:786DD6F4"
+msgstr "Myslím, že pro tebe mám něco extra. Co bys řekl na vylepšení Hydro-batohu?"
+
+msgctxt "line:78966DB6"
+msgid "line:78966DB6"
+msgstr "Jo, a třeba ti slaná voda zarezaví pusu!"
+
+msgctxt "line:78A21DDC"
+msgid "line:78A21DDC"
+msgstr "Ukážu ti to, ale musíš slíbit, že se budeš soustředit na naši misi."
+
+msgctxt "line:78D80910"
+msgid "line:78D80910"
+msgstr "To nevypadá dobře."
+
+msgctxt "line:79905A87"
+msgid "line:79905A87"
+msgstr "Cože?"
+
+msgctxt "line:7A48B046"
+msgid "line:7A48B046"
+msgstr "Tak jo, ukažte to!"
+
+msgctxt "line:7B453B86"
+msgid "line:7B453B86"
+msgstr "S klíčem to umíš opravdu dobře."
+
+msgctxt "line:7B492B8A"
+msgid "line:7B492B8A"
+msgstr "Vítejte na Hovercon, mezigalaktické soutěži hoverboardů! Kapitán Qwark daruje vítězi úplně nový Platinový Zoomerator."
+
+msgctxt "line:7B7F6633"
+msgid "line:7B7F6633"
+msgstr "Odhalí šrouby pod zemí. Navrhl ho můj děda, aby na kterékoli planetě v galaxii vysál drobné. To byl ale skrblík{AD} No, tak zase někdy."
+
+msgctxt "line:7BCF2148"
+msgid "line:7BCF2148"
+msgstr "Hmpf!"
+
+msgctxt "line:7C411D65"
+msgid "line:7C411D65"
+msgstr "Moc vtipné."
+
+msgctxt "line:7CC20214"
+msgid "line:7CC20214"
+msgstr "Potom?! To už můžeme být mrtví!"
+
+msgctxt "line:7CDB5C4D"
+msgid "line:7CDB5C4D"
+msgstr "Jo, jenže já mám na práci větší ryby."
+
+msgctxt "line:7D05C25A"
+msgid "line:7D05C25A"
+msgstr "Ratchete, to je ten muž z Infobotu. Pamatuješ? Zná kapitána Qwarka!"
+
+msgctxt "line:7D98FD6C"
+msgid "line:7D98FD6C"
+msgstr "Přežil tu havárii, pane?"
+
+msgctxt "line:7DEC3794"
+msgid "line:7DEC3794"
+msgstr "Jestli porazíš moje testovací roboty v závodě... Ta práce je tvoje!"
+
+msgctxt "line:7E8EE2FE"
+msgid "line:7E8EE2FE"
+msgstr "Aha! Ta ventilační šachta vede k plošině s dělem. Vojáku, najdi způsob, jak tou šachtou nepozorovaně proniknout do areálu."
+
+msgctxt "line:7EC27927"
+msgid "line:7EC27927"
+msgstr "Tak odtud se ti roboti vzali!"
+
+msgctxt "line:7F33E2CA"
+msgid "line:7F33E2CA"
+msgstr "Nízké ceny?! To se vsaď! Můžu ti nabídnout rozbitej turborátor, zmuchlanej karbonizér nebo{AD} mám tenhle Infobot."
+
+msgctxt "line:7F5DEE50"
+msgid "line:7F5DEE50"
+msgstr "Věřím, že planeta Hoven je zdrojem tohoto prvku."
+
+msgctxt "line:7F76A020"
+msgid "line:7F76A020"
+msgstr "Dnes večer na Blarg TV událost, na kterou jste všichni čekali. Úplné zničení celé planety."
+
+msgctxt "line:805F91CB"
+msgid "line:805F91CB"
+msgstr "Skvělý nápad! Jdeme."
+
+msgctxt "line:81185B37"
+msgid "line:81185B37"
+msgstr "Che-che-che. Hlupáci. Po všem, čím jste si prošli, zemřete přesně tam, kde jste začali. Je to tak{AD}poetické."
+
+msgctxt "line:820777F8"
+msgid "line:820777F8"
+msgstr "Super! Vždycky jsem jeden chtěl. Asi."
+
+msgctxt "line:823990F5"
+msgid "line:823990F5"
+msgstr "No, zkusil jsi to. Zatím."
+
+msgctxt "line:82C5E49D"
+msgid "line:82C5E49D"
+msgstr "Che, che. Ty jsi taky vtipnej!"
+
+msgctxt "line:82EA56A1"
+msgid "line:82EA56A1"
+msgstr "Pojď si pro mě, hrdino!"
+
+msgctxt "line:83424BEF"
+msgid "line:83424BEF"
+msgstr "Jsme tady, tak kde je ta stíhačka!"
+
+msgctxt "line:834FBF76"
+msgid "line:834FBF76"
+msgstr "Hej! Vítej v mým obchodě! Co pro tebe můžu udělat!?"
+
+msgctxt "line:835AD14E"
+msgid "line:835AD14E"
+msgstr "{AD}to zničení{AD}"
+
+msgctxt "line:83AEEBED"
+msgid "line:83AEEBED"
+msgstr "Jak se ta pitomá věc startuje!!?"
+
+msgctxt "line:841D7603"
+msgid "line:841D7603"
+msgstr "Nechává vám vaše současné zaměstnání pachuť v ústech?"
+
+msgctxt "line:843388B1"
+msgid "line:843388B1"
+msgstr "Takže{AD}budete mě zastupovat?"
+
+msgctxt "line:84E3199B"
+msgid "line:84E3199B"
+msgstr "Ne tak rychle. Dnes jste vy dva zostudili mou překážkovou dráhu. Takže vás nechám zaplatit."
+
+msgctxt "line:85328B17"
+msgid "line:85328B17"
+msgstr "Cha - cha - cha - cha - cha!"
+
+msgctxt "line:85659EBA"
+msgid "line:85659EBA"
+msgstr "Dlouho už nevydržím! Žádám okamžitou pomoc!!! Konec!"
+
+msgctxt "line:8567D717"
+msgid "line:8567D717"
+msgstr "Fakt? Myslíte, že bych mohl být slavný{AD}?"
+
+msgctxt "line:85C26939"
+msgid "line:85C26939"
+msgstr "Takže došlo až na tohle. Jakmile šlápnu na tenhle spínač, začne odpočet, jehož konec bude znamenat zničení vašeho ubohého světa."
+
+msgctxt "line:865508C2"
+msgid "line:865508C2"
+msgstr "Můžete se na nás spolehnout, pane."
+
+msgctxt "line:86606E44"
+msgid "line:86606E44"
+msgstr "Fajn!"
+
+msgctxt "line:8696BEF8"
+msgid "line:8696BEF8"
+msgstr "{AD}moc vyřízený na pozemní boj? Pravda. Proto ti půjčím svou stíhačku. Létat ještě umíš, ne?"
+
+msgctxt "line:86B8209C"
+msgid "line:86B8209C"
+msgstr "{AD}kvůli mému vymknutému kotníku."
+
+msgctxt "line:8732948A"
+msgid "line:8732948A"
+msgstr "Možná bychom poručíka MOHLI přesvědčit, aby nám řekl, kde je Drek."
+
+msgctxt "line:87361343"
+msgid "line:87361343"
+msgstr "Prosím?"
+
+msgctxt "line:87EDC8AF"
+msgid "line:87EDC8AF"
+msgstr "tohle radši Ratchetovi neukazovat."
+
+msgctxt "line:87F69FB6"
+msgid "line:87F69FB6"
+msgstr "Nebudete?"
+
+msgctxt "line:88BA605B"
+msgid "line:88BA605B"
+msgstr "Žárlíš?"
+
+msgctxt "line:88EE3EFA"
+msgid "line:88EE3EFA"
+msgstr "Ano, doufám, že té ubohé ženě nic není!"
+
+msgctxt "line:88F61C2D"
+msgid "line:88F61C2D"
+msgstr "Ale tu cenu nám dává kapitán. To není fér."
+
+msgctxt "line:89148FBD"
+msgid "line:89148FBD"
+msgstr "Hele, instalatérská prdel."
+
+msgctxt "line:8943C820"
+msgid "line:8943C820"
+msgstr "To už je řeč. Takže já tě vezmu do toho{AD}kamkoli to je{AD}a ty mi nastartuješ loď."
+
+msgctxt "line:89456BC3"
+msgid "line:89456BC3"
+msgstr "Vlastně bys mi pomoct mohl. Kdybys mě svou lodí dopravil na souřadnice v tomhle Infobotu, mohl bych tam zjistit víc."
+
+msgctxt "line:89AF1E01"
+msgid "line:89AF1E01"
+msgstr "Ale, ale{AD}copak to tu máme?!"
+
+msgctxt "line:89F4B6F6"
+msgid "line:89F4B6F6"
+msgstr "Už bylo na čase."
+
+msgctxt "line:8A3B1FC3"
+msgid "line:8A3B1FC3"
+msgstr "Hmmm{AD}"
+
+msgctxt "line:8AE511CD"
+msgid "line:8AE511CD"
+msgstr "Takže{AD}vydírání, jo? Fajn. Prostě zmlkni a nastartuj loď."
+
+msgctxt "line:8AE75B17"
+msgid "line:8AE75B17"
+msgstr "Ha, ha... To už je řeč!"
+
+msgctxt "line:8B275A9E"
+msgid "line:8B275A9E"
+msgstr "Super. Takže teď můžeme jít na hoverboardy?"
+
+msgctxt "line:8B2E1CC2"
+msgid "line:8B2E1CC2"
+msgstr "Vlastně je mi jedno, kdo jste. Musím se odsud sakra dostat. Šel jsem k armádě, abych měl na vysokou. Netušil jsem, že skončím ve válce. Kdo by to řekl."
+
+msgctxt "line:8B42E15A"
+msgid "line:8B42E15A"
+msgstr "Na nic jiného nemyslíš!! Drek sem, Drek tam. Já mám vlastní problémy."
+
+msgctxt "line:8B9B3037"
+msgid "line:8B9B3037"
+msgstr "Nepřeháněj to, kámo."
+
+msgctxt "line:8C2B525B"
+msgid "line:8C2B525B"
+msgstr "Ehm{AD}jasně. Děkujeme{AD}vaše{AD}předsednická milosti{AD}"
+
+msgctxt "line:8CCD3723"
+msgid "line:8CCD3723"
+msgstr "Viděl jsi toho chlapa vlevo? To byl Skid McMarx."
+
+msgctxt "line:8CD00324"
+msgid "line:8CD00324"
+msgstr "Docela dobře střílím."
+
+msgctxt "line:8D9CE170"
+msgid "line:8D9CE170"
+msgstr "Spoléhám na vás, poručíku. A jak vám může říct váš bývalý velitel, zklamání nesnáším dobře."
+
+msgctxt "line:8E53CA95"
+msgid "line:8E53CA95"
+msgstr "Ne. To on."
+
+msgctxt "line:8E56A6B4"
+msgid "line:8E56A6B4"
+msgstr "Hele, konečně se setkáme s holkou z Poradny! Snad je hezká."
+
+msgctxt "line:8E83FEC9"
+msgid "line:8E83FEC9"
+msgstr "Jedeme!"
+
+msgctxt "line:8EEECCAA"
+msgid "line:8EEECCAA"
+msgstr "To je on. Skid McMarx!"
+
+msgctxt "line:8F4D5E8F"
+msgid "line:8F4D5E8F"
+msgstr "Nevím, jak vám dvěma poděkovat. Snad tohle pomůže!"
+
+msgctxt "line:8FB774AE"
+msgid "line:8FB774AE"
+msgstr "{AD}ale brzy bude."
+
+msgctxt "line:8FE7543E"
+msgid "line:8FE7543E"
+msgstr "Věděl jsem, že to uznáš."
+
+msgctxt "line:8FF1DC2F"
+msgid "line:8FF1DC2F"
+msgstr "Oceány této planety prý byly vynikajícím zdrojem toho prvku."
+
+msgctxt "line:908174AF"
+msgid "line:908174AF"
+msgstr "Hele, \"Steve\". Potřebuju vědět, kde je Drek, než bude pozdě."
+
+msgctxt "line:9135E069"
+msgid "line:9135E069"
+msgstr "Neměli byste náhodou nějaký náhradní díly?"
+
+msgctxt "line:914623DF"
+msgid "line:914623DF"
+msgstr "Ahoj, jsem kapitán Qwark a věřte mi, nic není horšího, než zírat na blargiánskou Zubatou bestii, zevnitř, a vědět, že vaše vybavení nefunguje."
+
+msgctxt "line:91C1F8CE"
+msgid "line:91C1F8CE"
+msgstr "No{AD}docela mi vrtá hlavou, že má místo nohou pružinu."
+
+msgctxt "line:9244AC9E"
+msgid "line:9244AC9E"
+msgstr "Hele, potřebuju se odsud dostat a najít si novou práci. Co kdybych vám tyhle prodal{AD}za nákupní cenu."
+
+msgctxt "line:92D20BFB"
+msgid "line:92D20BFB"
+msgstr "Hezkej den, vy dva."
+
+msgctxt "line:92EAF057"
+msgid "line:92EAF057"
+msgstr "Áá! Co je to!"
+
+msgctxt "line:9360A3D2"
+msgid "line:9360A3D2"
+msgstr "Hele, vypadáš jako sportovní typ. Když přineseš hlavní cenu ze závodů hoverboardů v Blackwater City, udělám z tebe svou další hvězdu."
+
+msgctxt "line:93EE712C"
+msgid "line:93EE712C"
+msgstr "Mám pro vás, jen dnes, Gadgetron PDA."
+
+msgctxt "line:942F7FF0"
+msgid "line:942F7FF0"
+msgstr "Hledám mladou hvězdu, co je in, aby reprezentovala mou novou řadu prken. Někoho, ke komu děcka vzhlíží."
+
+msgctxt "line:9435DC29"
+msgid "line:9435DC29"
+msgstr "Čau kámo, jak to jde?"
+
+msgctxt "line:947E1510"
+msgid "line:947E1510"
+msgstr "Je fajn, že jsi zpátky{AD}asi."
+
+msgctxt "line:94C3E172"
+msgid "line:94C3E172"
+msgstr "Údržba, co jiného? Pomáhám spravovat zbytečnou protivzdušnou obranu téhle planety."
+
+msgctxt "line:94EDCFBB"
+msgid "line:94EDCFBB"
+msgstr "Dobře, jestli do toho jdeme, musíme se dostat na Drekovu loď. Pak zjistíme, kde má ten laser!"
+
+msgctxt "line:973E4846"
+msgid "line:973E4846"
+msgstr "Jo, jenže já s tímhle pitomým hrdinstvím končím. Teď mám vlastní plány!"
+
+msgctxt "line:979AF505"
+msgid "line:979AF505"
+msgstr "Říkal jsem, jestli jsme{AD}už{AD}neudělali{AD}"
+
+msgctxt "line:97DDD118"
+msgid "line:97DDD118"
+msgstr "Éé{AD} To byl jako válečnej pokřik. Mě a mýho agenta přepadli cestou na trénink."
+
+msgctxt "line:984587A3"
+msgid "line:984587A3"
+msgstr "Infobot. Ratchete, ten by se nám hodil."
+
+msgctxt "line:98A24648"
+msgid "line:98A24648"
+msgstr "Jak to myslíte?"
+
+msgctxt "line:9913A8B7"
+msgid "line:9913A8B7"
+msgstr "No{AD} tak jo!"
+
+msgctxt "line:9A1517D8"
+msgid "line:9A1517D8"
+msgstr "Jasně, tady máš."
+
+msgctxt "line:9A6FAB8B"
+msgid "line:9A6FAB8B"
+msgstr "Momentálně hledám někoho, kdo by mi pomohl zachránit sluneční soustavu."
+
+msgctxt "line:9BCC2715"
+msgid "line:9BCC2715"
+msgstr "Ehm{AD}Tak co, chodíš sem často?"
+
+msgctxt "line:9BD308B3"
+msgid "line:9BD308B3"
+msgstr "Jsme Ratchet a Clank, kapitáne. Víte, z té{AD}"
+
+msgctxt "line:9CC06738"
+msgid "line:9CC06738"
+msgstr "TOHLE bylo o fous! Potřebujeme podporu{AD}HNED!"
+
+msgctxt "line:9D10D125"
+msgid "line:9D10D125"
+msgstr "Roboty není tak snadné oklamat."
+
+msgctxt "line:9D731CEE"
+msgid "line:9D731CEE"
+msgstr "Pane, nikdy není pozdě pořídit si nejnovější z dlouhé řady kvalitních výrobků Gadgetronu."
+
+msgctxt "line:9D9275DF"
+msgid "line:9D9275DF"
+msgstr "Usmažil tě blesk. Řádí tu pořádná bouřka. Venku nebudeš v bezpečí."
+
+msgctxt "line:9DE5B1DE"
+msgid "line:9DE5B1DE"
+msgstr "Děje se něco, pane?"
+
+msgctxt "line:9E423A76"
+msgid "line:9E423A76"
+msgstr "No nejsi ty malej andílek?"
+
+msgctxt "line:9EC475A4"
+msgid "line:9EC475A4"
+msgstr "Už chápeš, proč ho musíme zastavit? Nespočine, dokud nezničí každou planetu v galaxii."
+
+msgctxt "line:A10E21E1"
+msgid "line:A10E21E1"
+msgstr "Hmmmm{AD}Možná bys mi byl nakonec k užitku. Škoda, že sis vybral špatnou stranu."
+
+msgctxt "line:A199B7D0"
+msgid "line:A199B7D0"
+msgstr "Hej, co to{AD}?"
+
+msgctxt "line:A250084D"
+msgid "line:A250084D"
+msgstr "Jasně, jasně."
+
+msgctxt "line:A30F14F9"
+msgid "line:A30F14F9"
+msgstr "Jo, tak proč mu nejdeš pomoct{AD}do další pasti! No{AD}tak běž{AD}jdi bojovat se zlem."
+
+msgctxt "line:A454A160"
+msgid "line:A454A160"
+msgstr "Staly se z ní hladové mutanty?"
+
+msgctxt "line:A472FC90"
+msgid "line:A472FC90"
+msgstr "Tobě na tom záleží."
+
+msgctxt "line:A544FADC"
+msgid "line:A544FADC"
+msgstr "Ještě dnes volám BTS."
+
+msgctxt "line:A57B1345"
+msgid "line:A57B1345"
+msgstr "Hmmm{AD}Mohl bych být příští Skid McMarx!"
+
+msgctxt "line:A5A5E38B"
+msgid "line:A5A5E38B"
+msgstr "Našli jsme dokonalou oběžnou dráhu pro naši planetu. Takovou, která zajistí ideální teplotu po celý rok."
+
+msgctxt "line:A5AC25FB"
+msgid "line:A5AC25FB"
+msgstr "Mírumilovní mořští tvorové vás přivítají v obrovském modrém světě pod hladinou."
+
+msgctxt "line:A5ACE9FB"
+msgid "line:A5ACE9FB"
+msgstr "Pane, my nejsme vra-"
+
+msgctxt "line:A5B23712"
+msgid "line:A5B23712"
+msgstr "Poslouchejte, vy sádelňáci! Tohle bylo nejubožejší představení, jaké jsem kdy na té dráze viděla."
+
+msgctxt "line:A5CF439D"
+msgid "line:A5CF439D"
+msgstr "To snad neeeee!?"
+
+msgctxt "line:A6591878"
+msgid "line:A6591878"
+msgstr "Jasně! Jo, mám spoustu věcí ve slevě! Po tom bombardování tu nikdo nic nekupuje!"
+
+msgctxt "line:A65F51FD"
+msgid "line:A65F51FD"
+msgstr "To Drekovy lodě ničí tu planetu. Musíme tomu komandovi pomoct."
+
+msgctxt "line:A69529B3"
+msgid "line:A69529B3"
+msgstr "Jo, zkus to dva měsíce nosit v kabátě."
+
+msgctxt "line:A6A0219A"
+msgid "line:A6A0219A"
+msgstr "Ehm{AD}s ploutvemi zdarma si můžete zkusit i rychlostní plavání."
+
+msgctxt "line:A70C1A13"
+msgid "line:A70C1A13"
+msgstr "Pomůže nám to dostat se přes ten divný zámek u garáže se stíhačkou?"
+
+msgctxt "line:A7E7A8EA"
+msgid "line:A7E7A8EA"
+msgstr "Cos to říkal?!"
+
+msgctxt "line:A87B7DE5"
+msgid "line:A87B7DE5"
+msgstr "Stát. Kdo jste? Co tu děláte?"
+
+msgctxt "line:A9513319"
+msgid "line:A9513319"
+msgstr "Ano, pane{AD} Jak vidíte, vše probíhá podle plánu."
+
+msgctxt "line:A9F5E108"
+msgid "line:A9F5E108"
+msgstr "Vlastně tady pracuju, takže sem chodím pořád."
+
+msgctxt "line:AA57626D"
+msgid "line:AA57626D"
+msgstr "To teda! Nikdy jsem ho neviděl tak vyděšenýho{AD}"
+
+msgctxt "line:AA745E37"
+msgid "line:AA745E37"
+msgstr "Jdeme pozdě! Loď odlétá."
+
+msgctxt "line:AAC3463A"
+msgid "line:AAC3463A"
+msgstr "Tak a je to! Qwark nám pomůže zastavit předsedu Dreka."
+
+msgctxt "line:AADC824E"
+msgid "line:AADC824E"
+msgstr "Ehm{AD}možná?"
+
+msgctxt "line:AB2A03DB"
+msgid "line:AB2A03DB"
+msgstr "Tohle zdržení mě zabíjí!!!"
+
+msgctxt "line:AB8C8080"
+msgid "line:AB8C8080"
+msgstr "Pozor, vy dezertérští červi! Až se zas pokusíte zdrhnout, zastřelím vás sám!"
+
+msgctxt "line:ABDC8A7F"
+msgid "line:ABDC8A7F"
+msgstr "Ale sakra!"
+
+msgctxt "line:AC4AFAE6"
+msgid "line:AC4AFAE6"
+msgstr "Ehm{AD} Clanku? Kde jsi?"
+
+msgctxt "line:AC8236F3"
+msgid "line:AC8236F3"
+msgstr "Ale no tak! K čemu udržovat dělo, když ho nikdo nepoužije? A navíc vás Blargové vyhnali z minulé planety. Co jim to oplatit?"
+
+msgctxt "line:ACFDB57A"
+msgid "line:ACFDB57A"
+msgstr "Cha. Ne, trdlo, to jsem já{AD}Ratchet."
+
+msgctxt "line:ADBA1B8B"
+msgid "line:ADBA1B8B"
+msgstr "Ale děkuji, Clanku. Byl jsi velmi nápomocný."
+
+msgctxt "line:AE20390A"
+msgid "line:AE20390A"
+msgstr "RYNO za tvýho robota - vyměníme?"
+
+msgctxt "line:AE6CB996"
+msgid "line:AE6CB996"
+msgstr "Vlastně podporu potřebuju já. Celý můj prapor dezertoval a nechal mě v té válce samotného. Jestli je nezabije nepřítel, zabiju je já."
+
+msgctxt "line:AEE7F15E"
+msgid "line:AEE7F15E"
+msgstr "Co tu děláte, pane?"
+
+msgctxt "line:AF3CA371"
+msgid "line:AF3CA371"
+msgstr "Připojte se k Nejvyššímu výkonnému předsedovi Drekovi, až zmáčkne tlačítko, které ukončí jeden svět a zahájí jiný."
+
+msgctxt "line:AFD5B7A8"
+msgid "line:AFD5B7A8"
+msgstr "To bylo o fous. Díky."
+
+msgctxt "line:B19AD63C"
+msgid "line:B19AD63C"
+msgstr "Ratchete, on to ví!"
+
+msgctxt "line:B1F0D075"
+msgid "line:B1F0D075"
+msgstr "Hele - instalatér je zpátky!"
+
+msgctxt "line:B22856B5"
+msgid "line:B22856B5"
+msgstr "Ano, já vím. Je to horší, než jsem čekal."
+
+msgctxt "line:B2663D6F"
+msgid "line:B2663D6F"
+msgstr "Zachytil jsem tuhle zprávu, mohla by se ti hodit. Vezmi si ji."
+
+msgctxt "line:B28FA760"
+msgid "line:B28FA760"
+msgstr "Přesně! A je celý tvůj. Tak já jdu dodělat papíry. Moji lidi zavolají tvým lidem!"
+
+msgctxt "line:B3DA792F"
+msgid "line:B3DA792F"
+msgstr "Krám jeden!"
+
+msgctxt "line:B469ADB7"
+msgid "line:B469ADB7"
+msgstr "Stalo se vám už tohle?"
+
+msgctxt "line:B4E5995D"
+msgid "line:B4E5995D"
+msgstr "No nic, zkusil jsem to."
+
+msgctxt "line:B58D7D6B"
+msgid "line:B58D7D6B"
+msgstr "No, radši bych si pospíšil."
+
+msgctxt "line:B69E8E73"
+msgid "line:B69E8E73"
+msgstr "{AD}Fajn!"
+
+msgctxt "line:B71A058D"
+msgid "line:B71A058D"
+msgstr "Nemělo mi trvat tak dlouho, než mi to došlo. Drek pozná, co se stane, když si zahrává s mým domovem."
+
+msgctxt "line:B7FABBB9"
+msgid "line:B7FABBB9"
+msgstr "Kamaráde, pro tebe mám nabídku! Co Blargové začali vypouštět toxický kal do našeho oceánu, divoká zvěř se{AD}ehm{AD}"
+
+msgctxt "line:B82D33B8"
+msgid "line:B82D33B8"
+msgstr "Vidíš, jak to chodí? Namažeš panty a dveře se otevřou"
+
+msgctxt "line:B8314EB9"
+msgid "line:B8314EB9"
+msgstr "Tohle ještě nekončí, Qwarku!"
+
+msgctxt "line:B855A0FE"
+msgid "line:B855A0FE"
+msgstr "A{AD}našel jsem{AD}tohle!"
+
+msgctxt "line:B8D0F14C"
+msgid "line:B8D0F14C"
+msgstr "Nic."
+
+msgctxt "line:B971AD33"
+msgid "line:B971AD33"
+msgstr "Zdá se, že servomotory v mé paži jsou rozbité."
+
+msgctxt "line:BA68C356"
+msgid "line:BA68C356"
+msgstr "Jo, jednou nebo dvakrát."
+
+msgctxt "line:BB014B55"
+msgid "line:BB014B55"
+msgstr "Hej, plecháči!"
+
+msgctxt "line:BB12E1C0"
+msgid "line:BB12E1C0"
+msgstr "Ále, to bude dobrý."
+
+msgctxt "line:BBE37CD1"
+msgid "line:BBE37CD1"
+msgstr "Kam si myslíš, že jdeš?"
+
+msgctxt "line:BBE64EFF"
+msgid "line:BBE64EFF"
+msgstr "No, máš něco, co stojí hodně šroubů?"
+
+msgctxt "line:BC1509A3"
+msgid "line:BC1509A3"
+msgstr "Vstupte do Kruhu hrdinů a já vám konečně dám, co si zasloužíte."
+
+msgctxt "line:BC3C948F"
+msgid "line:BC3C948F"
+msgstr "Inženýr pomůcek. Vytvářím převratná zařízení pro výkonného předsedu Dreka. Například, voila! Mé brzy patentované KLOUZACÍ BOTY."
+
+msgctxt "line:BC6DC882"
+msgid "line:BC6DC882"
+msgstr "Pracující lidi musí čekat, až nás zachrání kapitán Qwark."
+
+msgctxt "line:BD1E8298"
+msgid "line:BD1E8298"
+msgstr "Jo? A jak mám vědět, že to funguje?"
+
+msgctxt "line:BD518714"
+msgid "line:BD518714"
+msgstr "To bylo úžasné! Teď jen potřebuju, abys řekl pár slov o našich žhavých nových prknech!"
+
+msgctxt "line:BD72BDE8"
+msgid "line:BD72BDE8"
+msgstr "Říkal jsem, že mám nabídku! A taky mám. Zbavte se těch blargských lodí a je vaše. Jen mě doprovoďte na druhý konec resortu a můžete použít naši stíhačku!"
+
+msgctxt "line:BDECB6B9"
+msgid "line:BDECB6B9"
+msgstr "Ratchete, tohle se ti nepodobá."
+
+msgctxt "line:BE63A734"
+msgid "line:BE63A734"
+msgstr "Hele - \"kapitán Ratchet\". Co na to říkáš?"
+
+msgctxt "line:BEB34B56"
+msgid "line:BEB34B56"
+msgstr "Ještě není pozdě Dreka zastavit."
+
+msgctxt "line:BF146223"
+msgid "line:BF146223"
+msgstr "Pochybuju. Je to profi hoverboardista - pořád se chvástá, jak je cool."
+
+msgctxt "line:BF954A18"
+msgid "line:BF954A18"
+msgstr "Vlastně se ho snažím zničit."
+
+msgctxt "line:BFB8BD4B"
+msgid "line:BFB8BD4B"
+msgstr "Je to něco o Qwarkovi!?"
+
+msgctxt "line:C04A5F5A"
+msgid "line:C04A5F5A"
+msgstr "Tomu říkám pořádná palebná síla! Clank bude žárlit, jestli tohle uvidí!"
+
+msgctxt "line:C147D717"
+msgid "line:C147D717"
+msgstr "Tady, kámo. Chytej!"
+
+msgctxt "line:C1E8257B"
+msgid "line:C1E8257B"
+msgstr "Kdyby to bylo na mně, dřeli byste, dřeli a dřeli do konce dne. Ale nějak jste ohromili toho blázna, kapitána Qwarka."
+
+msgctxt "line:C22093C1"
+msgid "line:C22093C1"
+msgstr "Musím to vůbec říkat?"
+
+msgctxt "line:C24CE6FC"
+msgid "line:C24CE6FC"
+msgstr "Hele, sestřička!"
+
+msgctxt "line:C33269AC"
+msgid "line:C33269AC"
+msgstr "Třeba tě nahradí!"
+
+msgctxt "line:C33BF03F"
+msgid "line:C33BF03F"
+msgstr "Jo, Skid nemohl přijet. Tak ho tu, no víte{AD} zastupujeme."
+
+msgctxt "line:C346C42E"
+msgid "line:C346C42E"
+msgstr "R-Y-N-O. Roztrhá Tě Na Kusy."
+
+msgctxt "line:C3BA87FE"
+msgid "line:C3BA87FE"
+msgstr "Hele, možná jsi měl pravdu."
+
+msgctxt "line:C40FBD87"
+msgid "line:C40FBD87"
+msgstr "Ty máš lidi?"
+
+msgctxt "line:C41C3D18"
+msgid "line:C41C3D18"
+msgstr "Promiň, pořád mám potíže. Řekni mi to potom."
+
+msgctxt "line:C438BE88"
+msgid "line:C438BE88"
+msgstr "Společně{AD}? Chcete naši pomoc?"
+
+msgctxt "line:C43B8FCA"
+msgid "line:C43B8FCA"
+msgstr "Pšt! Jeden z vašich boardů{AD}? Hmm{AD} Vždycky jsem chtěl pořádnej hoverboard{AD} No, tak jo{AD}"
+
+msgctxt "line:C43BD0EE"
+msgid "line:C43BD0EE"
+msgstr "Aha, jo. Che-che."
+
+msgctxt "line:C51D1313"
+msgid "line:C51D1313"
+msgstr "Nevím. Něco mi tady smrdí."
+
+msgctxt "line:C5E858B9"
+msgid "line:C5E858B9"
+msgstr "Hele, já jen chci{AD}"
+
+msgctxt "line:C607558F"
+msgid "line:C607558F"
+msgstr "Clanku?! Clanku! No tak, probuď se!"
+
+msgctxt "line:C635C018"
+msgid "line:C635C018"
+msgstr "Sjel on právě dolů kanalizační trubkou?"
+
+msgctxt "line:C6763546"
+msgid "line:C6763546"
+msgstr "No přece nejsilnější raketomet v galaxii! Vím, že má cenu spousty šroubů. Musel ho ukrást Blargům."
+
+msgctxt "line:C67E1FDC"
+msgid "line:C67E1FDC"
+msgstr "Pak tu fotku prodáš Info-bulváru za milion šroubů."
+
+msgctxt "line:C6B2A804"
+msgid "line:C6B2A804"
+msgstr "Jasně. Když je to sedm-šest-šest, mám toho prcka hned ve vzduchu. Samozřejmě za svůj poplatek."
+
+msgctxt "line:C787F767"
+msgid "line:C787F767"
+msgstr "Hej! Chceš chytit Dreka? Vsadím se, že tahle kráska to zvládne!"
+
+msgctxt "line:C81E146C"
+msgid "line:C81E146C"
+msgstr "Rozbité{AD}jako{AD}spadneme a zabijeme se rozbité?"
+
+msgctxt "line:C8491F6B"
+msgid "line:C8491F6B"
+msgstr "To rozhodně ví. A nejhorší je, že chce, abych vám za ten směšný výkon dala cenu."
+
+msgctxt "line:C88924C9"
+msgid "line:C88924C9"
+msgstr "Na co asi ten Infobot je?"
+
+msgctxt "line:C953072A"
+msgid "line:C953072A"
+msgstr "Děkujeme, pane. Určitě o vašich službách všem povíme."
+
+msgctxt "line:C996824D"
+msgid "line:C996824D"
+msgstr "Prodal?! Potom, co jsme ti zachránili ten tvůj vyzáblý zadek?"
+
+msgctxt "line:C99AB2E3"
+msgid "line:C99AB2E3"
+msgstr "Cože?!"
+
+msgctxt "line:CA138F5D"
+msgid "line:CA138F5D"
+msgstr "Ne, nenajdu!"
+
+msgctxt "line:CA992120"
+msgid "line:CA992120"
+msgstr "Tak volejte BTS a stavte naše zbraně, zatímco budujete svou budoucnost!"
+
+msgctxt "line:CABBB177"
+msgid "line:CABBB177"
+msgstr "Qwark Enterprises neručí za vymknutí, zlomeniny, přetržené šlachy, pošramocené ego ani nehodu se smrtelnými následky během výzvy."
+
+msgctxt "line:CAD3FD05"
+msgid "line:CAD3FD05"
+msgstr "Tak je to rozhodnuté. Stíhačku dostaneš, až budeš na měsíci. Jestli to zkazíš, smlouva na reklamu padá!"
+
+msgctxt "line:CBCFAD3F"
+msgid "line:CBCFAD3F"
+msgstr "No tak, Qwarku! Vím, že jsi to ty."
+
+msgctxt "line:CC501202"
+msgid "line:CC501202"
+msgstr "Pro vás ano. Pro něj ne."
+
+msgctxt "line:CC94DAB7"
+msgid "line:CC94DAB7"
+msgstr "Říkal jsem: 'Hele - instalatér je zpátky!'"
+
+msgctxt "line:CD0E4979"
+msgid "line:CD0E4979"
+msgstr "Paráda!"
+
+msgctxt "line:CD36251D"
+msgid "line:CD36251D"
+msgstr "Mám vám dát Houpák, abyste se mohli houpat sem a tam jako malí brouci."
+
+msgctxt "line:CE57258B"
+msgid "line:CE57258B"
+msgstr "Potřebujete lékařskou pomoc, pane?"
+
+msgctxt "line:CE8533DF"
+msgid "line:CE8533DF"
+msgstr "Co to je?"
+
+msgctxt "line:CF68A6D1"
+msgid "line:CF68A6D1"
+msgstr "Tak proč v žádném nesedíš?"
+
+msgctxt "line:CF7217B8"
+msgid "line:CF7217B8"
+msgstr "Jo, namontoval mu heli-batoh."
+
+msgctxt "line:CF8A8EEF"
+msgid "line:CF8A8EEF"
+msgstr "Mám tuhle věc - ukazuje dva divné týpky, jak opouštějí loď. Má i souřadnice pouštní planety."
+
+msgctxt "line:D019BAFD"
+msgid "line:D019BAFD"
+msgstr "Ratchete, jsem teď cool?"
+
+msgctxt "line:D04104E1"
+msgid "line:D04104E1"
+msgstr "Ale no tak! Vypni ty šprtovské obvody a užij si to."
+
+msgctxt "line:D0E83327"
+msgid "line:D0E83327"
+msgstr "Clanku?"
+
+msgctxt "line:D1B4E172"
+msgid "line:D1B4E172"
+msgstr "Vítejte na mé překážkové dráze. Teď máte šanci dokázat, že jste silní a stateční jako já, che-che. Pokořte ji a přidáte se k mému boji proti zlu."
+
+msgctxt "line:D239009E"
+msgid "line:D239009E"
+msgstr "Děláš si legraci!? Tak to stačí! Já padám! Kapitán Qwark bude litovat, že si se mnou zahrával!"
+
+msgctxt "line:D279A12D"
+msgid "line:D279A12D"
+msgstr "Jenže na té dráze už je jiná planeta. A bohužel pro její pár bezvýznamných obyvatel musí být zničena. Proto jsme vytvořili{AD}tohle!"
+
+msgctxt "line:D2BB8958"
+msgid "line:D2BB8958"
+msgstr "Kdybych tu věc získal, dostal bych se přes ty robotí stráže!"
+
+msgctxt "line:D3597E4B"
+msgid "line:D3597E4B"
+msgstr "Jo. Ty seš borec, Clanku."
+
+msgctxt "line:D3A24563"
+msgid "line:D3A24563"
+msgstr "Díky!"
+
+msgctxt "line:D3B0B8C4"
+msgid "line:D3B0B8C4"
+msgstr "Oho! Ty umíš smlouvat! Víš co, ten Infobot ti dám za půlku!"
+
+msgctxt "line:D3DE3711"
+msgid "line:D3DE3711"
+msgstr "Jak to myslíte?"
+
+msgctxt "line:D43E1637"
+msgid "line:D43E1637"
+msgstr "Jakmile naši vyškolení odborníci dokončí naši novou planetu, bude vše hotovo."
+
+msgctxt "line:D45DB1A0"
+msgid "line:D45DB1A0"
+msgstr "Super helma!"
+
+msgctxt "line:D4CE426D"
+msgid "line:D4CE426D"
+msgstr "Pak zůstaňte naladěni na 'Nejvtipnější přešlapy superhrdinů galaxie' s kapitánem Qwarkem."
+
+msgctxt "line:D5057328"
+msgid "line:D5057328"
+msgstr "Promiňte, kapitáne, ale máme naléhavější starosti. Nutně potřebujeme vaši pomoc."
+
+msgctxt "line:D53E3A15"
+msgid "line:D53E3A15"
+msgstr "Ne{AD}"
+
+msgctxt "line:D5D7EDDF"
+msgid "line:D5D7EDDF"
+msgstr "Ha! Opravdoví muži se houpou bez takových hloupých hraček."
+
+msgctxt "line:D630B639"
+msgid "line:D630B639"
+msgstr "Tos mu teda ukázal."
+
+msgctxt "line:D68B56D1"
+msgid "line:D68B56D1"
+msgstr "Poslechni svého malého kovového kamaráda, Ratchete. Tvůj osud je jen pár kroků od tebe."
+
+msgctxt "line:D78C3A06"
+msgid "line:D78C3A06"
+msgstr "Tak, to je ode mě všechno!"
+
+msgctxt "line:D812E9E3"
+msgid "line:D812E9E3"
+msgstr "Hmmm{AD}není to špatné."
+
+msgctxt "line:D84BC3C3"
+msgid "line:D84BC3C3"
+msgstr "Přesně tak, fanoušci fitness, stačí se dostat na třetí ostrov pro odměnu. A nezapomeňte se tento týden naladit, až já, kapitán Qwark, osobně předám hlavní cenu šampionátu hoverboardů v Blackwater City."
+
+msgctxt "line:D871F5AB"
+msgid "line:D871F5AB"
+msgstr "Jestli jste vy dva skončili{AD}"
+
+msgctxt "line:D896D1C3"
+msgid "line:D896D1C3"
+msgstr "Snažil jsem se, mami."
+
+msgctxt "line:D8CA3479"
+msgid "line:D8CA3479"
+msgstr "Ale{AD}{AD}proč?"
+
+msgctxt "line:D9039F6E"
+msgid "line:D9039F6E"
+msgstr "Nech si to, Clanku, musíme zastavit ten časovač!"
+
+msgctxt "line:D950ED39"
+msgid "line:D950ED39"
+msgstr "Neudělali jsme už dost?"
+
+msgctxt "line:D9928931"
+msgid "line:D9928931"
+msgstr "Ehm, Clanku{AD}můžeš{AD}che-che{AD}nás teď vytáhnout!"
+
+msgctxt "line:D9C80724"
+msgid "line:D9C80724"
+msgstr "Ty mně taky! Možná vám nakonec pomůžu. Co byste řekli na vylepšení Heli-batohu?"
+
+msgctxt "line:DB105C31"
+msgid "line:DB105C31"
+msgstr "Asi ano."
+
+msgctxt "line:DB7F0830"
+msgid "line:DB7F0830"
+msgstr "Ne, znamená to, že kapitán Qwark je na Metropolisu! Mohli bychom mu říct o té invazi{AD}"
+
+msgctxt "line:DC2B90CC"
+msgid "line:DC2B90CC"
+msgstr " Postavil jsem s ním tu loď."
+
+msgctxt "line:DC811CC3"
+msgid "line:DC811CC3"
+msgstr "Jo!"
+
+msgctxt "line:DD0632E4"
+msgid "line:DD0632E4"
+msgstr "Zdravím, přátelé, tady kapitán Qwark. Je mi ctí představit letošní mezigalaktické šampiony Hovercon. Potlesk pro nováčky, Ratchet a Clank!"
+
+msgctxt "line:DD20D335"
+msgid "line:DD20D335"
+msgstr "Ušlechtilý, leda tak. Já chci jen domů za rodinou. Tady{AD}"
+
+msgctxt "line:DDED15EF"
+msgid "line:DDED15EF"
+msgstr "Jsme na misi, abychom zachránili galaxii!"
+
+msgctxt "line:DF1165C7"
+msgid "line:DF1165C7"
+msgstr "Sklapni, červe! Vidíš ty bombardéry?"
+
+msgctxt "line:DF258594"
+msgid "line:DF258594"
+msgstr "Všiml sis na kapitánu Qwarkovi něčeho neobvyklého?"
+
+msgctxt "line:DF44DEB4"
+msgid "line:DF44DEB4"
+msgstr "Jo! Qwark je minulost!"
+
+msgctxt "line:DF7F8D35"
+msgid "line:DF7F8D35"
+msgstr "Planetobijce Maximus. Zařízení schopné rozmetat celou planetu na subatomární částice. Jsme na něj docela pyšní. Funguje takto."
+
+msgctxt "line:E13D37BE"
+msgid "line:E13D37BE"
+msgstr "Geronimo!"
+
+msgctxt "line:E165414B"
+msgid "line:E165414B"
+msgstr "Tak jsme tady. Pojďme se tu porozhlédnout."
+
+msgctxt "line:E1E641C1"
+msgid "line:E1E641C1"
+msgstr "Ááách{AD}Dokonalé!"
+
+msgctxt "line:E2405318"
+msgid "line:E2405318"
+msgstr "Musí existovat jiný způsob, jak vašemu lidu vytvořit domov!"
+
+msgctxt "line:E2A9E54B"
+msgid "line:E2A9E54B"
+msgstr "Hele - to jsme my!"
+
+msgctxt "line:E2D64494"
+msgid "line:E2D64494"
+msgstr "Zdá se jisté, že nejvyšší výkonný předseda Drek se nenechá odradit od snahy zničit galaxii pro své sobecké potřeby."
+
+msgctxt "line:E2D659C5"
+msgid "line:E2D659C5"
+msgstr "{AD}jen tu nohu držte nahoře."
+
+msgctxt "line:E41EC07D"
+msgid "line:E41EC07D"
+msgstr "Kdybychom měli loď{AD}"
+
+msgctxt "line:E432155E"
+msgid "line:E432155E"
+msgstr "Poslední krok: připojit robotický zapalovací systém. Děkujeme, že používáte technologii Poradny."
+
+msgctxt "line:E53D9858"
+msgid "line:E53D9858"
+msgstr "Můj nejnovější vynález: Persuader! Chtěl jsem s ním ovládat mysl, ale zatím mi vynesl jen slevu u prodejců Gadgetronu."
+
+msgctxt "line:E5A6B68E"
+msgid "line:E5A6B68E"
+msgstr "Nastartuji loď, pokud souhlasíš, že tomu komandovi pomůžeš."
+
+msgctxt "line:E5E9F7A0"
+msgid "line:E5E9F7A0"
+msgstr "Ále, ta je v pohodě{AD}myslím. Já mluvil o závodech na hoverboardech."
+
+msgctxt "line:E652C95D"
+msgid "line:E652C95D"
+msgstr "Krucinál!"
+
+msgctxt "line:E743E670"
+msgid "line:E743E670"
+msgstr "Viděli jsme, jak křičíte o pomoc."
+
+msgctxt "line:E798571B"
+msgid "line:E798571B"
+msgstr "Tohohle Ratcheta jsem v tobě vždycky tušil."
+
+msgctxt "line:E80D3B42"
+msgid "line:E80D3B42"
+msgstr "To je fuk. Jakmile najdu Qwarka, prodám tě do šrotu."
+
+msgctxt "line:E868D7FE"
+msgid "line:E868D7FE"
+msgstr "Myslím, že jsem si vybral špatnýho chlapa."
+
+msgctxt "line:E9441FFA"
+msgid "line:E9441FFA"
+msgstr "Kdo to je?!"
+
+msgctxt "line:E9794313"
+msgid "line:E9794313"
+msgstr " {AD}spodkách?"
+
+msgctxt "line:E981313A"
+msgid "line:E981313A"
+msgstr "Ano."
+
+msgctxt "line:E9B7CFFF"
+msgid "line:E9B7CFFF"
+msgstr "Přátelé, všem nám hrozí vážné nebezpečí a věřím, že společně můžeme tohle šílenství zastavit."
+
+msgctxt "line:E9FE6AD4"
+msgid "line:E9FE6AD4"
+msgstr "Ehm{AD}ano."
+
+msgctxt "line:EAC51F09"
+msgid "line:EAC51F09"
+msgstr "Vypadá to, že má potíže."
+
+msgctxt "line:EAD80B43"
+msgid "line:EAD80B43"
+msgstr "Ještě{AD}ehm{AD}musíme spravit tu paži."
+
+msgctxt "line:EB0A50EF"
+msgid "line:EB0A50EF"
+msgstr "Ne tak rychle, vojáku. Do toho areálu půjdeš, i kdybych tě tam měl hodit."
+
+msgctxt "line:EB868E8C"
+msgid "line:EB868E8C"
+msgstr "Možná nám tahle vesmírná stanice poskytne loď, kterou potřebujeme."
+
+msgctxt "line:EBA955E0"
+msgid "line:EBA955E0"
+msgstr "To jsem."
+
+msgctxt "line:EBBCFDA8"
+msgid "line:EBBCFDA8"
+msgstr "A pak mě změníte zpátky?"
+
+msgctxt "line:ED72D774"
+msgid "line:ED72D774"
+msgstr "Města jsou plná smogu, bažiny plné bahna a dehtové jámy plné dehtu. Ale tady v letovisku Jowai {AD}svítí slunce 24 hodin denně!"
+
+msgctxt "line:EDC360BC"
+msgid "line:EDC360BC"
+msgstr "Poslouchej, ty prcku. Jestli někomu řekneš, cos viděl nebo o čem jsme mluvili{AD}"
+
+msgctxt "line:EDC8FBC6"
+msgid "line:EDC8FBC6"
+msgstr "Jsi{AD}v{AD}pořádku!"
+
+msgctxt "line:EE370E39"
+msgid "line:EE370E39"
+msgstr "Výborně. Přesně tohle potřebuji."
+
+msgctxt "line:EE39CFE6"
+msgid "line:EE39CFE6"
+msgstr "To už je řeč."
+
+msgctxt "line:EFB8A76C"
+msgid "line:EFB8A76C"
+msgstr "Počkej! Podíváme se, co má!"
+
+msgctxt "line:EFBD411C"
+msgid "line:EFBD411C"
+msgstr "Drek ničí další planetu."
+
+msgctxt "line:F056E762"
+msgid "line:F056E762"
+msgstr "To nemyslíš vážně."
+
+msgctxt "line:F06FE331"
+msgid "line:F06FE331"
+msgstr "Zatracená věc, ani se nehne. Zkoušel jsem všechno kromě jaderných zbraní{AD}hmmm{AD}ne, to nic."
+
+msgctxt "line:F07A898D"
+msgid "line:F07A898D"
+msgstr "Paráda! Vsadím se, že kapitán Qwark takový věci používá pořád."
+
+msgctxt "line:F0CBA5E5"
+msgid "line:F0CBA5E5"
+msgstr "Chytáš to rychle. I když tvoje hypotéza má jednu chybu: já vás zabíjet nebudu."
+
+msgctxt "line:F1436533"
+msgid "line:F1436533"
+msgstr "Ale říkal jste{AD}"
+
+msgctxt "line:F185D03F"
+msgid "line:F185D03F"
+msgstr "Dnešní vítězové si odnesou zbrusu nový profesionální Platinový Zoomerator model T-15. Tento pohon hoverboardu od Gadgetronu nabízí víc vztlaku, rychlosti a ovladatelnosti než jakékoli jiné antigrav zařízení na trhu."
+
+msgctxt "line:F1A7707F"
+msgid "line:F1A7707F"
+msgstr "{AD}a nicotu, jež následuje."
+
+msgctxt "line:F1A9D517"
+msgid "line:F1A9D517"
+msgstr "Tohle není skutečný kapitán Qwark, ty trdlo. Je to robot."
+
+msgctxt "line:F318FFEE"
+msgid "line:F318FFEE"
+msgstr "Najdeš pro mě Raritanium."
+
+msgctxt "line:F34FDA66"
+msgid "line:F34FDA66"
+msgstr "Co jsi to říkal?!"
+
+msgctxt "line:F37083F6"
+msgid "line:F37083F6"
+msgstr "No{AD}vyměním ho za trochu Raritania."
+
+msgctxt "line:F3B4A7CD"
+msgid "line:F3B4A7CD"
+msgstr "Jenom{AD}tohle mi nepřijde v pořádku."
+
+msgctxt "line:F435DF57"
+msgid "line:F435DF57"
+msgstr "Takže když jsme si to vyjasnili, co pro vás můžu udělat?"
+
+msgctxt "line:F4995047"
+msgid "line:F4995047"
+msgstr "Super!"
+
+msgctxt "line:F569A3EE"
+msgid "line:F569A3EE"
+msgstr "Tak přijeďte do letoviska Jowai a nechte svůj svět i starosti za sebou."
+
+msgctxt "line:F5A44332"
+msgid "line:F5A44332"
+msgstr "Možná ti ten kyslík navíc pomůže, aby mozek fungoval, jak má."
+
+msgctxt "line:F5F5606F"
+msgid "line:F5F5606F"
+msgstr "Čau kámoši. Pro nejčerstvější prkna v galaxii zkuste nový XZ88 od Gadgetronu. Je tak žhavý, že je cool."
+
+msgctxt "line:F629580F"
+msgid "line:F629580F"
+msgstr "Děkujeme a přejeme qwarkastický den!"
+
+msgctxt "line:F64B2AB9"
+msgid "line:F64B2AB9"
+msgstr "Hele. Pořád jdu po Qwarkovi, ale jestli přitom sejmeme i Dreka, fajn!"
+
+msgctxt "line:F70997CB"
+msgid "line:F70997CB"
+msgstr "Počkej! Támhle je stará obranná věž."
+
+msgctxt "line:F8F2F97A"
+msgid "line:F8F2F97A"
+msgstr "Klidně se zase někdy stav!"
+
+msgctxt "line:FA2F461F"
+msgid "line:FA2F461F"
+msgstr "Veškerá naděje je zřejmě ztracena. Darla Gratch, zprávy kanálu 64."
+
+msgctxt "line:FAF1F400"
+msgid "line:FAF1F400"
+msgstr "Fantastický, máš to! Skvělá práce, mladej!"
+
+msgctxt "line:FB210EF4"
+msgid "line:FB210EF4"
+msgstr "Jestli se nedostanete k dělům a nesestřelíte ty lodě, bude z celé planety suť! Sejdeme se u vstupu do města."
+
+msgctxt "line:FC08302A"
+msgid "line:FC08302A"
+msgstr "Ale, podívejme, kdo se probral! Máš štěstí, že jsem tu byl a vytáhl tvou bezvědomou zadnici z toho děla. Dobrá zpráva je, že jsem dělo zase spravil."
+
+msgctxt "line:FC58F4D9"
+msgid "line:FC58F4D9"
+msgstr "Můžeme nějak pomoct?"
+
+msgctxt "line:FD4B1505"
+msgid "line:FD4B1505"
+msgstr "Řekl jste pozdě?"
+
+msgctxt "line:FDB383B1"
+msgid "line:FDB383B1"
+msgstr "Jestli tu ještě nějací zbyli."
+
+msgctxt "line:FDEE9BC4"
+msgid "line:FDEE9BC4"
+msgstr "Super, co to je?"
+
+msgctxt "line:FDF7EB6D"
+msgid "line:FDF7EB6D"
+msgstr "No, díky. Mizím odsud, dokud to jde."
+
+msgctxt "line:FF2A8BCF"
+msgid "line:FF2A8BCF"
+msgstr "Kolik?"
+
+msgctxt "line:FF35FBF4"
+msgid "line:FF35FBF4"
+msgstr "Velmi bystrý postřeh, pane Blyštivý. Já ho otevřít taky nemůžu. Já nevěřím turistům a představenstvo nevěří mně. Takže máme malý problém."
+
+msgctxt "line:FFF6AC07"
+msgid "line:FFF6AC07"
+msgstr "Hele, viděli jsme vás na tom Infobotu! Vy jste Skidův agent!"

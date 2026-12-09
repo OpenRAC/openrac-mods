@@ -24,10 +24,11 @@ Czech mod works and how translators use it.
 
 ## 2. Get the game's texts
 
-1. Build and install your mod, then turn on its setting **Developer: write the game's texts**.
-2. Play. The mod writes every text it sees to `<mod data>/<id>/rac1-<disc>.pot`. Menus and help
-   come in at once; a subtitle comes in only when it is shown.
-3. Make a file to translate: `python3 <lang>/tools/po.py work rac1-pal.pot -o rac1-work.po`.
+1. Read them from your PAL v2.00 disc: `python3 <lang>/tools/texts.py <ISO> --extractor
+   <OpenRAC>/extractor -o rac1-pal.pot`. You get every help message and every scene's subtitle.
+2. Make a file to translate: `python3 <lang>/tools/po.py work rac1-pal.pot -o rac1-work.po`.
+3. The other discs' keys (`po/rac1-pal1.keys`, `po/rac1-ntsc.keys`) are the same for every
+   language: copy them.
 
 This file holds the game's English, so it stays on your machine. Never commit it.
 

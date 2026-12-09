@@ -27,7 +27,10 @@
 #include "text.h"
 #include "texts.h"
 
-static_assert(czech::k_text_id == OPENRAC_TEXT_ID && czech::k_text_line == OPENRAC_TEXT_LINE);
+static_assert(
+    czech::k_text_id == OPENRAC_TEXT_ID && czech::k_text_line == OPENRAC_TEXT_LINE
+    && czech::k_text_caption == OPENRAC_TEXT_CAPTION
+);
 
 namespace {
 
@@ -90,7 +93,9 @@ void give_texts(openrac::Mod& mod) {
         throw openrac::Error("czech needs OpenRAC with mod interface 1.43 (the game's texts)");
     }
 
-    const auto texts = czech::rac1_texts();
+    // Keyed as this disc keys them: the translation's keys are PAL v2.00's.
+    const std::vector<czech::Text> texts =
+        czech::on_disc(czech::rac1_texts(), czech::rac1_disc_keys(s_disc->version));
     std::string unknown;
     s_bytes.clear();
     s_bytes.reserve(texts.size());

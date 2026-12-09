@@ -42,14 +42,13 @@ The game's other languages lose the accented letters Czech took (à â è ...): 
 The repository never holds the game's text ([CONTENT.md](../CONTENT.md)): `po/rac1.po` keeps a
 key and the Czech for each text. The English comes from your own disc:
 
-1. **Dump the game's texts.** Switch on the mod's setting **Developer: write the game's texts**
-   and play: the mod writes `rac1-<disc>.pot` to its data folder, with the help messages and
-   menu texts of each level you load (each planet has some of its own), and each subtitle as it
-   shows. The Czech is off while the dump is on. Keep this file to yourself.
-2. **Add every subtitle.** `python3 czech/tools/scenes.py <your disc's ISO> --extractor
-   <OpenRAC>/extractor -o rac1-pal.pot` reads every scene's subtitles from your own disc into the
-   same file, with the level and scene of each as a comment. It needs an OpenRAC checkout for its
-   disc reader.
+1. **Get the game's texts.** `python3 czech/tools/texts.py <your PAL v2.00 ISO> --extractor
+   <OpenRAC>/extractor -o rac1-pal.pot` reads every help message and every scene's subtitle from
+   your own disc, with where each is as a comment. It needs an OpenRAC checkout for its disc
+   reader. Keep this file to yourself.
+2. **Or dump them while playing.** The mod's setting **Developer: write the game's texts** writes
+   `rac1-<disc>.pot` to its data folder as you play, with what the game shows (the Czech is off
+   while it is on).
 3. **Make a file to translate.** `python3 czech/tools/po.py work rac1-pal.pot -o work.po` gives a
    PO file with the English and the Czech done so far. Translate it in
    [Poedit](https://poedit.net) or any PO editor. Mark a text you are unsure of as *fuzzy*
@@ -69,7 +68,9 @@ key and the Czech for each text. The English comes from your own disc:
 | `{01}` and others | another control byte, as the game has it |
 
 **Keys.** `id:523E` is a message id of the PAL v2.00 disc, `line:89ABCDEF` a subtitle by the
-FNV-1a of its English text. One translation serves every disc.
+FNV-1a of its English text, `caption:1` the caption of the flight to level 1 ("Planeta Novalis":
+a picture on the disc, which OpenRAC draws from the text in the game's font). One translation
+serves every disc.
 
 ## Other languages
 
@@ -79,6 +80,20 @@ The same code can put the game into any Latin-alphabet language: [HOWTO.md](HOWT
 
 | Game | Discs | |
 |---|---|---|
-| Ratchet & Clank | PAL v2.00, PAL v1.00, NTSC-U | |
+| Ratchet & Clank | PAL v2.00, PAL v1.00, NTSC-U | one translation for all three |
 | Ratchet & Clank | NTSC-J | not yet: its fonts are another kind |
 | Going Commando | | planned: `src/rac2`, over the same `src/common` |
+
+**Other discs' keys.** The translation is keyed by PAL v2.00. PAL v1.00 and NTSC number about 780
+help messages differently and word a few subtitles differently: `po/rac1-pal1.keys` and
+`po/rac1-ntsc.keys` give those discs' keys for PAL v2.00's (keys only), and the mod uses them on
+those discs. They are made from the discs by `tools/keys.py`, again only when a disc's texts
+change (never for a translation's change):
+
+```sh
+python3 czech/tools/keys.py PAL_V2.iso PAL_V1.iso --disc pal1 --extractor <OpenRAC>/extractor -o czech/po/rac1-pal1.keys
+python3 czech/tools/keys.py PAL_V2.iso NTSC.iso --disc ntsc --extractor <OpenRAC>/extractor -o czech/po/rac1-ntsc.keys
+```
+
+A subtitle split into two lines on one disc and one line on the other (5 lines) has no match: it
+stays English on PAL v1.00 and NTSC.

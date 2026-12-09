@@ -77,10 +77,14 @@ class RoundTrip(unittest.TestCase):
             "id:526E": po.Entry("id:526E", "id:526E", "Ne", fuzzy=True),
             "line:89ABCDEF": po.Entry("line:89ABCDEF", "line:89ABCDEF", ""),
         }
-        cpp = po.build("rac1", entries)
+        cpp = po.build("rac1", entries, {"pal1": {"id:10": "id:11", "id:20": "-"}})
         self.assertIn("std::array<Text, 1> k_rac1_texts", cpp)
         self.assertIn('{k_text_id, 0x523Eu, "Skok \\"\\305\\231\\"\\012"}', cpp)
         self.assertNotIn("Ne", cpp)
+        self.assertIn("std::array<DiscKey, 2> k_rac1_pal1_keys", cpp)
+        self.assertIn("{k_text_id, 0x10u, 0x11u, false}", cpp)
+        self.assertIn("{k_text_id, 0x20u, 0x0u, true}", cpp)
+        self.assertIn('if (disc == "pal1")', cpp)
 
     def test_quote_round_trip(self):
         for text in ["", "a", 'a "b" \\ c', "one\ntwo\n", "tab\there"]:
