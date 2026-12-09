@@ -12,8 +12,9 @@
 //   ý Ý                the game's acute
 //   č ě ň ř š ž and    a háček: the game's circumflex turned upside down, in its own rows, painted
 //   Č Ď Ě Ň Ř Š Ť Ž    in the cell of the grave accent (no Czech letter has one)
-//   ů Ů                a kroužek: the circumflex and the háček over each other, a small ring of the
-//                      font's own texels, painted in the circumflex's cell (no Czech letter has one)
+//   ů Ů                a kroužek: the circumflex's upper half and that half upside down, a small
+//                      hollow diamond of the font's own texels, painted in the circumflex's cell
+//                      (no Czech letter has one)
 //   ď ť                the font's apostrophe after the letter, as Czech prints them
 //
 // Painting only moves the font's own texels (palette indices) about, so the colours stay the
@@ -67,6 +68,8 @@ struct Glyph {
     std::uint8_t v;
     std::int8_t top;
     std::int8_t adv;
+
+    bool operator==(const Glyph&) const = default;
 };
 
 // The entries of a font's table: one per byte.

@@ -42,9 +42,11 @@ const Disc* s_disc = nullptr;
 std::vector<std::string> s_bytes;
 std::vector<openrac_text> s_table;
 
-// The fonts' own glyph tables, read before the Czech letters went in; and the hash of each font's
-// painted accent cells (0: not painted yet), to paint a font again only when a level reloads it.
+// The fonts' own glyph tables, read before the Czech letters went in, and the tables as patched;
+// and the hash of each font's painted accent cells (0: not painted yet), to paint a font again only
+// when a level reloads it.
 std::array<czech::Glyphs, czech::rac1::k_fonts> s_game_glyphs{};
+std::array<czech::Glyphs, czech::rac1::k_fonts> s_patched{};
 std::array<std::uint32_t, czech::rac1::k_fonts> s_painted{};
 
 // The dump: every text seen, by its key ("id:523E", "line:89ABCDEF"), and the file it goes to.
@@ -111,15 +113,24 @@ gaddr glyph_table(int font) {
     return s_mod->relocate(s_disc->glyphs[static_cast<std::size_t>(font)]);
 }
 
-// Reads the fonts' own glyph tables and writes them back with the Czech letters in. The tables are
-// the executable's: a level's code prints with them too, so once is enough.
+// Puts the Czech letters into the fonts' glyph tables (the executable's: a level's code prints with
+// them too). The game loads its executable after the mod, so a table that is not the patched one
+// is the game's own: read it and patch it again.
 void patch_tables() {
     const auto memory = s_mod->memory();
 
-    for (int f = 0; f < czech::rac1::k_fonts; ++f) {
-        const gaddr table = glyph_table(f);
-        s_game_glyphs[f] = memory.read<czech::Glyphs>(table);
-        memory.write(table, czech::patch_glyphs(s_game_glyphs[f]));
+    for (std::size_t f = 0; f < czech::rac1::k_fonts; ++f) {
+        const gaddr table = glyph_table(static_cast<int>(f));
+        const auto now = memory.read<czech::Glyphs>(table);
+
+        if (now == s_patched[f]) {
+            continue;
+        }
+
+        s_game_glyphs[f] = now;
+        s_patched[f] = czech::patch_glyphs(now);
+        memory.write(table, s_patched[f]);
+        s_painted[f] = 0;
     }
 }
 
@@ -144,6 +155,8 @@ std::uint32_t accent_hash(const czech::Glyphs& glyphs, const std::uint8_t* texel
 // Each tick: the fonts a level loaded get the háček and the kroužek painted in.
 void paint_fonts() {
     using namespace czech::rac1;
+    patch_tables();
+
     const auto memory = s_mod->memory();
     const std::uint32_t bank = memory.read<std::uint32_t>(s_mod->relocate(s_disc->effect_bank));
     const gaddr records = s_mod->relocate(s_disc->effect_table);
@@ -305,7 +318,7 @@ void rac1_load(openrac::Mod& mod) {
     }
 
     give_texts(mod);
-    patch_tables();
+    s_patched = {};
     s_painted = {};
     mod.on_frame([] { paint_fonts(); });
 }

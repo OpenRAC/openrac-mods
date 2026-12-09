@@ -117,12 +117,18 @@ bool paint_case(
         }
     }
 
-    // The kroužek: each texel the háček's where it is drawn, else the circumflex's.
+    // The kroužek: in the circumflex's rows, its upper half and that half again upside down, a
+    // small hollow diamond. (The ^ and the v drawn over each other cross as an x; the ^ down to
+    // its foot makes a ring too wide to close.)
     std::array<std::uint8_t, k_cell * k_cell> ring = hat;
+    const int height = last - first + 1;
+    const int half = (height + 1) / 2;
 
-    for (std::size_t i = 0; i < ring.size(); ++i) {
-        if (opaque(palette, caron[i])) {
-            ring[i] = caron[i];
+    for (int i = 0; i < height; ++i) {
+        const int row = first + (i < half ? i : height - 1 - i);
+
+        for (int x = 0; x < k_cell; ++x) {
+            ring[(first + i) * k_cell + x] = hat[row * k_cell + x];
         }
     }
 

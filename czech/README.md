@@ -28,7 +28,7 @@ Install it from the launcher's **Mods** tab (**Add from a link**:
   | á é í ó ú, ö ü | the game's own |
   | ý | y with the game's acute |
   | č ě ň ř š ž, Č Ď Ě Ň Ř Š Ť Ž | the letter with a háček: the game's circumflex upside down |
-  | ů Ů | u with a kroužek: the circumflex and the háček over each other |
+  | ů Ů | u with a kroužek: a small ring drawn from the circumflex's own strokes |
   | ď ť | the letter with the font's apostrophe after it |
 
   The háček and the kroužek are painted from the font's own texels each time a level loads the

@@ -111,10 +111,11 @@ int main() {
         && at(font, grave, 9, 4) == kInk
     );
     CHECK(at(font, grave, 7, 4) == kClear && at(font, grave, 5, 6) == kClear);
-    // The kroužek: the ^ and the v together.
+    // The kroužek: the ^'s upper half and that half upside down in the same rows, a hollow
+    // diamond.
     CHECK(at(font, circumflex, 7, 4) == kInk && at(font, circumflex, 7, 6) == kInk);
-    CHECK(at(font, circumflex, 5, 4) == kInk && at(font, circumflex, 5, 6) == kInk);
-    CHECK(at(font, circumflex, 7, 5) == kClear);
+    CHECK(at(font, circumflex, 6, 5) == kInk && at(font, circumflex, 8, 5) == kInk);
+    CHECK(at(font, circumflex, 7, 5) == kClear && at(font, circumflex, 5, 6) == kClear);
     // The capitals' háček in their grave's cell.
     CHECK(at(font, game[0xC1], 7, 2) == kInk && at(font, game[0xC1], 7, 1) == kClear);
 

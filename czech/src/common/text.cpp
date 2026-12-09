@@ -99,14 +99,30 @@ void append_utf8(std::string& out, char32_t c) {
 // The byte of the tag `name` (a button's "CROSS", or a byte's "0C": any but 0), or -1 for none.
 int tag_byte(std::string_view name, bool braces) {
     if (braces) {
-        unsigned value = 0;
-
-        if (name.size() != 2 || std::sscanf(std::string(name).c_str(), "%2x", &value) != 1
-            || value == 0) {
+        // Two upper-case hex digits, as from_game writes them.
+        if (name.size() != 2) {
             return -1;
         }
 
-        return static_cast<int>(value);
+        int value = 0;
+
+        for (const char digit : name) {
+            const int nibble = digit >= '0' && digit <= '9'   ? digit - '0'
+                               : digit >= 'A' && digit <= 'F' ? digit - 'A' + 10
+                                                              : -1;
+
+            if (nibble < 0) {
+                return -1;
+            }
+
+            value = value * 16 + nibble;
+        }
+
+        if (value == 0) {
+            return -1;
+        }
+
+        return value;
     }
 
     for (std::size_t i = 0; i < k_buttons.size(); ++i) {
