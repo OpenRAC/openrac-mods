@@ -84,6 +84,9 @@ inline constexpr std::uint32_t k_help_count = 0x2Cu;
 // The scene's subtitles, a line's size and its first language's text.
 inline constexpr std::uint32_t k_sequence_subs = 0x4Cu;
 inline constexpr std::uint32_t k_sub_line = 16u;
+// The most lines the dump reads of a list (a scene's have well under a hundred): a list read as a
+// level loads over it may have no end.
+inline constexpr std::uint32_t k_sub_list_max = 512u * k_sub_line;
 inline constexpr std::uint32_t k_sub_first_text = 0x4u;
 
 }  // namespace czech::rac1

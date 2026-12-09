@@ -12,6 +12,7 @@
 // text and stays on the player's computer.
 #include "game.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -48,6 +49,15 @@ std::vector<openrac_text> s_table;
 std::array<czech::Glyphs, czech::rac1::k_fonts> s_game_glyphs{};
 std::array<czech::Glyphs, czech::rac1::k_fonts> s_patched{};
 std::array<std::uint32_t, czech::rac1::k_fonts> s_painted{};
+
+// The fonts as last seen (the hash of their texels but the painted cells), how many ticks each has
+// stayed so, and the fonts painted before: a level streams its data over the last level's fonts as
+// it loads, and paint there would break it. A font is painted once it is one painted before, or
+// has not changed for k_settle ticks.
+std::array<std::uint32_t, czech::rac1::k_fonts> s_seen{};
+std::array<int, czech::rac1::k_fonts> s_still{};
+std::vector<std::uint32_t> s_known_fonts;
+constexpr int k_settle = 60;
 
 // The dump: every text seen, by its key ("id:523E", "line:89ABCDEF"), and the file it goes to.
 std::map<std::string, std::string> s_dumped;
@@ -152,6 +162,30 @@ std::uint32_t accent_hash(const czech::Glyphs& glyphs, const std::uint8_t* texel
     return hash;
 }
 
+// FNV-1a of a font's texels but the cells letters.cpp paints: which font it is.
+std::uint32_t font_hash(const czech::Glyphs& glyphs, const std::uint8_t* texels) {
+    std::uint32_t hash = 2166136261u;
+
+    for (int y = 0; y < czech::k_font_height; ++y) {
+        for (int x = 0; x < czech::k_font_width; ++x) {
+            bool painted = false;
+
+            for (const std::size_t code : {0xC5u, 0xC6u, 0xC1u, 0xC2u}) {
+                const czech::Glyph& cell = glyphs[code];
+                painted = painted
+                          || (x >= cell.u && x < cell.u + czech::k_cell && y >= cell.v
+                              && y < cell.v + czech::k_cell);
+            }
+
+            if (!painted) {
+                hash = (hash ^ texels[y * czech::k_font_width + x]) * 16777619u;
+            }
+        }
+    }
+
+    return hash;
+}
+
 // Each tick: the fonts a level loaded get the háček and the kroužek painted in.
 void paint_fonts() {
     using namespace czech::rac1;
@@ -189,9 +223,23 @@ void paint_fonts() {
             continue;
         }
 
+        // Not a font yet: a level's data on its way in, or a font just loaded.
+        const std::uint32_t font = font_hash(game, pixels);
+        s_still[f] = font == s_seen[f] ? s_still[f] + 1 : 0;
+        s_seen[f] = font;
+        const bool known =
+            std::find(s_known_fonts.begin(), s_known_fonts.end(), font) != s_known_fonts.end();
+
+        if (!known && s_still[f] < k_settle) {
+            continue;
+        }
+
         // A font with no circumflex to paint from is left as it is, and not tried again until a
         // level loads it anew.
-        czech::paint_accents(game, pixels, &memory.ref<std::uint8_t>(palette));
+        if (czech::paint_accents(game, pixels, &memory.ref<std::uint8_t>(palette)) && !known) {
+            s_known_fonts.push_back(font);
+        }
+
         s_painted[f] = accent_hash(game, pixels);
     }
 }
@@ -233,7 +281,8 @@ std::string game_text(gaddr address) {
     const auto memory = s_mod->memory();
     std::string text;
 
-    for (gaddr at = address; at != 0 && text.size() < 1023; ++at) {
+    // Nothing at an address outside memory: a table read as a level loads over it.
+    for (gaddr at = address; at != 0 && at < czech::rac1::k_ram && text.size() < 1023; ++at) {
         const auto byte = memory.read<char>(at);
 
         if (byte == 0) {
@@ -277,7 +326,8 @@ void dump_texts() {
     const auto subs =
         memory.read<std::uint32_t>(s_mod->relocate(s_disc->sequence) + k_sequence_subs);
 
-    for (gaddr line = subs; subs != 0 && subs < k_ram && memory.read<std::int16_t>(line) >= 0;
+    for (gaddr line = subs; subs != 0 && line + k_sub_line <= k_ram
+                            && memory.read<std::int16_t>(line) >= 0 && line - subs < k_sub_list_max;
          line += k_sub_line) {
         const std::string text =
             game_text(subs + memory.read<std::int16_t>(line + k_sub_first_text));
@@ -320,5 +370,8 @@ void rac1_load(openrac::Mod& mod) {
     give_texts(mod);
     s_patched = {};
     s_painted = {};
+    s_seen = {};
+    s_still = {};
+    s_known_fonts.clear();
     mod.on_frame([] { paint_fonts(); });
 }

@@ -43,16 +43,20 @@ The repository never holds the game's text ([CONTENT.md](../CONTENT.md)): `po/ra
 key and the Czech for each text. The English comes from your own disc:
 
 1. **Dump the game's texts.** Switch on the mod's setting **Developer: write the game's texts**
-   and play: the mod writes `rac1-<disc>.pot` to its data folder, with every help message and
-   menu text when a level loads, and each subtitle as it shows (travel to each planet to get
-   them all). The Czech is off while the dump is on. Keep this file to yourself.
-2. **Make a file to translate.** `python3 czech/tools/po.py work rac1-pal.pot -o work.po` gives a
+   and play: the mod writes `rac1-<disc>.pot` to its data folder, with the help messages and
+   menu texts of each level you load (each planet has some of its own), and each subtitle as it
+   shows. The Czech is off while the dump is on. Keep this file to yourself.
+2. **Add every subtitle.** `python3 czech/tools/scenes.py <your disc's ISO> --extractor
+   <OpenRAC>/extractor -o rac1-pal.pot` reads every scene's subtitles from your own disc into the
+   same file, with the level and scene of each as a comment. It needs an OpenRAC checkout for its
+   disc reader.
+3. **Make a file to translate.** `python3 czech/tools/po.py work rac1-pal.pot -o work.po` gives a
    PO file with the English and the Czech done so far. Translate it in
    [Poedit](https://poedit.net) or any PO editor. Mark a text you are unsure of as *fuzzy*
    (*Needs work*): it is kept but not shown in the game.
-3. **Save it back.** `python3 czech/tools/po.py save work.po` writes the Czech into
+4. **Save it back.** `python3 czech/tools/po.py save work.po` writes the Czech into
    `po/rac1.po`, without the English.
-4. **Check it.** `python3 czech/tools/po.py check --pot rac1-pal.pot` says how much is done, and
+5. **Check it.** `python3 czech/tools/po.py check --pot rac1-pal.pot` says how much is done, and
    finds a text whose tags differ from the English one's or that is much longer than it. Build the
    mod (the repository's README) and its tests also find a letter the font cannot draw.
 
