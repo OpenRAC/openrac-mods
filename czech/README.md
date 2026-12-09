@@ -67,6 +67,10 @@ key and the Czech for each text. The English comes from your own disc:
 **Keys.** `id:523E` is a message id of the PAL v2.00 disc, `line:89ABCDEF` a subtitle by the
 FNV-1a of its English text. One translation serves every disc.
 
+## Other languages
+
+The same code can put the game into any Latin-alphabet language: [HOWTO.md](HOWTO.md).
+
 ## Discs and games
 
 | Game | Discs | |
