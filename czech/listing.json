@@ -1,5 +1,5 @@
 {
-  "description": "Ratchet & Clank in Czech: the menus, the HUD, the vendor, the help messages and the travel scenes' subtitles, with the Czech letters drawn in the game's own font.",
+  "description": "Ratchet & Clank in Czech: menus, HUD, vendor, help messages, every scene's subtitles, the flight and story captions, with the Czech letters drawn in the game's own font. PAL v2.00, PAL v1.00 and NTSC-U. Also a how-to for translating into other languages.",
   "tags": [
     "ui",
     "accessibility"
@@ -15,7 +15,10 @@
   "suggests": [],
   "aliases": [
     "cestina",
-    "czech translation"
+    "čeština",
+    "czech translation",
+    "translation",
+    "localization"
   ],
   "featured": false,
   "media": {
