@@ -1,0 +1,6 @@
+# Czech translation of Ratchet & Clank for OpenRAC's czech mod (README.md).
+# Keys and Czech only: the game's text is never in this file (tools/po.py work adds it).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: cs\n"

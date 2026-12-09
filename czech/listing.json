@@ -1,0 +1,27 @@
+{
+  "description": "Ratchet & Clank in Czech: the menus, the HUD, the vendor, the help messages and the travel scenes' subtitles, with the Czech letters drawn in the game's own font.",
+  "tags": [
+    "ui",
+    "accessibility"
+  ],
+  "impact": [
+    "cosmetic"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/OpenRAC/openrac-mods/issues"
+  },
+  "recommends": [],
+  "suggests": [],
+  "aliases": [
+    "cestina",
+    "czech translation"
+  ],
+  "featured": false,
+  "media": {
+    "icon": null,
+    "banner": null,
+    "screenshots": [],
+    "videos": []
+  }
+}
