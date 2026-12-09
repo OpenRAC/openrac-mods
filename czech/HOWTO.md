@@ -2,7 +2,8 @@
 
 This mod puts the game into Czech. It is also a template: the same code can put the game into any
 language that uses the Latin alphabet. This page says how. [README.md](README.md) says how the
-Czech mod works and how translators use it.
+Czech mod works and how translators use it. An AI agent doing this work reads
+[HOWTO_ai.md](HOWTO_ai.md) too.
 
 ## What you need
 
@@ -20,7 +21,9 @@ Czech mod works and how translators use it.
    `tools/cpp_style.py`.
 5. Rename the namespace `czech` in `src/` and `tests/`, and write your own `listing.json` and
    `README.md`.
-6. Empty `po/rac1.po`: keep only its header, then set `Language:` to your language's code.
+6. Empty `po/rac1.po`: keep its header and set `Language:` to your language's code. Keep the 36
+   `caption:` entries with an empty `msgstr` (section 3 says why); delete every `id:` and `line:`
+   entry.
 
 ## 2. Get the game's texts
 
@@ -39,11 +42,22 @@ Open `rac1-work.po` in Poedit or any PO editor. Then:
 - **Tags:** keep every one, in order: `[CROSS]`, `[SQUARE]` and the other buttons, `{0C}…{08}`
   (a highlighted name) and `{01}` (a line break).
 - **Glossary:** make one before you start, so the same thing gets the same name everywhere.
-- **Labels:** keep menu labels about as short as the English. The boxes do not grow.
+- **Labels:** keep menu labels about as short as the English. The boxes do not grow: Czech
+  "Záznam nápovědy" (Help Log) did not fit, "Záznamy" does.
 - **Save:** `python3 <lang>/tools/po.py save rac1-work.po` writes only the keys and your text to
   `po/rac1.po`. That file is the one you commit.
 - **Check:** `python3 <lang>/tools/po.py check --pot rac1-pal.pot` finds missing tags and lines
   much longer than the English.
+
+**Captions.** Some titles on screen are pictures on the disc, not text, so `texts.py` cannot read
+them and they are not in `rac1-work.po`. OpenRAC draws your text in their place, in the game's
+font, and shrinks it when it is too wide. Translate them in `po/rac1.po` itself (they hold no game
+text, so this is allowed); the Czech mod's `po/rac1.po` shows what each one says:
+
+- `caption:0` to `caption:12` (hex): the caption of the flight to each level, "Planet Novalis".
+  One line.
+- `caption:100` to `caption:110` (hex): the story's captions, "Approaching Planet Veldin...",
+  "(11:47 local time)" and the others. `\n` starts a second line; at most two.
 
 ## 4. Your language's letters
 
@@ -91,6 +105,9 @@ before you start.
 2. Install the package and play with the game set to English.
 3. Look at your letters in the pause menu (Start) and in the help popups. The pause menu's six
    labels are a good place to test new letters: put test words on them and look.
+4. Start a new game: the intro shows the story's captions, and the flight to Novalis its caption
+   and the first subtitles (turn subtitles on in the options).
+5. Run the tests: `ctest --test-dir build -R <lang>`.
 
 ## Rules
 

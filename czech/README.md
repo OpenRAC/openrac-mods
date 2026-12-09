@@ -75,7 +75,8 @@ starts a second line). One translation serves every disc.
 
 ## Other languages
 
-The same code can put the game into any Latin-alphabet language: [HOWTO.md](HOWTO.md).
+The same code can put the game into any Latin-alphabet language: [HOWTO.md](HOWTO.md), and
+[HOWTO_ai.md](HOWTO_ai.md) for an AI agent doing the work.
 
 ## Discs and games
 
