@@ -528,10 +528,16 @@ std::int32_t NgPlusPlus::nanotech_steps(
 
     const int extra = omega_health(omega);
 
-    // Added to the count the game sums into.
+    // Added to the count the game sums into, as far as the HUD's health ring can show: past 80
+    // steps it draws nothing at all (perk_rules.h, kHealthMost). The game adds the boosts after.
     if (extra > 0 && GameView::is_memory(count, sizeof(std::int32_t))) {
         const openrac::Memory memory = m_view.memory();
-        memory.write(count, memory.read<std::int32_t>(count) + extra);
+        const std::int32_t counted = memory.read<std::int32_t>(count);
+        const int fits = omega_health_room(extra, counted, m_view.nanotech_boosts());
+
+        if (fits > 0) {
+            memory.write(count, counted + fits);
+        }
     }
 
     return result;

@@ -198,6 +198,11 @@ inline constexpr std::uint32_t kProgressRaritanium = 0x04u;
 // func_L00_002A4EF8, clamps it and scales each hit by g_player_damage_scale's entry for it).
 inline constexpr std::uint32_t kProgressArmour = 0x20u;
 inline constexpr std::uint32_t kProgressCrystals = 0x22u;
+// The ten nanotech boosts, u8 each, non-zero when found (g_collection_progress_flags, D_001A7A28 on
+// NTSC-U v1.01, D_001A7AB0 on PAL, D_001A7A30 on v2.00): hero_update_collection_progress adds one
+// health step for each after the nanotech levels' steps (rac2-decomp L00_002D3798-g8.c).
+inline constexpr std::uint32_t kProgressBoosts = 0x30u;
+inline constexpr int kNanotechBoosts = 10;
 inline constexpr std::uint32_t kProgressMoonstones = 0x24u;
 
 // The kill streak's multiplier in the save block, u8 (g_bolt_multiplier, D_001A7A32 on NTSC-U:

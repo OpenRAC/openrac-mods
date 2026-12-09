@@ -506,7 +506,10 @@ is pictures on the disc, so the looks are drawn over the paint (OpenRAC 1.25's e
 ### Health from Omega weapons
 
 Ratchet gets one more health step (a nanotech step, as from the game's own orbs) for every **two
-weapons at Omega**, at most 12 steps. The RYNO II counts at Ultima as at Omega.
+weapons at Omega**, at most 12 steps. The RYNO II counts at Ultima as at Omega. The steps never take
+him past 80, the game's own most (4 + the nanotech levels' 66 + the 10 boosts): the HUD's health ring
+lays out 1 to 80 steps only and draws nothing at all past it. So they fill what the nanotech levels
+and boosts have not given yet, and a save already at 80 keeps 80.
 
 ### Tougher enemies each new game
 
@@ -947,7 +950,7 @@ material of 1.24 and the energy material of 1.25 (the addresses are NTSC-U v1.01
 | Space hits | `rac2.combat.post_hit` in a space level: the ship's hits (the shot's owner at its pvars +4, class 4031) times the ship tier and its perks, every enemy ship's divided by its health (the curve, a boss's, an elite's) |
 | Ship tiers | the Ship Shack is the vendor's mode 2 (+0x50 of its state; `shop_build_vendor_list_by_flags`, `func_002F7738`): 0x1C-byte entries at +0x140, count at +0x740. NG++ appends its entry while the list shows (its name and description in the port's text slots 0 and 1); its value is the equipment word's unused bit 21 (`g_equipment_bits`, `0x1A7AF0`), which the game's confirm (`func_L00_00374348`) writes once it has taken the raritanium (the save block +4). NG++ then clears the bit and takes the tier: the book's item 54. The fire rate: the ship's five weapon timers (pvars +0x08, +0x0A, +0xA8 s16, +0x20C, +0x210 s32; `UpdateShipWeapons`) run faster |
 | Ship looks | `moby_material` (energy, interface 1.25; obsidian, 1.24) each tick on the ship's mobys: class 4031 and its parts (4305 to 4325, 4742 to 4744), the hub's hull 3412 and its own shots (4090) |
-| Health | `rac2.player.nanotech_steps`: the game's count of health steps plus one for every two Omega weapons (at most 12) |
+| Health | `rac2.player.nanotech_steps`: the game's count of health steps plus one for every two Omega weapons (at most 12), cut so the count and the boosts found (the save block +0x30, ten bytes) stay within 80, the most the HUD's health ring can lay out (`item_grid_layout`, `func_0034A4E0`) |
 | Armor | the damage share in `rac2.player.take_damage` (the hit times the tier's share, Bounty's included); the armour level is read at `g_player_stats` +0x18; the tier is the book's item 55; the armor vendor's row is added in `rac2.armor_vendor.build_list` (a row of armour 4, so the game's preview loads Carbonox) and bought in `rac2.armor_vendor.buy`; the look is `moby_material_class` with the paint material on Ratchet's class 0, in the world and on the vendor's picture (mod interface 1.34) |
 | Texts | `rac2.text.by_id` (`func_00288FB8`), one resolver for every text: a looked-up id that is a text field of a row the mod names at a tier (the vendor's entry being drawn or named, the level-up line the mod shows, or the row of the one owned tiered weapon that holds it) gets the game's string with the tier's name in it, written into the port's text slots; optional (an OpenRAC without it shows the game's texts) |
 | Off-screen targets | `weapon_ignore_culling` (interface 1.30) for the Zodiac (43) and the Plasma Coil (28), asked once at load unless `offscreen_targets` is off: the port's wrap of the game's target pick (`SelectBestTargetInCone`, `func_002AF580`) counts the enemies not drawn last frame as drawn for those weapons' gun and shots only |
