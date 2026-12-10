@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The Zodiac and the Plasma Coil hit every enemy in their range, on screen or not (README.md,
+// The Zodiac and the Plasma Coil hit every enemy in their range, on screen or not (docs/details.md,
 // "Off-screen enemies"). The game picks those weapons' targets only among the mobys it drew last
 // frame, so the Zodiac's pulse and the Plasma Coil's and Plasma Storm's arcs miss what is behind
 // the camera or off screen: the PS2's view, not a rule of the weapons. Interface 1.30's

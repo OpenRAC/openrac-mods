@@ -15,6 +15,7 @@ void Armour::start() {
     m_material = moby_material_of(m_mod.api());
     m_material_class = material_class_of(m_mod.api());
     m_energy = m_material != nullptr && m_mod.api().api_minor >= kEnergyMinor;
+    m_accent = m_material_class != nullptr && m_mod.api().api_minor >= kPaintAccentMinor;
 
     // What this port lacks, for a player's log.
     if (m_material_class == nullptr) {
@@ -39,7 +40,7 @@ void Armour::buy() {
         "purchase: armour tier " + std::to_string(before) + " -> " + std::to_string(own_tier())
     );
     const std::string text = armour_name(own_tier());
-    m_mod.api().play_notice(m_mod.handle(), text.c_str());
+    m_view.notice(text);
 }
 
 void Armour::hurt(std::int32_t amount) {
@@ -61,7 +62,7 @@ void Armour::hurt(std::int32_t amount) {
         m_last_stand_ready =
             m_tick + static_cast<std::uint32_t>(m_view.ticks(perk.last_stand_ticks));
         m_mod.info("last stand: the armour kept Ratchet at 1 point");
-        m_mod.api().play_notice(m_mod.handle(), "Last stand!");
+        m_view.notice("Last stand!");
     }
 }
 
@@ -77,7 +78,7 @@ std::int32_t Armour::spare(std::int32_t points) {
 
     m_last_stand_ready = m_tick + static_cast<std::uint32_t>(m_view.ticks(perk.last_stand_ticks));
     m_mod.info("last stand: the armour kept Ratchet at 1 point");
-    m_mod.api().play_notice(m_mod.handle(), "Last stand!");
+    m_view.notice("Last stand!");
     return health - 1;
 }
 
@@ -89,7 +90,15 @@ std::optional<Armour::Look> Armour::look_of(int tier, std::uint32_t tick) const 
         return std::nullopt;
     }
 
-    return Look{paint_at(armour_paint_level(tier)), *rgb};
+    const int level = armour_paint_level(tier);
+    const std::optional<std::uint32_t> accent = armour_accent(tier, m_view.sixtieths(tick));
+
+    // A port with the accent: the visor and lamps in the tier's own accent, the suit in its colour.
+    if (m_accent && accent) {
+        return Look{paint_accent_at(level, *accent), *rgb};
+    }
+
+    return Look{paint_at(level), *rgb};
 }
 
 void Armour::paint(

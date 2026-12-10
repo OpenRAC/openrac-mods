@@ -1,0 +1,55 @@
+{
+  "id": "rac2-dead-aim",
+  "repo": "https://github.com/gytdoo/rac2-dead-aim",
+  "path": "",
+  "tags": [
+    "controls",
+    "camera",
+    "gameplay",
+    "qol"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/gytdoo/rac2-dead-aim/issues",
+    "docs": "https://github.com/gytdoo/rac2-dead-aim#readme"
+  },
+  "media": {
+    "videos": [
+      {
+        "youtube": "_hLd2oR6oQk",
+        "caption": "Trailer"
+      }
+    ],
+    "icon": "index/media/rac2-dead-aim/a914d7bfe03d.png",
+    "banner": "index/media/rac2-dead-aim/527df2b76308.png",
+    "screenshots": [
+      {
+        "src": "index/media/rac2-dead-aim/4b5c8bebceca.png",
+        "caption": "Standard and Modern side by side: the free camera, with each weapon's own crosshair"
+      },
+      {
+        "src": "index/media/rac2-dead-aim/26ea71f17823.png",
+        "caption": "Pause > Options > Dead Aim, in the game's own look: lock-strafe, Crouch Behavior, your buttons (L3 too), Hold and Toggle actions, Auto Gadgets"
+      },
+      {
+        "src": "index/media/rac2-dead-aim/6024aa23efe6.png",
+        "caption": "The Camera tab: each setting previewed live, here Aim Assist slowing the stick on a target"
+      },
+      {
+        "src": "index/media/rac2-dead-aim/6fa655999892.png",
+        "caption": "Joba's arena drum: the Modern camera up the walls, and shots land on the crosshair round the curve"
+      },
+      {
+        "src": "index/media/rac2-dead-aim/8122d4ea9817.jpeg",
+        "caption": "First person on the planetoids: level with the ground, firing where you aim"
+      },
+      {
+        "src": "index/media/rac2-dead-aim/bbb1b5b17c97.png",
+        "caption": "Auto Gadgets (adapted from Joebannerlord's): Fire at a bomb, the Tractor Beam carries it, then your weapon is back"
+      }
+    ]
+  }
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 the OpenRAC contributors
 //
-// The ship's looks (README.md, "The ship"): the ship glows in its weapon tier's colour, or in a
+// The ship's looks (docs/details.md, "The ship"): the ship glows in its weapon tier's colour, or in a
 // look the "ship_look" setting picks, each unlocked by a tier: energy paints of one colour, a
 // prismatic one and obsidian. Drawn with OpenRAC's moby_material (interface 1.25's energy, 1.24's
 // obsidian) on the ship's mobys: the one the player flies in space (class 4031) and its parts

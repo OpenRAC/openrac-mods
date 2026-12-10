@@ -1,0 +1,30 @@
+{
+  "id": "rac2-levitator-pack",
+  "repo": "https://github.com/slimcognitohimself/slim-gc-levitator-pack",
+  "path": "",
+  "description": "Adds the Levitator to the Gadgets screen's Back Packs as a third slot once you own it! (Functions as a reskin of the Thruster Pack.)",
+  "tags": [
+    "cosmetic",
+    "ui"
+  ],
+  "impact": [
+    "cosmetic"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "discord": "https://discord.com/channels/1552943308412686476/1577095088410988584"
+  },
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/rac2-levitator-pack/f5c0c376154b.png"
+      },
+      {
+        "src": "index/media/rac2-levitator-pack/a4fffec99e17.png"
+      },
+      {
+        "src": "index/media/rac2-levitator-pack/9a9e7568c443.png"
+      }
+    ]
+  }
+}

@@ -44,6 +44,13 @@ class Fixture:
         self.routes[url] = {"file": name, **extra}
         (self.dir / "routes.json").write_text(json.dumps(self.routes))
 
+    def raw(self, url, text):
+        name = f"extra/{len(self.routes)}.md"
+        (self.dir / "extra").mkdir(exist_ok=True)
+        (self.dir / name).write_text(text)
+        self.routes[url] = name
+        (self.dir / "routes.json").write_text(json.dumps(self.routes))
+
     def edit(self, rel, change):
         path = self.repo / rel
         d = json.loads(path.read_text()) if path.exists() else {}
@@ -63,6 +70,15 @@ def mod(index, mid):
     return next(m for m in index["mods"] if m["id"] == mid)
 
 
+# Settings for button-swap's manifest, for the packs' values.
+SETTINGS = [
+    {"key": "layout", "name": "Layout", "type": "choice", "default": "normal",
+     "choices": [{"value": "normal", "name": "Normal"}, {"value": "swapped", "name": "Swapped"}]},
+    {"key": "hold", "name": "Hold", "type": "bool", "default": False},
+    {"key": "speed", "name": "Speed", "type": "int", "default": 1, "min": 0, "max": 5},
+]
+
+
 class Builder(unittest.TestCase):
     def setUp(self):
         self.fx = Fixture()
@@ -76,13 +92,13 @@ class Builder(unittest.TestCase):
         self.assertEqual([m["id"] for m in index["mods"]],
                          ["button-swap", "camera-base", "ext-hud", "lock-strafe", "starter-pack"])
         ls = mod(index, "lock-strafe")
-        self.assertEqual([v["version"] for v in ls["versions"]], ["2.0.0-beta.1", "1.1.0", "1.0.0"])
+        self.assertEqual([v["version"] for v in ls["versions"]], ["2.0.0-beta.1", "1.1.0"])
         self.assertEqual((ls["type"], ls["path"], ls["featured"]), ("native", "lock-strafe", True))
         self.assertEqual(ls["recommends"], ["camera-base"])
         self.assertEqual(ls["suggests"], ["ext-hud"])
         self.assertLessEqual(len(ls["description"]), 300)
         self.assertEqual(ls["readme"], "# Lock-strafe\n\nStrafe as in the later games.\n")
-        self.assertEqual(ls["created"], "2026-09-01T12:00:00Z")
+        self.assertEqual(ls["created"], min(v["released"] for v in ls["versions"]))
         self.assertEqual(ls["updated"], "2026-10-20T12:00:00Z")
         self.assertEqual(ls["links"], {"bugs": "https://github.com/OpenRAC/openrac-mods/issues",
                                        "discord": "https://discord.gg/example"})
@@ -111,10 +127,32 @@ class Builder(unittest.TestCase):
         pack = mod(index, "starter-pack")
         self.assertEqual((pack["type"], pack["versions"][0]["tag"], pack["versions"][0]["platforms"]), ("pack", "", {}))
 
+    def test_pack_downloads_from_its_own_files(self):
+        api = "https://api.github.com/repos/OpenRAC/openrac-mods/releases?per_page=100&page=1"
+        route = self.fx.routes[api]
+        rels = json.loads((self.fx.dir / (route["file"] if isinstance(route, dict) else route)).read_text())
+        rels.append({"tag_name": b.INDEX_TAG, "draft": False, "prerelease": True, "assets": [
+            {"name": "pack-starter-pack-1.0.0.json", "download_count": 7},
+            {"name": "pack-starter-pack-0.9.0.json", "download_count": 3},
+            {"name": "details-starter-pack.json", "download_count": 50}]})
+        self.fx.route(api, rels)
+        out = Path(tempfile.mkdtemp())
+        try:
+            index, _, _ = self.fx.build(out=out)
+            pack = mod(index, "starter-pack")
+            self.assertEqual(pack["downloads"], 10)
+            name = pack["versions"][0]["file"]
+            self.assertEqual(name, f"pack-starter-pack-{pack['versions'][0]['version']}.json")
+            got = json.loads((out / "packs" / name).read_text())
+            self.assertEqual([r["id"] for r in got["requires"]], [r["id"] for r in pack["versions"][0]["requires"]])
+            self.assertNotIn("file", mod(index, "button-swap")["versions"][0])
+        finally:
+            shutil.rmtree(out)
+
     def test_prerelease_from_flag_and_suffix(self):
         index, _, _ = self.fx.build()
         ls = {v["version"]: v["prerelease"] for v in mod(index, "lock-strafe")["versions"]}
-        self.assertEqual(ls, {"2.0.0-beta.1": True, "1.1.0": False, "1.0.0": False})
+        self.assertEqual(ls, {"2.0.0-beta.1": True, "1.1.0": False})
         bs = {v["version"]: v["prerelease"] for v in mod(index, "button-swap")["versions"]}
         self.assertEqual(bs, {"1.1.0": True, "1.0.0": False})
 
@@ -166,7 +204,7 @@ class Builder(unittest.TestCase):
         index, errors, warnings = self.fx.build()
         self.assertEqual(errors, [])
         versions = mod(index, "lock-strafe")["versions"]
-        self.assertEqual([v["version"] for v in versions], ["2.0.0-beta.1", "1.2.0", "1.1.0", "1.0.0"])
+        self.assertEqual([v["version"] for v in versions], ["2.0.0-beta.1", "1.2.0", "1.1.0"])
         self.assertEqual(versions[1], old)
         self.assertTrue(any("kept the last good one" in w for w in warnings))
 
@@ -247,6 +285,63 @@ class Builder(unittest.TestCase):
         self.assertIs(mod(index, "button-swap")["aiAssisted"], True)
         self.assertNotIn("aiAssisted", mod(index, "lock-strafe"))  # same repository, not stated
 
+    def test_readme_file_is_the_page(self):
+        self.fx.edit("index/ext-hud.json", lambda d: d.update(readmeFile="HUB.md"))
+        self.fx.edit("lock-strafe/listing.json", lambda d: d.update(readmeFile="docs/PLAYERS.md"))
+        self.fx.raw("https://raw.githubusercontent.com/someone/ext-hud/v0.2.0/HUB.md", "# Extra HUD for players\n")
+        self.fx.raw("https://raw.githubusercontent.com/OpenRAC/openrac-mods/lock-strafe-v2.0.0-beta.1/"
+                    "lock-strafe/docs/PLAYERS.md", "# Lock-strafe for players\n")
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertEqual(mod(index, "ext-hud")["readme"], "# Extra HUD for players\n")
+        self.assertEqual(mod(index, "lock-strafe")["readme"], "# Lock-strafe for players\n")
+        self.assertFalse(any("the page shows README.md" in w for w in warnings), warnings)
+        # The record names the file the text came from, as the listing gave it (from the mod's folder).
+        self.assertEqual(mod(index, "ext-hud")["readmeFile"], "HUB.md")
+        self.assertEqual(mod(index, "lock-strafe")["readmeFile"], "docs/PLAYERS.md")
+        self.assertEqual(mod(index, "button-swap")["readmeFile"], "README.md")
+        self.assertEqual(b.validate_index(index), [])
+
+    def test_readme_file_missing_falls_back_to_readme(self):
+        self.fx.edit("index/ext-hud.json", lambda d: d.update(readmeFile="HUB.md"))
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertEqual(mod(index, "ext-hud")["readme"], "# Extra HUD\n")
+        self.assertIn("ext-hud: no HUB.md at v0.2.0; the page shows README.md", warnings)
+        self.assertEqual(mod(index, "ext-hud")["readmeFile"], "README.md")
+
+    def test_readme_file_recorded_for_every_mod_but_packs(self):
+        index, errors, _ = self.fx.build()
+        self.assertEqual(errors, [])
+        for m in index["mods"]:
+            if m["type"] == "pack":
+                self.assertNotIn("readmeFile", m, m["id"])  # a pack's readme is its entry's own text
+            else:
+                self.assertEqual(m["readmeFile"], "README.md", m["id"])
+
+    def test_without_readme_file_only_readme_is_read(self):
+        pages = [u for u in self._seen() if u.startswith("https://raw.githubusercontent.com/") and u.endswith(".md")]
+        self.assertEqual(sorted(pages), [
+            "https://raw.githubusercontent.com/OpenRAC/openrac-mods/button-swap-v1.1.0/button-swap/README.md",
+            "https://raw.githubusercontent.com/OpenRAC/openrac-mods/camera-base-v1.0.0/camera-data/README.md",
+            "https://raw.githubusercontent.com/OpenRAC/openrac-mods/lock-strafe-v2.0.0-beta.1/lock-strafe/README.md",
+            "https://raw.githubusercontent.com/someone/ext-hud/v0.2.0/README.md"])
+
+    def test_bad_readme_file_refused(self):
+        for value in ("../x.md", "docs/../../x.md", "/HUB.md", "HUB.txt", "HUB", "https://x/HUB.md", "a\\b.md", "", 3):
+            fx = Fixture()
+            try:
+                fx.edit("index/ext-hud.json", lambda d: d.update(readmeFile=value))
+                _, errors, _ = fx.build(check=True)
+                self.assertTrue(any("readmeFile" in e for e in errors), (value, errors))
+            finally:
+                fx.close()
+
+    def test_pack_readme_file_refused(self):
+        self.fx.edit("index/starter-pack.json", lambda d: d.update(readmeFile="HUB.md"))
+        _, errors, _ = self.fx.build(check=True)
+        self.assertTrue(any("readmeFile" in e for e in errors), errors)
+
     def test_bad_ids_and_lists_refused(self):
         for change, needle in ((lambda d: d.update(tags=["gameplay", "bogus"]), "tags"),
                                (lambda d: d.update(impact=["safe"]), "impact"),
@@ -274,6 +369,150 @@ class Builder(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertNotIn("starter-pack", [m["id"] for m in index["mods"]])
         self.assertTrue(any("no-such-mod" in w for w in warnings))
+
+    def test_conflict_with_unlisted_mod_keeps_version(self):
+        def version(requires=(), conflicts=()):
+            return {"version": "1.0.0", "requires": list(requires), "conflicts": list(conflicts)}
+        mods = {"a": {"versions": [version(conflicts=[{"id": "b"}, {"id": "no-such-mod"}])]},
+                "b": {"versions": [version()]},
+                "c": {"versions": [version(requires=[{"id": "gone"}])]},
+                "d": {"versions": [version(conflicts=[{"id": "c"}])]}}
+        warnings = []
+        b.check_dependencies(mods, warnings.append)
+        self.assertEqual(sorted(mods), ["a", "b", "d"])
+        # Kept: a player may still have a delisted mod installed.
+        self.assertEqual(mods["a"]["versions"][0]["conflicts"], [{"id": "b"}, {"id": "no-such-mod"}])
+        self.assertEqual(mods["d"]["versions"][0]["conflicts"], [{"id": "c"}])
+
+    def test_conflict_ids_checked_for_shape_only(self):
+        index, _, _ = self.fx.build()
+        v = mod(index, "lock-strafe")["versions"][0]
+        v["conflicts"] = [{"id": "delisted-mod"}]
+        self.assertEqual(b.validate_index(index), [])
+        v["conflicts"] = [{"id": "Bad Id"}]
+        self.assertTrue(any("bad id" in e for e in b.validate_index(index)))
+
+    # An author's own repo must not stop the hourly build for every other mod.
+
+    def head(self, data):
+        (self.fx.dir / "raw/ext-hud/HEAD/openrac-mod.json").write_bytes(data)
+
+    def test_broken_head_keeps_last_listing(self):
+        good, _, _ = self.fx.build()
+        self.fx.route(b.MEDIA_BASE + "index.json", good)
+        for data in (b"[]", b"null", b"{", b'{"id": "other"}', json.dumps(
+                {"id": "ext-hud", "version": "0.2.0", "api": "1.2", "conflicts": [{"id": "Bad Id"}]}).encode()):
+            self.head(data)
+            index, errors, warnings = self.fx.build()
+            self.assertEqual(errors, [], data)
+            self.assertEqual(mod(index, "ext-hud"), mod(good, "ext-hud"), data)
+            self.assertTrue(any(w.startswith("index/ext-hud.json: ") and w.endswith("kept its last listing")
+                                for w in warnings), (data, warnings))
+            self.assertEqual(b.validate_index(index), [])
+            _, errors, _ = self.fx.build(check=True)
+            self.assertTrue(any(e.startswith("index/ext-hud.json: ") for e in errors), (data, errors))
+
+    def test_broken_head_of_new_mod_not_listed(self):
+        self.head(b"[]")
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertNotIn("ext-hud", [m["id"] for m in index["mods"]])
+        self.assertIn("index/ext-hud.json: openrac-mod.json is not an object; not listed", warnings)
+
+    def test_release_manifest_not_an_object_skips_version(self):
+        for data in (b"[]", b'"x"', b"null"):
+            (self.fx.dir / "raw/ext-hud/v0.2.0/openrac-mod.json").write_bytes(data)
+            index, errors, warnings = self.fx.build()
+            self.assertEqual(errors, [])
+            self.assertIn("ext-hud: skipped v0.2.0: v0.2.0: openrac-mod.json is not an object", warnings)
+
+    def test_requires_itself_drops_version_not_index(self):
+        path = self.fx.dir / "raw/ext-hud/v0.2.0/openrac-mod.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), requires=[{"id": "ext-hud"}])))
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertNotIn("ext-hud", [m["id"] for m in index["mods"]])
+        self.assertIn("lock-strafe", [m["id"] for m in index["mods"]])
+        self.assertIn("dependency cycle: ext-hud -> ext-hud", warnings)
+        _, errors, _ = self.fx.build(check=True)
+        self.assertIn("dependency cycle: ext-hud -> ext-hud", errors)
+
+    def test_cycle_between_mods_breaks_only_the_cycle(self):
+        def version(v, requires=()):
+            return {"version": v, "requires": [{"id": r} for r in requires], "conflicts": []}
+        mods = {"a": {"versions": [version("2.0.0", ["b"]), version("1.0.0")]},
+                "b": {"versions": [version("1.0.0", ["a"])]},
+                "c": {"versions": [version("1.0.0", ["b"])]}}
+        self.assertEqual(b.find_cycle(mods), ["a", "b", "a"])
+        reported, warnings = [], []
+        b.break_cycles(mods, reported.append, warnings.append)
+        self.assertEqual(reported, ["dependency cycle: a -> b -> a"])
+        # a keeps 1.0.0; b and c, which only had versions in or after the cycle, are gone.
+        self.assertEqual({m: [v["version"] for v in x["versions"]] for m, x in mods.items()}, {"a": ["1.0.0"]})
+
+    def test_type_follows_the_newest_release(self):
+        path = self.fx.dir / "raw/ext-hud/v0.2.0/openrac-mod.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), format=1)))  # a data mod now
+        index, errors, _ = self.fx.build()
+        self.assertEqual(errors, [])
+        m = mod(index, "ext-hud")
+        self.assertEqual((m["type"], m["versions"][0]["api"]), ("data", None))
+        self.assertEqual(b.validate_index(index), [])
+
+    def test_archive_too_large_to_scan_is_held(self):
+        hold = {"cache": {}, "scans": 5}
+        v = {"tag": "v1.0.0", "platforms": {"linux-x86_64": {"asset": "x.zip", "sha256": "0" * 64,
+                                                             "size": b.SCAN_LIMIT + 1}}}
+        got = b.version_scan({"id": "big", "repo": "https://github.com/a/big"}, v, None, hold)
+        self.assertEqual(got, ([], [b.TOO_BIG]))
+        self.assertEqual(hold["scans"], 5)  # nothing downloaded, nothing spent
+        self.assertEqual(hold["cache"]["big@v1.0.0"]["danger"], [b.TOO_BIG])
+
+    def test_pack_settings_checked_against_the_manifest(self):
+        self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
+
+        def values(d):
+            d["versions"][0]["requires"][0]["settings"] = {"anything": 1}
+            d["versions"][0]["requires"][1]["settings"] = {"layout": "swapped", "hold": True, "speed": 9,
+                                                           "nope": "x"}
+        self.fx.edit("index/starter-pack.json", values)
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        lock, swap = mod(index, "starter-pack")["versions"][0]["requires"]
+        self.assertEqual(lock, {"id": "lock-strafe", "version": ">=1.1.0"})
+        self.assertEqual(swap, {"id": "button-swap", "settings": {"layout": "swapped", "hold": True}})
+        for line in ("starter-pack: 1.0.0: setting lock-strafe.anything dropped: the mod has no such setting",
+                     "starter-pack: 1.0.0: setting button-swap.speed dropped: 9 is not a value of this int setting",
+                     "starter-pack: 1.0.0: setting button-swap.nope dropped: the mod has no such setting"):
+            self.assertIn(line, warnings)
+        self.assertEqual(b.validate_index(index), [])
+
+    def test_pack_settings_malformed_refused(self):
+        for values in ({"Bad-Key": 1}, {"k": [1]}, {"k": None}, {"k": "x" * 201}, [1], {"k": float("nan")}):
+            fx = Fixture()
+            try:
+                fx.edit("index/starter-pack.json", lambda d: d["versions"][0]["requires"][1].update(settings=values))
+                _, errors, _ = fx.build(check=True)
+                self.assertTrue(any("starter-pack" in e and "setting" in e for e in errors), (values, errors))
+            finally:
+                fx.close()
+        self.fx.edit("index/starter-pack.json", lambda d: d["versions"][0]["requires"].append({"id": "button-swap"}))
+        _, errors, _ = self.fx.build(check=True)
+        self.assertTrue(any("twice" in e for e in errors), errors)
+
+    def test_settings_only_on_a_packs_requires(self):
+        self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
+        self.fx.edit("index/starter-pack.json",
+                     lambda d: d["versions"][0]["requires"][1].update(settings={"layout": "swapped"}))
+        index, _, _ = self.fx.build()
+        ix = json.loads(json.dumps(index))
+        self.assertEqual(b.validate_index(ix), [])
+        lock = mod(ix, "lock-strafe")
+        lock["versions"][0]["requires"] = [{"id": "button-swap", "settings": {"layout": "swapped"}}]
+        mod(ix, "starter-pack")["versions"][0]["requires"][1]["settings"] = {"layout": ["x"]}
+        errs = b.validate_index(ix)
+        self.assertTrue(any("lock-strafe" in e and "bad settings" in e for e in errs), errs)
+        self.assertTrue(any("starter-pack" in e and "bad settings" in e for e in errs), errs)
 
     def test_cycle_refused(self):
         (self.fx.repo / "index/pack-b.json").write_text(json.dumps({
@@ -325,6 +564,27 @@ class Builder(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("5 mods", stdout.getvalue())
 
+    def test_revoked_version_is_omitted_but_mod_stays_listed(self):
+        self.fx.edit("index/revoked.json", lambda d: d.append({
+            "id": "lock-strafe",
+            "versions": ["2.0.0-beta.1"],
+            "reason": "test revoke",
+        }))
+
+        index, errors, _ = self.fx.build()
+
+        self.assertEqual(errors, [])
+        lock_strafe = mod(index, "lock-strafe")
+        versions = [v["version"] for v in lock_strafe["versions"]]
+
+        # 1.0.0 is already revoked in the fixture; 1.1.0 must remain available.
+        self.assertEqual(versions, ["1.1.0"])
+        self.assertNotIn("2.0.0-beta.1", versions)
+        self.assertNotIn("held", lock_strafe)
+        self.assertTrue(any(
+            r["id"] == "lock-strafe" and "2.0.0-beta.1" in r["versions"]
+            for r in index["revoked"]
+        ))
 
 class Contract(unittest.TestCase):
     """The output has the shape of INDEX_FORMAT (and of the shared fixture)."""
@@ -343,12 +603,15 @@ class Contract(unittest.TestCase):
         self.assertEqual(list(index), list(shared))
         self.assertEqual(index["tags"], shared["tags"])
         mod_keys = set(shared["mods"][0])
-        ver_keys = set(shared["mods"][0]["versions"][0])
+        ver_keys = {k for sm in shared["mods"] for sv in sm["versions"] for k in sv}
         for m in index["mods"]:
-            self.assertLessEqual(set(m), mod_keys | {"discussion"}, m["id"])
-            self.assertLessEqual(mod_keys - set(m), {"license", "homepage"}, m["id"])
+            self.assertLessEqual(set(m), mod_keys | {"discussion", "held", "unreachable"}, m["id"])
+            optional = {"license", "homepage"} | ({"readmeFile"} if m["type"] == "pack" else set())
+            self.assertLessEqual(mod_keys - set(m), optional, m["id"])
             for v in m["versions"]:
-                self.assertEqual(set(v), ver_keys, m["id"])
+                # scan and built: native versions only
+                self.assertLessEqual(set(v), ver_keys, m["id"])
+                self.assertLessEqual(ver_keys - set(v), {"scan", "built", "file"}, m["id"])
         json.dumps(index, allow_nan=False)
 
     def test_validate_catches_breakage(self):
@@ -358,6 +621,16 @@ class Contract(unittest.TestCase):
         errs = b.validate_index(ix)
         self.assertTrue(any("sorted" in e for e in errs))
         self.assertTrue(any("platform amiga" in e for e in errs))
+
+    def test_validate_checks_readme_file(self):
+        for bad in ("../README.md", "/README.md", "HUB.txt", "", 3):
+            ix = json.loads(SHARED.read_text())
+            ix["mods"][0]["readmeFile"] = bad
+            self.assertTrue(any("readmeFile" in e for e in b.validate_index(ix)), bad)
+        ix = json.loads(SHARED.read_text())
+        pack = next(m for m in ix["mods"] if m["type"] == "pack")
+        pack["readmeFile"] = "README.md"
+        self.assertTrue(any("readmeFile" in e for e in b.validate_index(ix)))
 
 
 class Retry(unittest.TestCase):
@@ -433,8 +706,11 @@ class Schema(unittest.TestCase):
             return [] if len(ok) == 1 else [f"{path}: matches {len(ok)} of oneOf"]
         errs = []
         t = s.get("type")
-        types = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
-        if t and not isinstance(value, types[t]):
+        types = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None),
+                 "number": (int, float)}
+        wanted = t if isinstance(t, list) else [t] if t else []
+        is_a = [k for k in wanted if isinstance(value, types[k]) and not (k == "number" and isinstance(value, bool))]
+        if wanted and not is_a:
             return [f"{path}: not {t}"]
         if "enum" in s and value not in s["enum"]:
             errs.append(f"{path}: {value!r} not in enum")
@@ -485,11 +761,27 @@ class Schema(unittest.TestCase):
         with self.assertRaises(b.EntryError):
             b.check_listing(bad, "x")
 
+    def test_schema_and_builder_agree_on_readme_file(self):
+        for value in ("HUB.md", "docs/PLAYERS.md"):
+            self.assertEqual(self.check({"readmeFile": value}, self.schema), [], value)
+            b.check_listing({"readmeFile": value}, "x")
+        for value in ("../x.md", "docs/../../x.md", "/HUB.md", "HUB.txt", "https://x/HUB.md", "a\\b.md", ""):
+            self.assertTrue(self.check({"readmeFile": value}, self.schema), value)
+            with self.assertRaises(b.EntryError):
+                b.check_listing({"readmeFile": value}, "x")
+
+    def test_pack_settings_follow_schema(self):
+        entry = json.loads((FIXTURE / "repo" / "index" / "starter-pack.json").read_text())
+        entry["versions"][0]["requires"][1]["settings"] = {"layout": "swapped", "hold": True, "speed": 2.5}
+        self.assertEqual(self.check(entry, self.schema), [])
+        entry["versions"][0]["requires"][1]["settings"] = {"layout": ["swapped"]}
+        self.assertTrue(self.check(entry, self.schema))
+
     def test_repo_entries_load(self):
         entries, errors = b.load_entries(ROOT)
         self.assertEqual(errors, [])
         self.assertGreaterEqual(len(entries), 11)
-        self.assertEqual(b.load_revoked(ROOT), [])
+        self.assertIsInstance(b.load_revoked(ROOT), list)
 
 
 class Workflow(unittest.TestCase):

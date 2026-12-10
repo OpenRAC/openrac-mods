@@ -8,8 +8,8 @@ files, its listing (text, pictures, videos) and anything it downloads.
 
 - **Game files.** Nothing from a Ratchet & Clank disc or from the game itself:
   code, data, text, pictures, sounds, models or levels, whole or in part. A
-  data pack is built by the tools from the player's own disc; it never ships
-  the disc's bytes.
+  data pack or a map is built by the tools from the player's own disc; it
+  never ships the disc's bytes.
 - **Re-uploads.** Someone else's mod without their permission. A fork the
   licence allows is fine; say what it is based on.
 - **Malware and hidden behaviour.** Anything that harms the player's computer,
@@ -17,6 +17,16 @@ files, its listing (text, pictures, videos) and anything it downloads.
   obfuscated or packed native code.
 - **NSFW content** in the mod or its listing, and harassment in listings or
   comments.
+
+## What OpenRAC checks
+
+Every mod shows a label: **OpenRAC** (made in this repository, its code reviewed),
+**Verified** (a maintainer looked at it when it was added), **Trusted author**
+(from an author on the maintainers' list, not checked by a person) or **Not
+checked**. Every new native version is scanned by a machine; a dangerous
+finding hides the mod until a maintainer looks at it. OpenRAC takes no
+responsibility for what any mod does, checked or not: players install mods at
+their own risk.
 
 ## Reporting a mod
 

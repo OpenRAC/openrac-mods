@@ -6,10 +6,13 @@
     python3 tools/submit_bot.py check   --event FILE --out DIR   # read-only: checks, files to change
     python3 tools/submit_bot.py apply   --event FILE --result DIR  # write: branch, PR, the comment
     python3 tools/submit_bot.py approve --event FILE             # a maintainer's `approved` label
-    python3 tools/submit_bot.py review  --file out/review.json   # review issues for held versions
+    python3 tools/submit_bot.py approve --event FILE             # `cleared` / `revoke` on a held issue
+    python3 tools/submit_bot.py review  --file out/review.json   # review issues (policy review "approve")
+    python3 tools/submit_bot.py held    --file out/held.json     # held issues: the scan found something
     python3 tools/submit_bot.py discussions --index out/index.json  # one Discussion per mod
 
-Forms (by label): mod-submission, listing-update, mod-removal, mod-revoke (maintainers only).
+Forms (by label): mod-submission, mod-removal, mod-revoke (maintainers only). listing-update has no
+form any more (authors keep their listing in openrac-listing.json); issues that have it still work.
 The issue text is read from the event file only and is never run: it goes into files, JSON and
 command arguments, not into a shell. Stdlib only, plus `git` and `gh` for the write steps.
 """
@@ -30,9 +33,11 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import alert  # noqa: E402
 import binary_scan  # noqa: E402
 import build_index as b  # noqa: E402
 import media  # noqa: E402
+import trust  # noqa: E402
 
 
 # Who the bot's commits are by: openrac-bot, set by the workflow from its GitHub App (its avatar shows
@@ -47,19 +52,27 @@ MARKER = "<!-- openrac-listing-bot -->"
 SITE = "https://openrac.dev/mods/"
 WRITERS = {"admin", "maintain", "write"}
 MAINTAIN = {"admin", "maintain"}
+MAX_OPEN_SUBMISSIONS = 3
 ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9A-Za-z-]+")
 
 # Each form's headings (the templates' labels) to field ids.
 COMMON = {"Short description": "description", "Tags": "tags", "Impact": "impact", "AI assistance": "ai",
           "Bug tracker": "bugs",
-          "Discord": "discord", "Docs": "docs", "YouTube video": "video", "Screenshots": "screenshots"}
+          "Discord": "discord", "Docs": "docs", "Mod page file": "page", "YouTube video": "video",
+          "Screenshots": "screenshots"}
 FORMS = {
     "mod-submission": {"Kind": "kind", "Repository": "repo", "Mod ids": "mods", "Modpack name": "name",
-                       **COMMON, "Content rules": "rules"},
+                       "Modpack settings": "settings", **COMMON, "Content rules": "rules"},
     "listing-update": {"Mod id": "mod", **COMMON},
     "mod-removal": {"Mod id": "mod", "Reason": "reason"},
     "mod-revoke": {"Mod id": "mod", "Versions": "versions", "Reason": "reason"},
 }
+# The forms' title prefixes. A form's label is lost when the label is missing in the repository, so
+# the title still says which form it is.
+FORM_TITLES = {"submit:": "mod-submission", "remove:": "mod-removal", "revoke:": "mod-revoke"}
+# Labels the forms and the bot use. The bot creates a missing one.
+LABELS = {"mod-submission": "0e8a16", "mod-removal": "b60205", "mod-revoke": "b60205", "mod-review": "fbca04",
+          "approved": "0e8a16", "held": "d93f0b", "cleared": "0e8a16", "revoke": "b60205"}
 
 
 class Unexpected(Exception):
@@ -119,6 +132,38 @@ def pictures(text: str) -> tuple[list[tuple[str, str]], list[str]]:
     return found, bad
 
 
+SETTING_LINE = re.compile(r"^([a-z0-9]+(?:-[a-z0-9]+)*)\.([a-z0-9_]+)\s*=\s*(\S(?:.*\S)?)\s*$")
+
+
+def setting_lines(text: str) -> tuple[dict[str, dict], list[str]]:
+    """The modpack settings field's `mod-id.key = value` lines as {mod id: {key: value}}, and the
+    lines that are not. A value is true or false, a number, or text (quoted to keep "true" text)."""
+    out: dict[str, dict] = {}
+    bad = []
+    for n, line in enumerate((text or "").split("\n"), 1):
+        line = line.strip()
+        if not line:
+            continue
+        m = SETTING_LINE.match(line)
+        if not m:
+            bad.append(f"line {n}")
+            continue
+        out.setdefault(m.group(1), {})[m.group(2)] = setting_value(m.group(3))
+    return out, bad
+
+
+def setting_value(text: str):
+    if text in ("true", "false"):
+        return text == "true"
+    if re.fullmatch(r"-?\d+", text):
+        return int(text)
+    if re.fullmatch(r"-?\d+\.\d+", text):
+        return float(text)
+    if len(text) >= 2 and text[0] == text[-1] == '"':
+        return text[1:-1]
+    return text
+
+
 def slug(name: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
     return s[:b.MAX_ID].strip("-")
@@ -138,6 +183,7 @@ class Bot:
         self.root, self.http, self.now = Path(root), http, now
         self.gh = b.GitHub(http)
         self.vips = vips  # a vips runner for the media table's output sizes, or None
+        self.author_id = None  # the issue author's GitHub user id
         self.items: list[dict] = []
         self.media_rows: list[dict] = []
         self.changed: list[str] = []
@@ -232,6 +278,8 @@ class Bot:
                 links[key] = form[key].strip()
         if links:
             listing["links"] = links
+        if form.get("page"):
+            listing["readmeFile"] = form["page"].strip()
         m = dict(listing.get("media", {}))
         if form.get("video"):
             try:
@@ -314,14 +362,15 @@ class Bot:
         """The whole index checked with the change in place; this entry's problems become items."""
         review: list = []
         logged: list[str] = []
+        listed: set = set()
         index, errors, warnings = b.build(self.root, self.http, self.now, None, True, log=logged.append,
-                                          review=review)
+                                          review=review, listed=listed)
         mine = [e for e in errors if (where and where in e) or re.search(rf"\b{re.escape(mid)}\b", e)]
         self.item(not mine, "The index builds with this entry",
                   "; ".join(md(e) for e in mine[:3]) or "")
         held = [r for r in review if r["id"] == mid]
         skipped = [w.removeprefix(f"{mid}: skipped ") for w in logged if w.startswith(f"{mid}: skipped ")]
-        return {"index": index, "held": held, "skipped": skipped}
+        return {"index": index, "held": held, "skipped": skipped, "logged": logged, "listed": listed}
 
     def newest_release_usable(self, owner: str, repo: str, mid: str, skipped: list[str]) -> None:
         """The build leaves a broken release out and lists an older one: say so, or the author is
@@ -365,11 +414,19 @@ class Bot:
         else:
             self.item(perm in WRITERS, f"You can push to {owner}/{repo}",
                       "Open this issue from an account with write access to the repository, or ask its owner to.")
+        try:
+            found = self.gh.api(f"search/issues?q=repo:{REPO_SLUG}+is:issue+is:open+label:mod-submission+author:{user}")
+        except b.NetError:
+            found = None
+        if found and int(found.get("total_count", 0)) > MAX_OPEN_SUBMISSIONS:
+            self.item(False, f"At most {MAX_OPEN_SUBMISSIONS} open submissions per account",
+                      "Wait until your other submissions are merged or closed.")
         ids = split_list(form.get("mods"))
         if not self.item(bool(ids), "Mod ids are given", "List the ids of the mods to list, comma-separated."):
             return {}
         entries = self.entries()
         first = None
+        danger = False
         for mid in ids:
             try:
                 b.check_id(mid, "id")
@@ -381,6 +438,10 @@ class Bot:
                              f"Put {mid}'s openrac-mod.json at the top of the repository or in a folder of its own."):
                 continue
             path, manifest = found
+            if repo_url != b.SOURCE and not self.item(
+                    not trust.reserved_name(mid, manifest.get("name", "")), f"{mid}: the name is free to use",
+                    "Ids and names with \"OpenRAC\" are for the mods of OpenRAC/openrac-mods. Pick another."):
+                continue
             try:
                 b.manifest_fields(manifest, "openrac-mod.json")
                 self.item(True, f"{mid}: the manifest is valid")
@@ -408,15 +469,33 @@ class Bot:
                                                  **{k: v for k, v in listing.items() if k != "id"}})
             res = self.index_check(mid, mid)
             self.newest_release_usable(owner, repo, mid, res["skipped"])
-            listed = res["index"] and any(m["id"] == mid for m in res["index"]["mods"])
-            if res["held"]:
+            listed = mid in res["listed"]
+            flagged = [h for h in res["held"] if h.get("findings")]
+            if flagged:
+                danger = True
+                self.item(True, f"{mid}: the scan found {', '.join(flagged[0]['findings'])} in {flagged[0]['version']}: "
+                                "a maintainer looks at it before this is merged")
+            elif res["held"]:
                 vs = ", ".join(h["version"] for h in res["held"])
                 self.item(True, f"{mid}: releases found; {vs} wait for a maintainer's review "
                                 "(native mods from other repositories: 1 h and an approval)")
             else:
-                self.item(bool(listed) or res["index"] is None, f"{mid}: a release with its archives is found",
+                # Say why the build left it out; a missing release is only one reason.
+                why = [w.removeprefix(f"{mid}: ") for w in res["logged"]
+                       if w.startswith(f"{mid}: ") and ("skipped" in w or "not listed" in w or "not published" in w)]
+                self.item(bool(listed) or res["index"] is None, f"{mid}: the index lists a release",
+                          "; ".join(md(w) for w in why[:3]) if why else
                           f"Push a tag {mid}-v<version>: the SDK's workflow publishes the archives and SHA256SUMS.")
-        return {"id": first or (ids[0] if ids else ""), "title": f"List {', '.join(ids)}", "confirm": confirm}
+        auto = False
+        if repo_url != b.SOURCE and not danger and not confirm:
+            try:
+                lists = trust.load_lists(self.root)
+                auto = lists["policy"]["selfMerge"]
+            except trust.ListError:
+                auto = False
+            auto = auto and self.author_owns(repo_url)
+        return {"id": first or (ids[0] if ids else ""), "title": f"List {', '.join(ids)}", "confirm": confirm,
+                "auto": auto}
 
     def submit_pack(self, form: dict, user: str) -> dict:
         mid = slug(form.get("name"))
@@ -445,10 +524,22 @@ class Bot:
         self.item(bool(requires) and not bad, "Every mod of the pack is in the index",
                   (f"Not found: {', '.join(md(x) for x in bad)}. " if bad else "") +
                   "List mods of the index as id or id@>=1.0.0.")
+        values, bad_lines = setting_lines(form.get("settings"))
+        if values or bad_lines:
+            problems = [f"{md(x)} is not mod-id.key = value" for x in bad_lines]
+            problems += [f"{md(x)} is not a mod of the pack" for x in values if x not in [r["id"] for r in requires]]
+            for r in requires:
+                if r["id"] in values:
+                    try:
+                        r["settings"] = b.setting_values(values[r["id"]], r["id"])
+                    except b.ReleaseError as e:
+                        problems.append(md(e))
+            self.item(not problems, "The settings are mod-id.key = value lines for mods of the pack",
+                      "; ".join(problems[:5]))
         desc = " ".join((form.get("description") or "").split())
         self.item(0 < len(desc) <= b.MAX_DESCRIPTION, "The description is 1 to 300 characters",
                   "Write a short description of the pack.")
-        listing = self.listing_fields({k: v for k, v in form.items() if k not in ("description", "video")}, mid,
+        listing = self.listing_fields({k: v for k, v in form.items() if k not in ("description", "video", "page")}, mid,
                                       {k: v for k, v in old_entry.items() if k in b.LISTING_KEYS})
         versions = sorted(old_entry.get("versions", []), key=lambda v: b.semver_key(v["version"]), reverse=True)
         if not versions or versions[0].get("requires") != requires:
@@ -465,7 +556,13 @@ class Bot:
                                          "description": desc,
                                          **{k: v for k, v in listing.items() if k not in ("id", "description")},
                                          "versions": versions})
-        self.index_check(mid, f"index/{mid}.json")
+        res = self.index_check(mid, f"index/{mid}.json")
+        if any("settings" in r for r in requires):
+            # The build drops what the mods' manifests do not take: the launcher would skip it.
+            head = f"{mid}: {versions[0]['version']}: setting "
+            dropped = [w.removeprefix(head) for w in res["logged"] if w.startswith(head)]
+            self.item(not dropped, "Each setting is one its mod has, with a value it takes",
+                      "; ".join(md(d) for d in dropped[:5]) + ". See the mod's openrac-mod.json settings.")
         return {"id": mid, "title": f"List the modpack {mid}"}
 
     def owned(self, mid: str, user: str) -> dict | None:
@@ -481,6 +578,28 @@ class Bot:
                               "Only someone with write access to the mod's repository (or the pack's author) can.") \
             else None
 
+    def author_owns(self, repo_url: str) -> bool:
+        """The issue's author is the personal account that owns the repository: same user id, and the
+        repository was not moved or renamed (its owner's login still matches the listed address)."""
+        if self.author_id is None or repo_url == b.SOURCE:
+            return False
+        owner, repo = b.owner_repo(repo_url)
+        try:
+            info = self.gh.api(f"repos/{owner}/{repo}") or {}
+        except b.NetError:
+            return False
+        o = info.get("owner") or {}
+        return o.get("type") == "User" and o.get("id") == self.author_id and \
+            str(o.get("login", "")).lower() == owner.lower()
+
+    def self_merge(self, repo_url: str) -> bool:
+        """Merge by itself once the checks pass: the policy allows it and the author owns the repository."""
+        try:
+            allowed = trust.load_lists(self.root)["policy"]["selfMerge"]
+        except trust.ListError:
+            return False
+        return bool(allowed) and self.author_owns(repo_url)
+
     def update(self, form: dict, user: str) -> dict:
         mid = (form.get("mod") or "").strip()
         e = self.owned(mid, user)
@@ -495,7 +614,7 @@ class Bot:
             listing = self.listing_fields(form, mid, {k: v for k, v in cur.items() if k in b.LISTING_KEYS})
             self.write(rel, {**cur, **{k: v for k, v in listing.items() if k != "id"}})
         self.index_check(mid, mid)
-        return {"id": mid, "title": f"Update the listing of {mid}"}
+        return {"id": mid, "title": f"Update the listing of {mid}", "auto": self.self_merge(e["repo"])}
 
     def removal(self, form: dict, user: str) -> dict:
         mid = (form.get("mod") or "").strip()
@@ -508,7 +627,7 @@ class Bot:
         self.remove(f"index/{mid}.json")
         self.remove(f"index/media/{mid}")
         self.index_check(mid, None)
-        return {"id": mid, "title": f"Remove {mid} from the index"}
+        return {"id": mid, "title": f"Remove {mid} from the index", "auto": self.self_merge(e["repo"])}
 
     def revoke(self, form: dict, user: str) -> dict | None:
         if self.permission(*REPO_SLUG.split("/"), user) not in MAINTAIN:
@@ -541,11 +660,15 @@ def check(event: dict, root: Path, http: b.Http, now: float, out: Path, vips=Non
     if event.get("action") == "labeled" and (event.get("label") or {}).get("name") not in FORMS:
         return result
     form_name = next((f for f in FORMS if f in labels), None)
+    if form_name is None:
+        title = (issue.get("title") or "").strip().lower()
+        form_name = next((f for t, f in FORM_TITLES.items() if title.startswith(t)), None)
     if form_name is None or issue.get("state") == "closed":
         return result
     user = (issue.get("user") or {}).get("login", "")
     form = parse_form(issue.get("body") or "", FORMS[form_name])
     bot = Bot(root, http, now, vips)
+    bot.author_id = (issue.get("user") or {}).get("id")
     try:
         handler = {"mod-submission": bot.submit, "listing-update": bot.update, "mod-removal": bot.removal,
                    "mod-revoke": bot.revoke}[form_name]
@@ -559,7 +682,7 @@ def check(event: dict, root: Path, http: b.Http, now: float, out: Path, vips=Non
     result.update({"skip": False, "form": form_name, "id": mid, "ok": bot.ok and bool(bot.changed or bot.deleted),
                    "items": bot.items, "media": bot.media_rows, "title": meta.get("title", mid),
                    "branch": meta.get("branch") or f"listing/{mid}", "changed": bot.changed,
-                   "deleted": bot.deleted, "confirm": meta.get("confirm", ""),
+                   "deleted": bot.deleted, "confirm": meta.get("confirm", ""), "auto": bool(meta.get("auto")),
                    "unchanged": bot.ok and bool(bot.items) and not bot.changed and not bot.deleted})
     for rel in bot.changed:
         dst = out / "files" / rel
@@ -584,6 +707,8 @@ def render(result: dict, pr_url: str | None = None, run: str = "") -> str:
                 "You do not need to do anything.")
     if result.get("unchanged"):
         head = "✅ Nothing to change: the listing already says this."
+    elif result.get("ok") and pr_url and result.get("auto"):
+        head = f"✅ Ready: {pr_url}. You own the repository: it merges by itself once its checks pass."
     elif result.get("ok") and pr_url:
         head = f"✅ Ready: {pr_url}. A maintainer reviews and merges it; the mod is live within the hour."
     else:
@@ -622,9 +747,20 @@ def upsert_comment(issue: int, body: str, run=run_cmd) -> None:
         run(["gh", "issue", "comment", str(issue), "--body-file", "-"], input=body)
 
 
+def ensure_labels(run=run_cmd) -> None:
+    """Create the labels the forms and the bot need. A form whose label is missing opens the issue
+    without it, and the bot then never sees the issue."""
+    have = {l.get("name") for l in json.loads(run(["gh", "label", "list", "--limit", "200", "--json", "name"],
+                                                  check=False) or "[]")}
+    for name, color in LABELS.items():
+        if name not in have:
+            run(["gh", "label", "create", name, "--color", color], check=False)
+
+
 def apply(result: dict, files: Path, repo: Path, run=run_cmd, run_id: str = "") -> int:
     if result.get("skip"):
         return 0
+    ensure_labels(run)
     issue = result["issue"]
     pr_url = None
     if result.get("ok"):
@@ -653,6 +789,9 @@ def apply(result: dict, files: Path, repo: Path, run=run_cmd, run_id: str = "") 
         else:
             pr_url = run(["gh", "pr", "create", "--base", "master", "--head", branch, "--title",
                           result["title"][:100], "--body", body]).strip()
+        if result.get("auto"):
+            # The repository's owner asked for it: merged once CI passes (policy selfMerge).
+            run(["gh", "pr", "merge", pr_url, "--auto", "--squash"], check=False)
     upsert_comment(issue, render(result, pr_url, run_id), run)
     return 0
 
@@ -706,25 +845,11 @@ def review_title(item: dict) -> str:
     return f"Review {item['id']} {item['version']}"
 
 
-SCAN_LIMIT = 256 * 1024 * 1024  # the largest archive downloaded for the scan
 SCAN_TITLE = binary_scan.TITLE
 REVIEW_BY_HAND = "review by hand"
 
 
-def scan_release(repo: str, tag: str, platforms: dict, http) -> dict | None:
-    """binary_scan's view of a release's archives (all platforms together), each checked against
-    its SHA-256 first; None when one cannot be downloaded."""
-    merged = {"libraries": {}, "urls": set(), "ips": set(), "telling": set(), "problems": []}
-    for plat, a in sorted(platforms.items()):
-        r = http.get(f"{repo}/releases/download/{tag}/{a['asset']}", limit=SCAN_LIMIT)
-        if r.status != 200 or hashlib.sha256(r.body).hexdigest() != a["sha256"]:
-            return None
-        one = binary_scan.scan_archive(r.body)
-        merged["libraries"].update({f"{plat}: {k}": v for k, v in one["libraries"].items()})
-        for key in ("urls", "ips", "telling"):
-            merged[key] |= one[key]
-        merged["problems"] += [f"{plat}: {p}" for p in one["problems"]]
-    return merged
+scan_release = b.scan_release
 
 
 def scan_section(item: dict, http) -> str:
@@ -872,6 +997,130 @@ def approve(event: dict, repo: Path, http: b.Http, run=run_cmd) -> int:
 
 
 # ------------------------------------------------------------------------------------------------
+# Held for review: the scan found something dangerous in a new version
+# ------------------------------------------------------------------------------------------------
+
+HELD_MARK = "<!-- openrac-held "
+
+
+def held_title(item: dict) -> str:
+    return f"Held: {item['id']} {item['version']}"
+
+
+def held_body(item: dict, scan: str) -> str:
+    found = "\n".join(f"- {md(f)}" for f in item["findings"])
+    return (f"The scan of a new version found something that needs a person. The version is not published, "
+            f"and the mod is hidden on the site and in the launcher until this is answered. Players who have "
+            f"an earlier version keep it, with no update.\n\n"
+            f"- Mod: `{item['id']}` ({md(item.get('name', ''))}), {item['repo']}\n"
+            f"- Release: {item['repo']}/releases/tag/{item['tag']} ({item['released']})\n\n"
+            f"Found:\n\n{found}\n\n{scan}\n"
+            f"{MAINTAINERS}: label `cleared` if these findings are fine for this mod (the version is published at "
+            f"the next index build, and later versions with the same findings pass), or `revoke` to pull this "
+            f"version.\n\n"
+            f"{HELD_MARK}{json.dumps({'findings': item['findings']})} -->\n")
+
+
+def held_findings(body: str | None) -> list[str] | None:
+    """The findings a held issue shows, from its last line (written by the bot)."""
+    lines = (body or "").strip().splitlines()
+    last = lines[-1] if lines else ""
+    if not (last.startswith(HELD_MARK) and last.endswith(" -->")):
+        return None
+    try:
+        data = json.loads(last[len(HELD_MARK):-4])
+    except ValueError:
+        return None
+    f = data.get("findings") if isinstance(data, dict) else None
+    return f if isinstance(f, list) and f and all(isinstance(x, str) for x in f) else None
+
+
+def held(data: dict, run=run_cmd, http=None) -> int:
+    """Opens or updates one issue per held version (label `held`). With policy review "scan", the
+    open review issues of the old per-version review are closed: their versions publish by themselves."""
+    http = http or b.Http()
+    run(["gh", "label", "create", "held", "--color", "D93F0B", "--description",
+         "The scan found something in a mod version: a maintainer clears or revokes it", "--force"], check=False)
+    for item in data.get("held", []):
+        title = held_title(item)
+        found = json.loads(run(["gh", "issue", "list", "--label", "held", "--state", "all", "--search",
+                                f"\"{title}\" in:title", "--json", "number,title,state,body"]) or "[]")
+        same = [i for i in found if i["title"] == title]
+        if same and held_findings(same[0].get("body")) == item["findings"]:
+            continue  # already says this; a closed one was answered
+        body = held_body(item, scan_section(item, http))
+        if same:
+            run(["gh", "issue", "edit", str(same[0]["number"]), "--body-file", "-"], input=body)
+            if same[0]["state"] != "OPEN":
+                run(["gh", "issue", "reopen", str(same[0]["number"])])
+        else:
+            url = run(["gh", "issue", "create", "--title", title, "--label", "held", "--body-file", "-"],
+                      input=body).strip()
+            alert.main(["alert", f"A mod version is held for review: {url}"])
+    if (data.get("policy") or {}).get("review") == "scan":
+        open_reviews = json.loads(run(["gh", "issue", "list", "--label", "mod-review", "--state", "open",
+                                       "--json", "number"]) or "[]")
+        for i in open_reviews:
+            run(["gh", "issue", "close", str(i["number"]), "--comment",
+                 "Versions are no longer reviewed one by one: this one is published after 1 h and the automatic "
+                 "checks. A dangerous finding of the scan opens a `held` issue instead."])
+    return 0
+
+
+def answer_held(event: dict, repo: Path, http: b.Http, run=run_cmd) -> int:
+    """A maintainer's `cleared` or `revoke` label on a held issue."""
+    issue = event.get("issue") or {}
+    name = (event.get("label") or {}).get("name")
+    m = re.match(rf"^Held: ([a-z0-9]+(?:-[a-z0-9]+)*) ({b.SEMVER})$", issue.get("title", ""))
+    if name not in ("cleared", "revoke") or not m:
+        return 0
+    sender = (event.get("sender") or {}).get("login", "")
+    num = str(issue["number"])
+    if Bot(repo, http, time.time()).permission(*REPO_SLUG.split("/"), sender) not in MAINTAIN:
+        run(["gh", "issue", "comment", num, "--body", "Only maintainers can answer a held version."])
+        run(["gh", "issue", "edit", num, "--remove-label", name], check=False)
+        return 0
+    mid, version = m.group(1), m.group(2)
+    findings = held_findings(issue.get("body"))
+    if name == "cleared":
+        if findings is None:
+            run(["gh", "issue", "comment", num, "--body", "This issue shows no findings. Apply the label again "
+                                                         "after the next index build."])
+            run(["gh", "issue", "edit", num, "--remove-label", name], check=False)
+            return 0
+        path, rel = repo / "index" / "cleared.json", "index/cleared.json"
+
+        def write() -> bool:
+            data = json.loads(path.read_text()) if path.is_file() else {}
+            have = data.get(mid, [])
+            if all(f in have for f in findings):
+                return False
+            data[mid] = sorted(set(have) | set(findings))
+            path.write_text(json.dumps(dict(sorted(data.items())), indent=2) + "\n")
+            return True
+        message, done = f"chore(index): clear {mid}'s scan findings", "Cleared"
+    else:
+        path, rel = repo / "index" / "revoked.json", "index/revoked.json"
+
+        def write() -> bool:
+            data = json.loads(path.read_text()) if path.is_file() else []
+            item = {"id": mid, "versions": [version], "reason": "The scan found something a maintainer did not clear."}
+            if any(r.get("id") == mid and version in r.get("versions", []) for r in data):
+                return False
+            data.append(item)
+            path.write_text(json.dumps(sorted(data, key=lambda r: r["id"]), indent=2) + "\n")
+            return True
+        message, done = f"chore(index): revoke {mid} {version}", "Revoked"
+    where = push_master(repo, [rel], message, f"held/{mid}-{version}", run, write, num)
+    if where == "master":
+        run(["gh", "workflow", "run", "index.yml", "--ref", "master"], check=False)
+        run(["gh", "issue", "close", num, "--comment", f"{done} by {sender}: the next index build follows it."])
+    else:
+        run(["gh", "issue", "comment", num, "--body", f"{done} by {sender}; merge {where} to apply it."])
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------
 # Discussions: one per mod, numbers in index/discussions.json
 # ------------------------------------------------------------------------------------------------
 
@@ -956,8 +1205,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--event", type=Path, required=True)
     r = sub.add_parser("review")
     r.add_argument("--file", type=Path, required=True)
+    h = sub.add_parser("held")
+    h.add_argument("--file", type=Path, required=True)
     d = sub.add_parser("discussions")
-    d.add_argument("--index", type=Path, required=True)
+    d.add_argument("--index", type=Path, required=True, action="append", help="index.json, maps.json (repeat)")
     args = ap.parse_args(argv)
     run_id = os.environ.get("GITHUB_RUN_ID", "?")
     http = b.Offline(args.offline) if getattr(args, "offline", None) else b.Http(os.environ.get("GITHUB_TOKEN"))
@@ -980,10 +1231,16 @@ def main(argv: list[str] | None = None) -> int:
             upsert_comment(number, render({"error": True}, run=run_id))
             return 1
     if args.cmd == "approve":
-        return approve(json.loads(args.event.read_text()), ROOT, http)
+        event = json.loads(args.event.read_text())
+        if (event.get("label") or {}).get("name") in ("cleared", "revoke"):
+            return answer_held(event, ROOT, http)
+        return approve(event, ROOT, http)
+    if args.cmd == "held":
+        return held(json.loads(args.file.read_text()) if args.file.is_file() else {})
     if args.cmd == "review":
         return review(json.loads(args.file.read_text()) if args.file.is_file() else [])
-    return discussions(json.loads(args.index.read_text()), ROOT)
+    mods = [m for f in args.index if f.is_file() for m in json.loads(f.read_text()).get("mods", [])]
+    return discussions({"mods": mods}, ROOT)
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ constexpr int kDropsLogged = 5;
 constexpr int kSummaryTicks = 3600;
 
 // The most the game's word of owed bolts is let hold. The game's own drops leave a few thousand
-// there at most; 0.4.1's runaway left millions in some saves (README.md, "Why 0.4.2 pays less").
+// there at most; 0.4.1's runaway left millions in some saves (docs/details.md, "Why 0.4.2 pays less").
 constexpr std::int32_t kWordMost = 100'000;
 
 // Challenge mode doubles every drop in the game's burst, the word's part with it.

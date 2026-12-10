@@ -1,12 +1,13 @@
 name: Submit a mod
-description: List your mod (or a modpack) in the OpenRAC mod index. The bot checks it and opens a pull request.
+description: List your mod, map or modpack in the OpenRAC mod index. The bot checks it and opens a pull request.
 title: "Submit: "
 labels: [mod-submission]
 body:
   - type: markdown
     attributes:
       value: |
-        A mod needs a public GitHub repository with a release, and you need write access to it.
+        A mod or map needs a public GitHub repository with a release, and you need write access to it.
+        Maps: see docs/MAPS.md.
         Fill what you can; the bot answers with a checklist, each problem with its fix. Edit this issue to run it again.
   - type: dropdown
     id: kind
@@ -14,6 +15,7 @@ body:
       label: Kind
       options:
         - Mod
+        - Map
         - Modpack
     validations:
       required: true
@@ -36,6 +38,12 @@ body:
     attributes:
       label: Modpack name
       description: Modpacks only. Its id is made from this name.
+  - type: textarea
+    id: settings
+    attributes:
+      label: Modpack settings
+      description: "Modpacks only, optional: values the pack gives its mods' settings, one per line as mod-id.key = value (true or false, a number, or text). Each is checked against the mod's openrac-mod.json. The launcher sets them when the pack is installed or updated, never over a value the player chose. Changing them makes a new version of the pack."
+      placeholder: "rac1-enhanced-movement.camera = rac2"
   - type: textarea
     id: description
     attributes:
@@ -76,6 +84,12 @@ body:
     attributes:
       label: Docs
       placeholder: https://...
+  - type: input
+    id: page
+    attributes:
+      label: Mod page file
+      description: "A Markdown file, such as a page written for players, that the mod's page shows instead of README.md: a path from the folder of its openrac-mod.json. Empty shows README.md. Not needed for a modpack."
+      placeholder: HUB.md
   - type: input
     id: video
     attributes:

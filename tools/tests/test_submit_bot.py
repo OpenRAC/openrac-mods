@@ -19,7 +19,7 @@ sys.path.insert(0, str(HERE))
 import build_index as b  # noqa: E402
 import submit_bot as bot  # noqa: E402
 from make_fixtures import png  # noqa: E402
-from test_build_index import NOW, Fixture  # noqa: E402
+from test_build_index import NOW, SETTINGS, Fixture  # noqa: E402
 
 ROOT = HERE.parent.parent
 SHOT = "https://github.com/user-attachments/assets/0f1e2d3c-aaaa-bbbb-cccc-1234567890ab"
@@ -112,17 +112,26 @@ class Forms(unittest.TestCase):
         self.assertEqual(bot.pictures("![](https://github.com/a/b/blob/main/docs/shot.jpg)")[1], ["line 1"])
 
     def test_templates_match_the_bot_and_the_contract(self):
-        files = {"mod-submission": "submit-mod.yml", "listing-update": "update-listing.yml",
-                 "mod-removal": "remove-mod.yml", "mod-revoke": "revoke.yml"}
+        # listing-update has no template: authors keep their listing in openrac-listing.json.
+        files = {"mod-submission": "submit-mod.yml", "mod-removal": "remove-mod.yml", "mod-revoke": "revoke.yml"}
         for form, name in files.items():
             text = (ROOT / ".github" / "ISSUE_TEMPLATE" / name).read_text()
             self.assertIn(f"labels: [{form}]", text)
             pairs = re.findall(r"^    id: (\S+)\n    attributes:\n      label: (.+)$", text, re.M)
             self.assertEqual({label: fid for fid, label in pairs}, bot.FORMS[form], name)
         ids = re.findall(r"^    id: (\S+)$", (ROOT / ".github/ISSUE_TEMPLATE/submit-mod.yml").read_text(), re.M)
-        self.assertEqual(ids, ["kind", "repo", "mods", "name", "description", "tags", "impact", "ai", "bugs", "discord",
-                               "docs", "video", "screenshots", "rules"])
+        self.assertEqual(ids, ["kind", "repo", "mods", "name", "settings", "description", "tags", "impact", "ai",
+                               "bugs", "discord", "docs", "page", "video", "screenshots", "rules"])
         self.assertIn("info@openrac.dev", (ROOT / ".github/ISSUE_TEMPLATE/report-mod.yml").read_text())
+        self.assertFalse((ROOT / ".github/ISSUE_TEMPLATE/update-listing.yml").exists())
+        self.assertIn("blank_issues_enabled: false", (ROOT / ".github/ISSUE_TEMPLATE/config.yml").read_text())
+
+    def test_setting_lines(self):
+        values, bad = bot.setting_lines('a-mod.camera = rac2\n\n  a-mod.on=true\nb.n = -3\nb.f = 0.5\n'
+                                        'b.t = "false"\nb.text = two words\nno key = 1\nb.k =\n')
+        self.assertEqual(values, {"a-mod": {"camera": "rac2", "on": True},
+                                  "b": {"n": -3, "f": 0.5, "t": "false", "text": "two words"}})
+        self.assertEqual(bad, ["line 8", "line 9"])
 
     def test_md_cell_is_inert(self):
         self.assertEqual(bot.md("a|b\n@x <img>"), "a\\|b @​x &lt;img>")
@@ -161,6 +170,15 @@ class Submit(Base):
             self.check(event({**self.fields, "ai": answer}))
             entry = json.loads((self.out / "files" / "index/ext-hud.json").read_text())
             self.assertIs(entry["aiAssisted"], value)
+
+    def test_mod_page_file(self):
+        self.fx.raw("https://raw.githubusercontent.com/someone/ext-hud/v0.2.0/HUB.md", "# Extra HUD for players\n")
+        r = self.check(event({**self.fields, "page": " HUB.md "}))
+        self.assertTrue(r["ok"], self.failed(r))
+        entry = json.loads((self.out / "files" / "index/ext-hud.json").read_text())
+        self.assertEqual(entry["readmeFile"], "HUB.md")
+        r = self.check(event({**self.fields, "page": "../HUB.md"}))
+        self.assertIn("Description, tags, impact and links are valid", self.failed(r))
 
     def test_unchanged_listing_only_comments(self):
         first = self.check(event(self.fields))
@@ -336,6 +354,45 @@ class Pack(Base):
                                                            {"id": "button-swap"}])
         self.assertEqual(entry["versions"][0]["version"], "1.0.0")
 
+    def test_pack_with_settings(self):
+        self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
+        r = self.check(event({"kind": "Modpack", "name": "Night pack", "mods": "lock-strafe, button-swap",
+                              "settings": "button-swap.layout = swapped\nbutton-swap.hold = true",
+                              "description": "Two mods.", "rules": True}, user="anyone"))
+        self.assertEqual(self.failed(r), [])
+        entry = json.loads((self.out / "files" / "index/night-pack.json").read_text())
+        self.assertEqual(entry["versions"][0]["requires"],
+                         [{"id": "lock-strafe"}, {"id": "button-swap", "settings": {"layout": "swapped", "hold": True}}])
+
+    def test_pack_settings_must_fit_the_pack_and_the_mods(self):
+        r = self.check(event({"kind": "Modpack", "name": "Night pack", "mods": "button-swap",
+                              "settings": "lock-strafe.x = 1\nnot a setting", "description": "x", "rules": True},
+                             user="anyone"))
+        self.assertIn("The settings are mod-id.key = value lines for mods of the pack", self.failed(r))
+        self.assertFalse((self.out / "files" / "index/night-pack.json").exists())
+        self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
+        r = self.check(event({"kind": "Modpack", "name": "Night pack", "mods": "button-swap",
+                              "settings": "button-swap.speed = 9", "description": "x", "rules": True},
+                             user="anyone"))
+        self.assertIn("Each setting is one its mod has, with a value it takes", self.failed(r))
+        self.assertFalse(r["ok"])
+
+    def test_changed_settings_make_a_new_version(self):
+        self.fx.edit("button-swap/openrac-mod.json", lambda d: d.update(settings=SETTINGS))
+        fields = {"kind": "Modpack", "name": "Starter pack", "mods": "lock-strafe@>=1.1.0, button-swap",
+                  "description": "Lock-strafe and button swap together.", "rules": True}
+
+        def versions():
+            return json.loads((self.out / "files" / "index/starter-pack.json").read_text())["versions"]
+
+        r = self.check(event(fields, user="boss"))
+        self.assertEqual(self.failed(r), [])
+        self.assertEqual([v["version"] for v in versions()], ["1.0.0"])
+        r = self.check(event({**fields, "settings": "button-swap.hold = true"}, user="boss"))
+        self.assertEqual(self.failed(r), [])
+        self.assertEqual([v["version"] for v in versions()], ["1.1.0", "1.0.0"])
+        self.assertEqual(versions()[0]["requires"][1], {"id": "button-swap", "settings": {"hold": True}})
+
     def test_pack_needs_known_mods(self):
         r = self.check(event({"kind": "Modpack", "name": "Bad", "mods": "lock-strafe, nope", "description": "x",
                               "rules": True}, user="anyone"))
@@ -364,6 +421,12 @@ class OtherForms(Base):
         self.check(event({"mod": "ext-hud", "ai": "No"}, form="listing-update"))
         entry = json.loads((self.out / "files" / "index/ext-hud.json").read_text())
         self.assertIs(entry["aiAssisted"], False)
+
+    def test_update_sets_mod_page_file(self):
+        r = self.check(event({"mod": "ext-hud", "page": "HUB.md"}, form="listing-update"))
+        self.assertTrue(r["ok"], self.failed(r))
+        entry = json.loads((self.out / "files" / "index/ext-hud.json").read_text())
+        self.assertEqual((entry["readmeFile"], entry["tags"]), ("HUB.md", ["ui"]))
 
     def test_update_refused_for_stranger(self):
         r = self.check(event({"mod": "ext-hud", "tags": "ui"}, user="stranger", form="listing-update"))
@@ -403,8 +466,55 @@ class OtherForms(Base):
         ev["label"] = {"name": "approved"}
         self.assertTrue(self.check(ev)["skip"])
 
+    def removal_by(self, user_id, owner_type="User", login="someone"):
+        self.fx.edit("lock-strafe/listing.json", lambda d: d.update(suggests=[]))
+        self.fx.route("https://api.github.com/repos/someone/ext-hud",
+                      {"private": False, "owner": {"login": login, "id": 42, "type": owner_type}})
+        ev = event({"mod": "ext-hud", "reason": "x"}, form="mod-removal")
+        ev["issue"]["user"]["id"] = user_id
+        return self.check(ev)
+
+    def test_form_found_by_title_when_its_label_is_missing(self):
+        # A label deleted from the repository is dropped from new issues without a word.
+        self.fx.edit("lock-strafe/listing.json", lambda d: d.update(suggests=[]))
+        ev = event({"mod": "ext-hud", "reason": "x"}, form="mod-removal")
+        ev["issue"].update(labels=[], title="Remove: HUD")
+        r = self.check(ev)
+        self.assertEqual(r["form"], "mod-removal")
+        self.assertTrue(r["ok"], self.failed(r))
+        ev["issue"]["title"] = "Something else"
+        self.assertTrue(self.check(ev)["skip"])
+
+    def test_owner_removal_merges_by_itself(self):
+        r = self.removal_by(42)
+        self.assertTrue(r["ok"], self.failed(r))
+        self.assertTrue(r["auto"])
+
+    def test_other_account_or_org_waits_for_a_maintainer(self):
+        self.assertFalse(self.removal_by(7)["auto"])  # a collaborator, not the owner
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        self.assertFalse(self.removal_by(42, owner_type="Organization")["auto"])
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        self.assertFalse(self.removal_by(42, login="new-owner")["auto"])  # the repository was moved
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        (self.fx.repo / "index/policy.json").write_text(json.dumps({"selfMerge": False}))
+        self.assertFalse(self.removal_by(42)["auto"])
+
+    def test_missing_labels_are_created(self):
+        run = FakeRun({"label list": json.dumps([{"name": "mod-submission"}])})
+        bot.ensure_labels(run)
+        made = [c[0][3] for c in run.calls if c[0][:3] == ["gh", "label", "create"]]
+        self.assertIn("mod-removal", made)
+        self.assertNotIn("mod-submission", made)
+
 
 class CoolDown(Base):
+    """index/policy.json review "approve": each external native version waits for an approval."""
+
+    def setUp(self):
+        super().setUp()
+        (self.fx.repo / "index/policy.json").write_text('{"review": "approve"}')
+
     def build(self, now=NOW):
         review = []
         index, errors, warnings = b.build(self.fx.repo, b.Offline(self.fx.dir), now, None, True,

@@ -1,7 +1,8 @@
-# The listing bot (tools/submit_bot.py): the issue forms submit-mod, update-listing, remove-mod
-# and revoke become pull requests, with one checklist comment on the issue; the `approved` label
-# on a review issue publishes a held version. The issue text is read by Python from the event file
-# only, never put into a command line. Every action is pinned to a commit.
+# The listing bot (tools/submit_bot.py): the issue forms submit-mod, remove-mod and revoke become
+# pull requests, with one checklist comment on the issue (it merges by itself once its checks pass
+# when the author owns the mod's repository); the title picks the form when its label is missing;
+# `cleared` or `revoke` on a held issue answers a scan's finding. The issue text is read by Python
+# from the event file only, never put into a command line. Every action is pinned to a commit.
 name: submit
 
 on:
@@ -22,7 +23,10 @@ jobs:
       contains(github.event.issue.labels.*.name, 'mod-submission') ||
       contains(github.event.issue.labels.*.name, 'listing-update') ||
       contains(github.event.issue.labels.*.name, 'mod-removal') ||
-      contains(github.event.issue.labels.*.name, 'mod-revoke')) &&
+      contains(github.event.issue.labels.*.name, 'mod-revoke') ||
+      startsWith(github.event.issue.title, 'Submit:') ||
+      startsWith(github.event.issue.title, 'Remove:') ||
+      startsWith(github.event.issue.title, 'Revoke:')) &&
       (github.event.action != 'labeled' || github.event.label.name != 'approved')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -88,10 +92,13 @@ jobs:
         run: python3 tools/submit_bot.py apply --event "$GITHUB_EVENT_PATH" --result "$RUNNER_TEMP/bot"
 
   # A maintainer's `approved` label on a "Review <id> <version>" issue (index/approved.json).
+  # `approved` on a review issue (policy review "approve"), `cleared` or `revoke` on a held issue.
   approve:
     if: >-
-      github.event.action == 'labeled' && github.event.label.name == 'approved' &&
-      contains(github.event.issue.labels.*.name, 'mod-review')
+      github.event.action == 'labeled' && (
+      (github.event.label.name == 'approved' && contains(github.event.issue.labels.*.name, 'mod-review')) ||
+      ((github.event.label.name == 'cleared' || github.event.label.name == 'revoke') &&
+      contains(github.event.issue.labels.*.name, 'held')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

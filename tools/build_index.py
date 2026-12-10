@@ -4,15 +4,24 @@
 """The mod index: every mod of this repository and every listed external mod, in one index.json.
 
     python3 tools/build_index.py [--out DIR] [--check] [--offline FIXTURE_DIR] [--check-entry FILE]
-    python3 tools/build_index.py --validate index.json
+    python3 tools/build_index.py --validate index.json [--with index.json]
 
 Lists the in-repo mods (each top-level folder with an openrac-mod.json, plus its optional
 listing.json) and the external entries index/<id>.json, reads their GitHub releases (tags
 <id>-v<version> or v<version>), and writes DIR/index.json (format 1, INDEX_FORMAT), DIR/stats.json
 (daily download totals) and DIR/media-src/ (the pictures for tools/media.py).
 
+Every mod gets a trust label (tools/trust.py: trust/verified.json, trust/trusted.json), every new
+native version is scanned (tools/binary_scan.py); a dangerous finding not in index/cleared.json
+holds the version (DIR/held.json, one issue each). Also writes DIR/details/details-<id>.json,
+DIR/picks.json, DIR/maps.json (the shared maps, read only by launchers that install maps) and,
+with index/policy.json community on, DIR/community.json. Each map file is checked before it is
+listed (tools/map_check.py).
+
 --check only validates (PR CI). A broken release skips only that version (the last good one stays);
-a broken entry fails. --offline reads recorded responses (FIXTURE_DIR/routes.json) instead of the
+a broken entry fails. An external mod whose openrac-mod.json at its default branch breaks, or a
+dependency cycle, fails --check; the hourly build keeps that mod's last listing (or drops the
+versions that close the cycle) so the other mods still update. --offline reads recorded responses (FIXTURE_DIR/routes.json) instead of the
 network, for tests. GITHUB_TOKEN, if set, is sent to api.github.com only. MOD_INDEXES (comma-separated
 index URLs) lists the other indexes ids must not clash with. Stdlib only.
 """
@@ -23,6 +32,7 @@ import datetime as dt
 import email.utils
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -35,7 +45,11 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import binary_scan  # noqa: E402
+import map_check  # noqa: E402
 import media  # noqa: E402
+
+import trust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "https://github.com/OpenRAC/openrac-mods"
@@ -55,7 +69,7 @@ TAGS = ["gameplay", "controls", "cosmetic", "qol", "speedrun", "randomizer", "mu
         "camera", "audio", "ui", "tools"]
 IMPACT = ["cosmetic", "gameplay", "speedrun-safe", "touches-saves", "online"]
 LINK_KEYS = ["bugs", "discord", "docs"]
-TYPES = ["script", "native", "data", "pack"]
+TYPES = ["script", "native", "data", "pack", "map"]
 PLATFORMS = ["linux-x86_64", "linux-aarch64", "windows-x86_64", "windows-arm64", "macos-arm64", "macos-x86_64",
              "android-arm64"]
 ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
@@ -65,6 +79,7 @@ API_RE = re.compile(r"^\d+\.\d+$")
 CONSTRAINT_RE = re.compile(r"^(>=|=)" + SEMVER + "$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
+SETTING_KEY_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 
 MAX_ID = 64
 MAX_DESCRIPTION = 300
@@ -74,12 +89,21 @@ MAX_SCREENSHOTS = 12
 MAX_VIDEOS = 4
 MAX_CAPTION = 200
 MAX_ALIASES = 10
+MAX_SETTINGS = 64  # values a pack gives one mod
+MAX_SETTING_TEXT = 200
 MAX_SUMS = 256 * 1024
 MAX_CD = 2 * 1024 * 1024
 COOL_DOWN = 3600  # seconds a new external native version waits
-INDEX_FILES = ("schema.json", "revoked.json", "approved.json", "discussions.json")
+INDEX_FILES = ("schema.json", "revoked.json", "approved.json", "discussions.json",
+               "cleared.json", "policy.json", "picks-pin.json")
+SCAN_LIMIT = 256 * 1024 * 1024  # the largest archive downloaded for the scan
+TOO_BIG = "an archive too large to scan"
+SCANS_PER_RUN = 20  # full archive scans in one build; the rest wait for the next hour
+GONE_RUNS = 3  # hourly builds a deleted or private repo's mod stays listed
+AUTHOR_LISTING = "openrac-listing.json"  # listing fields the author keeps in their own repo
+AUTHOR_REVOKED = "openrac-revoked.json"  # versions the author pulled: [{versions, reason}]
 LISTING_KEYS = {"id", "description", "tags", "impact", "links", "recommends", "suggests", "aliases", "featured",
-                "media", "aiAssisted"}
+                "media", "aiAssisted", "readmeFile"}
 ENTRY_KEYS = LISTING_KEYS | {"repo", "path", "type", "name", "author", "license", "homepage", "games", "readme",
                              "versions"}
 
@@ -90,6 +114,15 @@ class EntryError(Exception):
 
 class ReleaseError(Exception):
     """One release that is broken: only its version is skipped."""
+
+
+class RepoGone(Exception):
+    """The repo of an external entry is deleted or private."""
+
+
+class HeadError(EntryError):
+    """An external entry's openrac-mod.json at its default branch is missing or broken: a change in the
+    author's repo. It fails --check; the hourly build keeps the mod's last listing instead."""
 
 
 class NetError(Exception):
@@ -374,6 +407,10 @@ def check_listing(d: dict, where: str, extra_keys=frozenset()) -> None:
         raise EntryError(f"{where}: featured must be true or false")
     if not isinstance(d.get("aiAssisted", False), bool):
         raise EntryError(f"{where}: aiAssisted must be true or false")
+    if "readmeFile" in d:
+        check_src(d["readmeFile"], f"{where}: readmeFile")
+        if not d["readmeFile"].endswith(".md"):
+            raise EntryError(f"{where}: readmeFile must be a Markdown file (.md)")
     m = d.get("media", {})
     if not isinstance(m, dict) or set(m) - {"icon", "banner", "screenshots", "videos"}:
         raise EntryError(f"{where}: media may have icon, banner, screenshots, videos")
@@ -405,6 +442,14 @@ def check_src(src, where: str) -> None:
     if not isinstance(src, str) or not src or src.startswith("/") or "\\" in src or ".." in src.split("/") \
             or "://" in src or len(src) > 200:
         raise EntryError(f"{where}: {src!r} must be a path inside the mod's folder")
+
+
+def readme_file_ok(src) -> bool:
+    try:
+        check_src(src, "readmeFile")
+    except EntryError:
+        return False
+    return src.endswith(".md")
 
 
 def check_caption(c, where: str) -> None:
@@ -485,6 +530,8 @@ def _check_pack(d: dict, where: str) -> None:
     for key in ("name", "author", "description"):
         if not isinstance(d.get(key), str) or not d[key]:
             raise EntryError(f"{where}: a pack needs {key}")
+    if "readmeFile" in d:
+        raise EntryError(f"{where}: a pack's page is its readme text, not a readmeFile")
     if len(d["description"]) > MAX_DESCRIPTION:
         raise EntryError(f"{where}: description over {MAX_DESCRIPTION} characters")
     vs = d.get("versions")
@@ -495,10 +542,12 @@ def _check_pack(d: dict, where: str) -> None:
             raise EntryError(f"{where}: a pack version needs a semver version")
         if not norm_time(v.get("released")):
             raise EntryError(f"{where}: pack {v.get('version')} needs released (ISO time)")
-        reqs(v.get("requires", []), where)
+        reqs(v.get("requires", []), where, pack=True)
 
 
-def reqs(value, where: str) -> list[dict]:
+def reqs(value, where: str, pack: bool = False) -> list[dict]:
+    """A requires list. A pack's items may also give the mod's settings values (`settings`); a
+    manifest's never do."""
     if not isinstance(value, list):
         raise ReleaseError(f"{where}: requires must be a list")
     out = []
@@ -510,8 +559,56 @@ def reqs(value, where: str) -> list[dict]:
             if not isinstance(r["version"], str) or not CONSTRAINT_RE.match(r["version"]):
                 raise ReleaseError(f"{where}: requires {item['id']}: version must be >=X.Y.Z or =X.Y.Z")
             item["version"] = r["version"]
+        if pack and r.get("settings"):
+            item["settings"] = setting_values(r["settings"], f"{where}: requires {item['id']}")
         out.append(item)
+    if pack and len({r["id"] for r in out}) != len(out):
+        raise ReleaseError(f"{where}: requires names a mod twice")
     return out
+
+
+def setting_values(value, where: str) -> dict:
+    """A pack's values for one mod's settings: {key: bool, number or text}."""
+    if not isinstance(value, dict) or len(value) > MAX_SETTINGS:
+        raise ReleaseError(f"{where}: settings must be {{key: value}}, at most {MAX_SETTINGS}")
+    for key, v in value.items():
+        if not SETTING_KEY_RE.match(key):
+            raise ReleaseError(f"{where}: setting {key!r}: keys are [a-z0-9_]+")
+        if isinstance(v, float) and not math.isfinite(v):
+            raise ReleaseError(f"{where}: setting {key}: not a finite number")
+        if not isinstance(v, (bool, int, float, str)) or (isinstance(v, str) and len(v) > MAX_SETTING_TEXT):
+            raise ReleaseError(f"{where}: setting {key}: a value is true/false, a number or text "
+                               f"of at most {MAX_SETTING_TEXT} characters")
+    return dict(value)
+
+
+def setting_problem(spec, value) -> str | None:
+    """Why a mod's setting (a manifest `settings` item) does not take `value`, or None: the
+    launcher's rule (plugins.rs check_value)."""
+    if not isinstance(spec, dict):
+        return "the manifest's setting is malformed"
+    kind = spec.get("type")
+    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    lo, hi = spec.get("min"), spec.get("max")
+    in_range = number and (not isinstance(lo, (int, float)) or value >= lo) and (
+        not isinstance(hi, (int, float)) or value <= hi)
+    if kind == "bool":
+        ok = isinstance(value, bool)
+    elif kind == "int":
+        ok = isinstance(value, int) and in_range
+    elif kind == "float":
+        ok = in_range
+    elif kind == "choice":
+        choices = [c.get("value") for c in spec.get("choices", []) if isinstance(c, dict)]
+        ok = isinstance(value, str) and value in choices
+    elif kind == "string":
+        most = spec.get("maxLength", spec.get("max_length"))
+        ok = isinstance(value, str) and (not isinstance(most, int) or len(value) <= most)
+    elif kind == "keybind":
+        ok = isinstance(value, str)
+    else:
+        return f"the manifest's setting has an unknown type {kind!r}"
+    return None if ok else f"{json.dumps(value)} is not a value of this {kind} setting"
 
 
 # ------------------------------------------------------------------------------------------------
@@ -544,10 +641,10 @@ def manifest_fields(m: dict, where: str) -> dict:
     if not isinstance(version, str) or not SEMVER_RE.match(version):
         raise ReleaseError(f"{where}: version {version!r} is not MAJOR.MINOR.PATCH[-suffix]")
     kind = "data" if m.get("format") == 1 else m.get("type", "native")
-    if kind not in ("native", "script", "data"):
-        raise ReleaseError(f"{where}: type {kind!r} is not native or script")
+    if kind not in ("native", "script", "data", "map"):
+        raise ReleaseError(f"{where}: type {kind!r} is not native, script or map")
     api = None
-    if kind != "data":
+    if kind not in ("data", "map"):
         api = m.get("api")
         if not isinstance(api, str) or not API_RE.match(api):
             raise ReleaseError(f"{where}: api {api!r} is not MAJOR.MINOR")
@@ -556,10 +653,15 @@ def manifest_fields(m: dict, where: str) -> dict:
             isinstance(k, str) and isinstance(v, list) and all(isinstance(x, str) for x in v) for k, v in games.items()):
         raise ReleaseError(f"{where}: games must be {{game: [discs]}}")
     conflicts = []
+    if not isinstance(m.get("conflicts", []) or [], list):
+        raise ReleaseError(f"{where}: conflicts must be a list")
     for c in m.get("conflicts", []) or []:
         if not isinstance(c, dict):
             raise ReleaseError(f"{where}: conflicts item must be {{id, reason}}")
-        item = {"id": check_id(c.get("id"), f"{where}: conflicts")}
+        try:
+            item = {"id": check_id(c.get("id"), f"{where}: conflicts")}
+        except EntryError as e:
+            raise ReleaseError(str(e)) from None
         if isinstance(c.get("reason"), str) and c["reason"]:
             item["reason"] = c["reason"][:200]
         conflicts.append(item)
@@ -570,12 +672,75 @@ def manifest_fields(m: dict, where: str) -> dict:
         requires = reqs(m.get("requires", []) or [], where)
     except EntryError as e:
         raise ReleaseError(str(e)) from None
+    if kind == "map":
+        check_map_manifest(games, requires, hooks, where)
     return {"version": version, "type": kind, "api": api, "games": games, "requires": requires,
             "conflicts": conflicts, "hooks": hooks}
 
 
-def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool) -> tuple[dict, dict] | None:
-    """One release as a Version, with the archives' download counts. None: not this mod's release."""
+def check_map_manifest(games: dict, requires: list, hooks: list, where: str) -> None:
+    """A map's openrac-mod.json: discs the launcher can rebuild a map from, and nothing it would run."""
+    for game, discs in games.items():
+        known = map_check.GAMES.get(game)
+        if known is None:
+            raise ReleaseError(f"{where}: maps are for {', '.join(map_check.GAMES)} only, not {game}")
+        if not discs or any(d not in known for d in discs):
+            raise ReleaseError(f"{where}: a map's discs are some of {', '.join(known)}")
+    if requires or hooks:
+        raise ReleaseError(f"{where}: a map needs no other mods and no hooks")
+
+
+def map_assets(mid: str, f: dict, tag: str, assets: dict, sums: dict, gh: GitHub, checked: dict | None) -> dict:
+    """A map release's files, one per disc: {disc: {asset, sha256, size, mapId}}. Each needs a hash,
+    and is downloaded and checked (tools/map_check.py) unless `checked` (the last index's) has it
+    already. mapId is the id in its map.json, which names the player's pack."""
+    out = {}
+    for game, discs in f["games"].items():
+        for disc in discs:
+            name = map_check.asset_name(mid, f["version"], disc)
+            a = assets.get(name)
+            if a is None:
+                continue
+            digest = (a.get("digest") or "").lower().removeprefix("sha256:")
+            digest = digest if HEX64.match(digest) else None
+            listed = sums.get(name)
+            if digest and listed and digest != listed:
+                raise ReleaseError(f"{tag}: {name}'s SHA256SUMS line differs from the uploaded file")
+            sha = digest or listed
+            if sha is None:
+                raise ReleaseError(f"{tag}: {name} has no digest and no line in SHA256SUMS")
+            size = int(a.get("size", 0))
+            if size > map_check.MAX_DOWNLOAD:
+                raise ReleaseError(f"{tag}: {name} is over {map_check.MAX_DOWNLOAD >> 20} MiB")
+            record = {"asset": name, "sha256": sha, "size": size}
+            before = (checked or {}).get(disc) or {}
+            if {k: before.get(k) for k in record} == record and isinstance(before.get("mapId"), str):
+                record["mapId"] = before["mapId"]
+            else:
+                data = gh.download(a["browser_download_url"], map_check.MAX_DOWNLOAD)
+                if data is None:
+                    raise ReleaseError(f"{tag}: {name} cannot be downloaded")
+                if hashlib.sha256(data).hexdigest() != sha:
+                    raise ReleaseError(f"{tag}: {name} is not the file its hash names")
+                try:
+                    doc = map_check.check(data, disc, game)
+                except map_check.MapError as e:
+                    raise ReleaseError(f"{tag}: {name}: {e}") from None
+                record["size"] = len(data)
+                record["mapId"] = doc["id"]
+            out[disc] = record
+    if len({r["mapId"] for r in out.values()}) > 1:
+        raise ReleaseError(f"{tag}: the discs' files are different maps: export each from the same project")
+    if not out:
+        discs = ", ".join(d for ds in f["games"].values() for d in ds)
+        raise ReleaseError(f"{tag}: no {map_check.asset_name(mid, f['version'], '<disc>')} file (discs: {discs})")
+    return out
+
+
+def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool,
+                  checked_maps: dict | None = None) -> tuple[dict, dict] | None:
+    """One release as a Version, with the archives' download counts. None: not this mod's release.
+    `checked_maps`: a map version's files as the last index listed them (not downloaded again)."""
     mid, tag = entry["id"], rel["tag_name"]
     owner, repo = owner_repo(entry["repo"])
     raw = gh.raw(owner, repo, tag, join(entry["path"], "openrac-mod.json"))
@@ -587,6 +752,8 @@ def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool) -> tuple[
         manifest = json.loads(raw)
     except ValueError as e:
         raise ReleaseError(f"{tag}: openrac-mod.json: {e}") from None
+    if not isinstance(manifest, dict):
+        raise ReleaseError(f"{tag}: openrac-mod.json is not an object")
     if manifest.get("id") != mid:
         if by_id_tag:
             raise ReleaseError(f"{tag}: the manifest's id is {manifest.get('id')!r}, not {mid!r}")
@@ -601,8 +768,11 @@ def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool) -> tuple[
         text = gh.download(assets["SHA256SUMS"]["browser_download_url"], MAX_SUMS)
         sums = parse_sums(text or b"")
     platforms = {}
+    maps = map_assets(mid, f, tag, assets, sums, gh, checked_maps) if f["type"] == "map" else None
     if f["type"] == "native":
         names = [(p, f"{mid}-{ver}-{p}.zip") for p in PLATFORMS]
+    elif maps is not None:
+        names = []
     else:
         names = [("any", f"{mid}-{ver}.zip")]
     for plat, name in names:
@@ -633,10 +803,13 @@ def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool) -> tuple[
     files = files[:MAX_FILES]
     mine = [a for n, a in assets.items() if n != "SHA256SUMS" and (by_id_tag or n.startswith(f"{mid}-{ver}"))]
     counts = {"downloads": sum(int(a.get("download_count", 0)) for a in mine)}
+    games = f["games"]
+    if maps is not None:  # the discs it has a file for
+        games = {g: [d for d in ds if d in maps] for g, ds in games.items()}
     version = {
         "version": ver,
         "api": f["api"],
-        "games": f["games"],
+        "games": games,
         "requires": f["requires"],
         "conflicts": f["conflicts"],
         "hooks": f["hooks"],
@@ -644,9 +817,10 @@ def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool) -> tuple[
         "released": norm_time(rel.get("published_at") or rel.get("created_at")),
         "prerelease": bool(rel.get("prerelease")) or "-" in ver,
         "changelog": clip(rel.get("body") or ""),
-        "size": max((p["size"] for p in platforms.values()), default=0),
+        "size": max((p["size"] for p in [*platforms.values(), *(maps or {}).values()]), default=0),
         "files": files,
         "platforms": platforms,
+        **({"maps": maps} if maps is not None else {}),
     }
     return version, {"type": f["type"], **counts}
 
@@ -705,31 +879,176 @@ def held(entry: dict, v: dict, kind: str, hold: dict | None) -> str | None:
     return None
 
 
-def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None = None) -> tuple[dict | None, int]:
+def scan_release(repo: str, tag: str, platforms: dict, http) -> dict | None:
+    """binary_scan's view of a release's archives (all platforms together), each checked against
+    its SHA-256 first; None when one cannot be downloaded."""
+    merged = {"libraries": {}, "urls": set(), "ips": set(), "telling": set(), "problems": []}
+    for plat, a in sorted(platforms.items()):
+        r = http.get(f"{repo}/releases/download/{tag}/{a['asset']}", limit=SCAN_LIMIT)
+        if r.status != 200 or hashlib.sha256(r.body).hexdigest() != a["sha256"]:
+            return None
+        one = binary_scan.scan_archive(r.body)
+        merged["libraries"].update({f"{plat}: {k}": v for k, v in one["libraries"].items()})
+        for key in ("urls", "ips", "telling"):
+            merged[key] |= one[key]
+        merged["problems"] += [f"{plat}: {p}" for p in one["problems"]]
+    return merged
+
+
+def version_scan(entry: dict, v: dict, gh: GitHub, hold: dict) -> tuple[list[str], list[str]] | None:
+    """(labels, dangerous findings) of a native version's archives: from the last build's
+    held.json when the archives are the same, else scanned now. None: not scanned in this run."""
+    key = f"{entry['id']}@{v['tag']}"
+    hashes = archive_hashes(v)
+    cached = hold["cache"].get(key)
+    if isinstance(cached, dict) and cached.get("sha256") == hashes:
+        return list(cached.get("labels", [])), list(cached.get("danger", []))
+    if any(a["size"] > SCAN_LIMIT for a in v["platforms"].values()):
+        # Never downloaded, so it would wait "not scanned yet" forever: held for a person instead.
+        hold["cache"][key] = {"sha256": hashes, "labels": [], "danger": [TOO_BIG]}
+        return [], [TOO_BIG]
+    if hold["scans"] <= 0:
+        return None
+    hold["scans"] -= 1
+    try:
+        found = scan_release(entry["repo"], v["tag"], v["platforms"], gh.http)
+    except (NetError, OSError, ValueError):
+        found = None
+    if found is None:
+        return None
+    labels, danger = trust.findings(found)
+    hold["cache"][key] = {"sha256": hashes, "labels": labels, "danger": danger}
+    return labels, danger
+
+
+def attested(entry: dict, v: dict, gh: GitHub) -> str | None:
+    """"ci" when GitHub's build attestation of the version's first archive says a workflow of the
+    mod's repo built it from its tag, "hand" when not, None when GitHub did not answer."""
+    if entry["local"] is not None:
+        return "ci"
+    if not v.get("platforms"):
+        return None
+    owner, repo = owner_repo(entry["repo"])
+    sha = next(iter(sorted(v["platforms"].items())))[1]["sha256"]
+    try:
+        att = gh.api(f"repos/{owner}/{repo}/attestations/sha256:{sha}")
+    except NetError:
+        return None
+    return "ci" if trust.built_by_ci(att, entry["repo"], v["tag"]) else "hand"
+
+
+def gate(entry: dict, v: dict, kind: str, hold: dict | None, gh: GitHub) -> str | None:
+    """Why a new version is not published in this run, or None. With index/policy.json review
+    "scan": an external native version waits 1 h, every native version is scanned, and a
+    dangerous finding not in index/cleared.json holds it for a maintainer (v["danger"])."""
+    if hold is None:
+        return None
+    if hold["policy"]["review"] == "approve":
+        return held(entry, v, kind, hold)
+    if kind != "native" or not v.get("platforms"):
+        return None
+    if entry["local"] is None:
+        released = dt.datetime.fromisoformat(v["released"].replace("Z", "+00:00")).timestamp() if v["released"] else 0
+        if hold["now"] - released < COOL_DOWN:
+            return "is less than 1 h old"
+        if hold["policy"]["provenanceRequired"]:
+            v["built"] = attested(entry, v, gh)
+            if v["built"] != "ci":
+                return "was not built by a workflow of its repo from its tag (build provenance)"
+    got = version_scan(entry, v, gh, hold)
+    if got is None:
+        return "is not scanned yet"
+    labels, danger = got
+    v["scan"] = {"labels": labels, "new": []}
+    left = [] if entry["local"] is not None else trust.not_cleared(danger, entry["id"], hold["lists"])
+    if left:
+        v["danger"] = left
+        return "is held for review: the scan found " + ", ".join(left)
+    return None
+
+
+def author_files(entry: dict, gh: GitHub, log) -> None:
+    """The listing fields (openrac-listing.json) and pulled versions (openrac-revoked.json) the
+    author keeps in their repo, read at its default branch. A broken file is skipped with a warning."""
+    owner, repo = owner_repo(entry["repo"])
+    mid, where = entry["id"], f"{entry['repo']}: "
+    try:
+        raw = gh.raw(owner, repo, "HEAD", join(entry["path"], AUTHOR_LISTING))
+        if raw is not None:
+            d = json.loads(raw)
+            check_listing(d, where + AUTHOR_LISTING)
+            if d.get("id", mid) != mid or "featured" in d:
+                raise EntryError(f"{where}{AUTHOR_LISTING}: id must be {mid!r}; featured is not the author's to set")
+            entry["listing"] = {**entry["listing"], **{k: x for k, x in d.items() if k != "id"}}
+    except (EntryError, ValueError, NetError) as err:
+        log(f"{mid}: {AUTHOR_LISTING} skipped: {err}")
+    try:
+        raw = gh.raw(owner, repo, "HEAD", join(entry["path"], AUTHOR_REVOKED))
+        if raw is not None:
+            d = json.loads(raw)
+            out = []
+            for r in d if isinstance(d, list) else [None]:
+                vs = r.get("versions") if isinstance(r, dict) else None
+                if not isinstance(vs, list) or not vs or not all(isinstance(x, str) and (x == "*" or SEMVER_RE.match(x))
+                                                                 for x in vs):
+                    raise EntryError(f"{where}{AUTHOR_REVOKED}: each item is {{versions: [semver or \"*\"], reason}}")
+                reason = str(r.get("reason") or "pulled by the author")
+                out.append({"id": mid, "versions": list(vs), "reason": ("By the author: " + reason)[:MAX_DESCRIPTION]})
+            entry["author_revoked"] = out
+    except (EntryError, ValueError, NetError) as err:
+        log(f"{mid}: {AUTHOR_REVOKED} skipped: {err}")
+
+
+def version_is_revoked(mid: str, version: str, revoked: list[dict]) -> bool:
+    return any(
+        r["id"] == mid
+        and ("*" in r["versions"] or version in r["versions"])
+        for r in revoked
+    )
+
+
+def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None = None, revoked: list[dict] | None = None) -> tuple[dict | None, int]:
     """The Mod of one entry (None when it has no usable version yet), and its download total. With
     `hold`, new versions of external native mods wait for review and 1 h."""
     mid = entry["id"]
     owner, repo = owner_repo(entry["repo"])
+    revocations = list(revoked or [])
     e = entry.get("entry", {})
+    lists = (hold or {}).get("lists")
     if e.get("type") == "pack" or ("versions" in e and "type" not in e):
-        return build_pack(entry), 0
+        entry["trust"] = trust.label(mid, entry["local"] is not None or entry["repo"] == SOURCE, {"login": owner},
+                                     lists) if lists else None
+        return build_pack(entry), pack_downloads(gh, mid, prev)
+    if entry["local"] is None and lists is not None:
+        info = gh.api(f"repos/{owner}/{repo}")
+        if info is None:
+            raise RepoGone(f"{entry['where']}: {entry['repo']} is not found (deleted or private)")
+        entry["owner"] = {"login": (info.get("owner") or {}).get("login", owner), "id": (info.get("owner") or {}).get("id")}
+        author_files(entry, gh, log)
+    if lists is not None:
+        entry["trust"] = trust.label(mid, entry["local"] is not None or entry["repo"] == SOURCE, entry.get("owner"), lists)
     head = entry.get("manifest")
+    broken = EntryError if entry["local"] is not None else HeadError
     if head is None:
         raw = gh.raw(owner, repo, "HEAD", join(entry["path"], "openrac-mod.json"))
         if raw is None:
-            raise EntryError(f"{entry['where']}: no {join(entry['path'], 'openrac-mod.json')} in {entry['repo']}")
+            raise broken(f"{entry['where']}: no {join(entry['path'], 'openrac-mod.json')} in {entry['repo']}")
         try:
             head = json.loads(raw)
         except ValueError as err:
-            raise EntryError(f"{entry['where']}: openrac-mod.json: {err}") from None
+            raise broken(f"{entry['where']}: openrac-mod.json: {err}") from None
+    if not isinstance(head, dict):
+        raise broken(f"{entry['where']}: openrac-mod.json is not an object")
     if head.get("id") != mid:
-        raise EntryError(f"{entry['where']}: the manifest's id is {head.get('id')!r}, not {mid!r}")
+        raise broken(f"{entry['where']}: the manifest's id is {head.get('id')!r}, not {mid!r}")
+    entry["manifest"] = head  # its settings check the packs' values (check_pack_settings)
     try:
         head_f = manifest_fields(head, entry["where"])
     except ReleaseError as err:
-        raise EntryError(str(err)) from None
+        raise broken(str(err)) from None
     prev_versions = {v["tag"]: v for v in (prev or {}).get("versions", []) if v.get("tag")}
     versions, downloads = [], 0
+    kinds: dict[str, str] = {}  # each release's type; a version kept from the last index has the mod's
     id_tag = re.compile(rf"^{re.escape(mid)}-v({SEMVER})$")
     for rel in gh.releases(owner, repo):
         tag = rel.get("tag_name", "")
@@ -741,11 +1060,11 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         if by_id:  # every archive of the mod's own release counts, even a broken one
             downloads += sum(int(a.get("download_count", 0)) for a in rel.get("assets", []) if a["name"] != "SHA256SUMS")
         try:
-            built = build_version(entry, rel, gh, by_id)
+            built = build_version(entry, rel, gh, by_id, (prev_versions.get(tag) or {}).get("maps"))
         except (ReleaseError, EntryError, NetError) as err:
             old = prev_versions.get(tag)
             log(f"{mid}: skipped {tag}: {err}" + ("; kept the last good one" if old else ""))
-            if old:
+            if old and not version_is_revoked(mid, old["version"], revocations):
                 versions.append(old)
             continue
         if built is None:
@@ -753,25 +1072,34 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
         v, info = built
         if not by_id:
             downloads += info["downloads"]
+        if version_is_revoked(mid, v["version"], revocations):
+            log(f"{mid}: skipped revoked version {v['version']}")
+            continue
         old = prev_versions.get(tag)
-        if old and entry["local"] is None and old.get("platforms") != v["platforms"]:
+        kinds[tag] = info["type"]
+        if old and entry["local"] is None and (old.get("platforms"), old.get("maps")) != (v["platforms"], v.get("maps")):
             # External archives swapped after they were indexed: keep the hashes first seen.
             log(f"{mid}: {tag}'s archives changed after they were indexed; kept the first ones")
             v = old
-        why = None if old else held(entry, v, info["type"], hold)
+        why = None if old else gate(entry, v, info["type"], hold, gh)
         if why:
             log(f"{mid}: {v['version']} not published yet: it {why}")
-            hold["review"].append({"id": mid, "name": head.get("name", mid), "repo": entry["repo"],
-                                   "version": v["version"], "tag": tag, "released": v["released"],
-                                   "changelog": v["changelog"], "platforms": v["platforms"],
-                                   "changed": approval(hold["approved"].get(mid, []), v["version"]) is not None,
-                                   "previous": published_before(prev, v["version"])})
+            item = {"id": mid, "name": head.get("name", mid), "repo": entry["repo"],
+                    "version": v["version"], "tag": tag, "released": v["released"],
+                    "changelog": v["changelog"], "platforms": v["platforms"],
+                    "changed": approval(hold["approved"].get(mid, []), v["version"]) is not None,
+                    "previous": published_before(prev, v["version"])}
+            if v.get("danger"):
+                item["findings"] = v["danger"]
+                entry["held"] = {"version": v["version"], "reasons": v["danger"]}
+            hold["review"].append(item)
             continue
         versions.append(v)
     if not versions and head_f["type"] == "script":
         commits = gh.api(f"repos/{owner}/{repo}/commits?path={urllib.parse.quote(entry['path'])}&per_page=1") or []
         if commits:
             c = commits[0]
+            kinds[c["sha"]] = "script"
             versions.append({
                 "version": head_f["version"], "api": head_f["api"], "games": head_f["games"],
                 "requires": head_f["requires"], "conflicts": head_f["conflicts"], "hooks": head_f["hooks"],
@@ -785,9 +1113,56 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
     if not unique:
         log(f"{mid}: no release yet; not listed")
         return None, downloads
+    # The record's type is the newest version's: a mod that changed type (native to data, say) lists only
+    # the versions of that type, or the index would have a data version with an api.
+    kind = kinds.get(unique[0]["tag"], (prev or {}).get("type", head_f["type"]))
+    other = [v["version"] for v in unique if kinds.get(v["tag"], (prev or {}).get("type", kind)) != kind]
+    if other:
+        log(f"{mid}: skipped {', '.join(other)}: not {kind} like the newest version")
+        unique = [v for v in unique if v["version"] not in other]
+    if hold is not None and kind == "native" and unique[0].get("platforms"):
+        top = unique[0]
+        if "scan" not in top:  # published before every version was scanned: its labels, once
+            got = version_scan(entry, top, gh, hold)
+            if got is not None:
+                top["scan"] = {"labels": got[0], "new": []}
+        built = attested(entry, top, gh)  # checked every hour: an attestation can come or go
+        if built is not None:
+            top["built"] = built
+    for i, v in enumerate(unique):  # what a version can do that the one before it could not
+        before = unique[i + 1].get("scan") if i + 1 < len(unique) else None
+        if v.get("scan") is not None and before is not None:
+            v["scan"]["new"] = [x for x in v["scan"]["labels"] if x not in before.get("labels", [])]
     readme_ref = unique[0]["tag"] or "HEAD"
-    readme = gh.raw(owner, repo, readme_ref, join(entry["path"], "README.md"), limit=MAX_TEXT * 4) or b""
-    return mod_record(entry, head, head_f["type"], unique, clip(readme.decode("utf-8", "replace"))), downloads
+    # The listing's readmeFile, if any, is the page; README.md when it names nothing or is not there.
+    # The record names the file the text came from, so the page can resolve its relative links.
+    default = join(entry["path"], "README.md")
+    page_file = entry["listing"].get("readmeFile", "README.md")
+    page = join(entry["path"], page_file)
+    readme = gh.raw(owner, repo, readme_ref, page, limit=MAX_TEXT * 4)
+    if readme is None and page != default:
+        log(f"{mid}: no {page} at {readme_ref}; the page shows README.md")
+        page_file = "README.md"
+        readme = gh.raw(owner, repo, readme_ref, default, limit=MAX_TEXT * 4)
+    text = clip((readme or b"").decode("utf-8", "replace"))
+    return mod_record(entry, head, kind, unique, text, page_file), downloads
+
+
+def pack_file(mid: str, version: str) -> str:
+    """A pack version's own small file on the index release. The launcher reads it when it installs the
+    pack, so its download count is the pack's, like a mod's archive."""
+    return f"pack-{mid}-{version}.json"
+
+
+def pack_downloads(gh: GitHub, mid: str, prev: dict | None) -> int:
+    """How often the pack's files were downloaded; the last count when GitHub does not answer."""
+    try:
+        assets = [a for r in gh.releases(*owner_repo(SOURCE)) if r.get("tag_name") == INDEX_TAG
+                  for a in r.get("assets", [])]
+    except NetError:
+        return int((prev or {}).get("downloads", 0))
+    name = re.compile(rf"^pack-{re.escape(mid)}-({SEMVER})\.json$")
+    return sum(int(a.get("download_count", 0)) for a in assets if name.match(a.get("name", "")))
 
 
 def build_pack(entry: dict) -> dict:
@@ -796,7 +1171,8 @@ def build_pack(entry: dict) -> dict:
     versions = []
     for v in e["versions"]:
         versions.append({
-            "version": v["version"], "api": None, "games": games, "requires": reqs(v.get("requires", []), entry["where"]),
+            "version": v["version"], "api": None, "games": games,
+            "requires": reqs(v.get("requires", []), entry["where"], pack=True),
             "conflicts": [], "hooks": [], "tag": "", "released": norm_time(v["released"]),
             "prerelease": "-" in v["version"], "changelog": clip(v.get("changelog", "")), "size": 0, "files": [],
             "platforms": {}})
@@ -805,7 +1181,10 @@ def build_pack(entry: dict) -> dict:
     return mod_record(entry, head, "pack", versions, clip(e.get("readme", "")))
 
 
-def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme: str) -> dict:
+def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme: str,
+               readme_file: str | None = None) -> dict:
+    """The index record. readme_file is the file the readme text was read from, a path from the mod's
+    folder; None for a pack, whose readme is its entry's own text."""
     listing = entry["listing"]
     games: dict[str, list[str]] = {}
     for v in versions:
@@ -838,12 +1217,15 @@ def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme:
         "created": min(v["released"] for v in versions),
         "updated": versions[0]["released"],
         "featured": bool(listing.get("featured", False)),
+        **({"trust": entry["trust"]} if entry.get("trust") else {}),
+        **({"held": entry["held"]} if entry.get("held") else {}),
         # What the author stated; left out when they have not said, which is not the same as "no".
         **({"aiAssisted": listing["aiAssisted"]} if "aiAssisted" in listing else {}),
         **({"discussion": entry["discussion"]} if entry.get("discussion") else {}),
         "recommends": list(listing.get("recommends", [])),
         "suggests": list(listing.get("suggests", [])),
         "readme": readme,
+        **({"readmeFile": readme_file} if readme_file is not None else {}),
         "media": {"icon": None, "banner": None, "screenshots": [], "videos": []},
         "versions": versions,
     })
@@ -855,8 +1237,9 @@ def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme:
 # ------------------------------------------------------------------------------------------------
 
 def check_dependencies(mods: dict[str, dict], log) -> None:
-    """Drops versions whose requires or conflicts name a mod not in the index (and mods left with no
-    version), until nothing changes."""
+    """Drops versions whose requires name a mod not in the index (and mods left with no version), until
+    nothing changes. Conflicts stay as they are: a player may still have a delisted mod, and the
+    launcher only compares them with the mods that are on."""
     changed = True
     while changed:
         changed = False
@@ -864,7 +1247,7 @@ def check_dependencies(mods: dict[str, dict], log) -> None:
             mod = mods[mid]
             keep = []
             for v in mod["versions"]:
-                missing = [r["id"] for r in v["requires"] + v["conflicts"] if r["id"] not in mods]
+                missing = [r["id"] for r in v["requires"] if r["id"] not in mods]
                 if missing:
                     log(f"{mid}: skipped {v['version']}: it names {', '.join(sorted(set(missing)))}, not in the index")
                     changed = True
@@ -874,6 +1257,50 @@ def check_dependencies(mods: dict[str, dict], log) -> None:
             if not keep:
                 log(f"{mid}: no usable version left; not listed")
                 del mods[mid]
+
+
+def one_owner_per_map(maps: dict[str, dict], log) -> None:
+    """A map id (the player's pack) belongs to the map listed first: another mod's version with the
+    same id would replace that map in players' packs. Such versions are dropped."""
+    owner: dict[str, str] = {}
+    for mid in sorted(maps, key=lambda k: (maps[k]["created"], k)):
+        mod = maps[mid]
+        keep = []
+        for v in mod["versions"]:
+            ids = {p["mapId"] for p in v.get("maps", {}).values()}
+            taken = sorted(i for i in ids if owner.get(i, mid) != mid)
+            if taken:
+                log(f"{mid}: skipped {v['version']}: map {taken[0]} is {owner[taken[0]]}'s")
+                continue
+            owner.update((i, mid) for i in ids)
+            keep.append(v)
+        mod["versions"] = keep
+        if not keep:
+            log(f"{mid}: no usable version left; not listed")
+            del maps[mid]
+
+
+def check_pack_settings(mods: dict[str, dict], entries: dict[str, dict], log) -> None:
+    """Drops each value a pack gives a mod's setting that the mod's manifest (its default branch's)
+    does not declare or does not take. The launcher would skip it; the submit bot reports it."""
+    for pid in sorted(mods):
+        if mods[pid]["type"] != "pack":
+            continue
+        for v in mods[pid]["versions"]:
+            for r in v["requires"]:
+                if "settings" not in r:
+                    continue
+                manifest = entries.get(r["id"], {}).get("manifest")
+                if not isinstance(manifest, dict):
+                    continue  # its manifest could not be read this time: the values stay
+                specs = {s.get("key"): s for s in manifest.get("settings", []) if isinstance(s, dict)}
+                for key, value in list(r["settings"].items()):
+                    why = "the mod has no such setting" if key not in specs else setting_problem(specs[key], value)
+                    if why:
+                        log(f"{pid}: {v['version']}: setting {r['id']}.{key} dropped: {why}")
+                        del r["settings"][key]
+                if not r["settings"]:
+                    del r["settings"]
 
 
 def find_cycle(mods: dict[str, dict]) -> list[str] | None:
@@ -902,6 +1329,20 @@ def find_cycle(mods: dict[str, dict]) -> list[str] | None:
             if found:
                 return found
     return None
+
+
+def break_cycles(mods: dict[str, dict], report, log) -> None:
+    """Reports each dependency cycle and drops the versions that close it (and what then needs them),
+    so one author's requires cannot stop every other mod's update. --check reports it as an error."""
+    while cycle := find_cycle(mods):
+        report("dependency cycle: " + " -> ".join(cycle))
+        for a, b in zip(cycle, cycle[1:]):
+            mods[a]["versions"] = [v for v in mods[a]["versions"] if all(r["id"] != b for r in v["requires"])]
+        for a in set(cycle):
+            if not mods[a]["versions"]:
+                log(f"{a}: no usable version left; not listed")
+                del mods[a]
+        check_dependencies(mods, log)
 
 
 def other_index_ids(http: Http, log) -> dict[str, str]:
@@ -1097,8 +1538,10 @@ def collect_media(entry: dict, mod: dict, gh: GitHub, http: Http, root: Path, ou
 # Index shape (the contract), used before writing and before publishing
 # ------------------------------------------------------------------------------------------------
 
-def validate_index(ix: dict) -> list[str]:
-    """What is wrong with an index.json against format 1; [] when it is fine."""
+def validate_index(ix: dict, outside: set | frozenset = frozenset(), maps: bool = False) -> list[str]:
+    """What is wrong with an index.json (or community.json) against format 1; [] when it is fine.
+    `outside`: ids of the other file a mod here may need (community.json's mods need index.json's).
+    `maps`: the file is maps.json, which holds the maps and nothing else."""
     errs: list[str] = []
 
     def need(cond, msg):
@@ -1122,6 +1565,7 @@ def validate_index(ix: dict) -> list[str]:
     mods = mods if isinstance(mods, list) else []
     ids = [m.get("id") for m in mods]
     need(ids == sorted(ids) and len(set(ids)) == len(ids), "mods must be sorted by id, each once")
+    known = set(ids) | set(outside)
     for m in mods:
         w = f"mods[{m.get('id')}]"
         need(isinstance(m.get("id"), str) and ID_RE.match(m["id"]) and len(m["id"]) <= MAX_ID, f"{w}: bad id")
@@ -1130,6 +1574,7 @@ def validate_index(ix: dict) -> list[str]:
         need(len(m.get("description", "")) <= MAX_DESCRIPTION, f"{w}: description over {MAX_DESCRIPTION}")
         need(len(m.get("readme", "").encode()) <= MAX_TEXT, f"{w}: readme over 64 KiB")
         need(m.get("type") in TYPES, f"{w}: bad type")
+        need((m.get("type") == "map") == maps, f"{w}: maps go in maps.json, and only maps")
         need(isinstance(m.get("games"), dict), f"{w}: games")
         need(all(t in TAGS for t in m.get("tags", [None])), f"{w}: tags")
         need(all(t in IMPACT for t in m.get("impact", [None])), f"{w}: impact")
@@ -1139,8 +1584,16 @@ def validate_index(ix: dict) -> list[str]:
         need(isinstance(m.get("featured"), bool), f"{w}: featured")
         need(isinstance(m.get("aiAssisted", False), bool), f"{w}: aiAssisted")
         need("discussion" not in m or (isinstance(m["discussion"], int) and m["discussion"] > 0), f"{w}: discussion")
+        need("readmeFile" not in m or (m.get("type") != "pack" and readme_file_ok(m["readmeFile"])),
+             f"{w}: readmeFile")
+        need("trust" not in m or m["trust"] in trust.LABELS, f"{w}: trust")
+        need("held" not in m or (isinstance(m["held"], dict) and isinstance(m["held"].get("version"), str)
+                                 and isinstance(m["held"].get("reasons"), list)), f"{w}: held")
+        need("details" not in m or (isinstance(m["details"], dict) and HEX64.match(str(m["details"].get("sha256")))
+                                    and m["details"].get("asset") == f"details-{m.get('id')}.json"), f"{w}: details")
+        need("unreachable" not in m or isinstance(m["unreachable"], int), f"{w}: unreachable")
         for k in ("recommends", "suggests"):
-            need(isinstance(m.get(k), list) and all(x in ids for x in m[k]), f"{w}: {k} names a mod not here")
+            need(isinstance(m.get(k), list) and all(x in known for x in m[k]), f"{w}: {k} names a mod not here")
         md = m.get("media") or {}
         need(set(md) >= {"icon", "banner", "screenshots", "videos"}, f"{w}: media")
         for img in [md.get("icon"), md.get("banner")] + list(md.get("screenshots") or []):
@@ -1161,14 +1614,25 @@ def validate_index(ix: dict) -> list[str]:
             vw = f"{w}@{v.get('version')}"
             need(isinstance(v.get("version"), str) and SEMVER_RE.match(v["version"]), f"{vw}: bad version")
             need(v.get("api") is None or (isinstance(v["api"], str) and API_RE.match(v["api"])), f"{vw}: bad api")
-            need(m.get("type") not in ("data", "pack") or v.get("api") is None, f"{vw}: a {m.get('type')} has api null")
+            need(m.get("type") not in ("data", "pack", "map") or v.get("api") is None, f"{vw}: a {m.get('type')} has api null")
+            sc = v.get("scan")
+            need(sc is None or (isinstance(sc, dict) and isinstance(sc.get("labels"), list)
+                                and isinstance(sc.get("new", []), list)), f"{vw}: scan")
+            need(v.get("built") in (None, "ci", "hand"), f"{vw}: built")
             for r in v.get("requires", []):
-                need(r.get("id") in ids, f"{vw}: requires {r.get('id')}, not in the index")
+                need(r.get("id") in known, f"{vw}: requires {r.get('id')}, not in the index")
                 need("version" not in r or CONSTRAINT_RE.match(r["version"]), f"{vw}: bad constraint")
+                values = r.get("settings", {})
+                need(("settings" not in r or m.get("type") == "pack") and isinstance(values, dict) and all(
+                    SETTING_KEY_RE.match(k) and isinstance(x, (bool, int, float, str)) for k, x in values.items()),
+                     f"{vw}: requires {r.get('id')}: bad settings")
             for c in v.get("conflicts", []):
-                need(c.get("id") in ids, f"{vw}: conflicts with {c.get('id')}, not in the index")
+                need(isinstance(c.get("id"), str) and ID_RE.match(c["id"]) and len(c["id"]) <= MAX_ID,
+                     f"{vw}: conflicts with a bad id {c.get('id')!r}")
             need(isinstance(v.get("hooks"), list), f"{vw}: hooks")
             need(isinstance(v.get("tag"), str), f"{vw}: tag")
+            need("file" not in v or (m.get("type") == "pack" and v["file"] == pack_file(m.get("id"), v.get("version"))),
+                 f"{vw}: file")
             need(is_time(v.get("released")), f"{vw}: released")
             need(isinstance(v.get("prerelease"), bool), f"{vw}: prerelease")
             need(isinstance(v.get("changelog"), str), f"{vw}: changelog")
@@ -1180,6 +1644,20 @@ def validate_index(ix: dict) -> list[str]:
                 need(k in PLATFORMS or k == "any", f"{vw}: platform {k}")
                 need(isinstance(p.get("asset"), str) and HEX64.match(str(p.get("sha256"))) and isinstance(p.get("size"), int),
                      f"{vw}: platform {k} is malformed")
+            if m.get("type") == "map":
+                files = v.get("maps")
+                discs = [d for ds in (v.get("games") or {}).values() for d in ds]
+                need(not plats and not v.get("requires") and not v.get("hooks"), f"{vw}: a map has no archives, requires or hooks")
+                need(isinstance(files, dict) and files and sorted(files) == sorted(discs), f"{vw}: maps must be one file per disc")
+                for d, p in (files or {}).items() if isinstance(files, dict) else []:
+                    need(isinstance(p, dict) and p.get("asset") == map_check.asset_name(m.get("id"), v.get("version"), d)
+                         and HEX64.match(str(p.get("sha256"))) and isinstance(p.get("size"), int)
+                         and 0 < p["size"] <= map_check.MAX_DOWNLOAD and isinstance(p.get("mapId"), str)
+                         and map_check.MAP_ID.match(p["mapId"]), f"{vw}: map file {d} is malformed")
+                for g, ds in (v.get("games") or {}).items():
+                    need(all(d in map_check.GAMES.get(g, []) for d in ds), f"{vw}: no maps for {g}")
+            else:
+                need("maps" not in v, f"{vw}: only a map has maps")
     for r in ix.get("revoked", None) if isinstance(ix.get("revoked"), list) else [None]:
         need(isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("versions"), list)
              and isinstance(r.get("reason"), str), "revoked is malformed")
@@ -1190,6 +1668,12 @@ def validate_index(ix: dict) -> list[str]:
 # The build
 # ------------------------------------------------------------------------------------------------
 
+def kept(old: dict) -> dict:
+    """A mod record kept from the last index. Its pictures and videos are made again like every
+    other mod's (tools/media.py adds to the lists), so they start empty."""
+    return {**old, "media": {"icon": None, "banner": None, "screenshots": [], "videos": []}}
+
+
 def previous(http: Http, name: str):
     try:
         r = http.get(MEDIA_BASE + name, limit=64 * 1024 * 1024)
@@ -1199,9 +1683,10 @@ def previous(http: Http, name: str):
 
 
 def build(root: Path, http: Http, now: float, out: Path | None, check: bool, extra: Path | None = None,
-          log=None, review: list | None = None) -> tuple[dict | None, list[str], list[str]]:
+          log=None, review: list | None = None, listed: set | None = None) -> tuple[dict | None, list[str], list[str]]:
     """Builds the index. Returns (index, errors, warnings); index is None when there are errors.
-    `review`, if given, gets the versions held for review."""
+    `review`, if given, gets the versions held for review; `listed` the ids published in any file
+    (index.json, community.json, maps.json)."""
     warnings: list[str] = []
     out = None if check else out
     log = log or (lambda msg: (warnings.append(msg), print("warning: " + msg, file=sys.stderr)))
@@ -1218,12 +1703,27 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
     except EntryError as e:
         errors.append(str(e))
         approved, numbers = {}, {}
+    try:
+        lists = trust.load_lists(root)
+    except trust.ListError as e:
+        errors.append(str(e))
+        lists = trust.load_lists(Path("/nonexistent"))
+    policy = lists["policy"]
     for e in entries:
         if numbers.get(e["id"]):
             e["discussion"] = numbers[e["id"]]
-    hold = {"approved": approved, "now": now, "review": review if review is not None else []}
+        if e["local"] is None and trust.reserved_name(e["id"], e.get("entry", {}).get("name", "")):
+            errors.append(f"{e['where']}: ids and names with \"openrac\" are for the mods of {SOURCE}")
+    prev_held = previous(http, "held.json")
+    cache = prev_held.get("cache", {}) if isinstance(prev_held, dict) and isinstance(prev_held.get("cache"), dict) else {}
+    hold = {"approved": approved, "now": now, "review": review if review is not None else [], "lists": lists,
+            "policy": policy, "cache": cache, "scans": SCANS_PER_RUN}
     prev_index = previous(http, "index.json")
-    prev_mods = {m["id"]: m for m in (prev_index or {}).get("mods", []) if isinstance(m, dict)}
+    prev_community = previous(http, "community.json")
+    prev_maps = previous(http, "maps.json")
+    prev_mods = {m["id"]: m for m in ((prev_index or {}).get("mods", []) + (prev_community or {}).get("mods", [])
+                                      + (prev_maps or {}).get("mods", []))
+                 if isinstance(m, dict)}
     entry_ids = {e["id"] for e in entries}
     others = other_index_ids(http, log)
     for e in entries:
@@ -1238,21 +1738,40 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
     mods, totals, by_id = {}, {}, {e["id"]: e for e in entries}
     for e in entries:
         try:
-            mod, downloads = build_mod(e, gh, prev_mods.get(e["id"]), log, hold)
+            mod, downloads = build_mod(e, gh, prev_mods.get(e["id"]), log, hold, revoked)
+        except RepoGone as err:
+            old = prev_mods.get(e["id"])
+            runs = int((old or {}).get("unreachable", 0)) + 1
+            if old and runs < GONE_RUNS:
+                log(f"{err}; kept listed ({runs} of {GONE_RUNS - 1} runs)")
+                mods[e["id"]] = {**kept(old), "unreachable": runs}
+                totals[e["id"]] = int(old.get("downloads", 0))
+            else:
+                log(f"{err}; not listed")
+            continue
+        except HeadError as err:
+            old = prev_mods.get(e["id"])
+            if check or not old:
+                (errors.append if check else log)(f"{err}" + ("" if check else "; not listed"))
+            else:
+                log(f"{err}; kept its last listing")
+                mods[e["id"]] = kept(old)
+                totals[e["id"]] = int(old.get("downloads", 0))
+            continue
         except EntryError as err:
             errors.append(str(err))
             continue
         except NetError as err:
             errors.append(f"{e['where']}: {err}")
             continue
+        revoked += e.get("author_revoked", [])
         totals[e["id"]] = downloads
         if mod is not None:
             mod["downloads"] = downloads
             mods[e["id"]] = mod
     check_dependencies(mods, log)
-    cycle = find_cycle(mods)
-    if cycle:
-        errors.append("dependency cycle: " + " -> ".join(cycle))
+    check_pack_settings(mods, by_id, log)
+    break_cycles(mods, errors.append if check else log, log)
     try:
         ports = read_ports(http, gh, prev_index, log)
     except NetError as e:
@@ -1275,31 +1794,103 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
     stats, growth = update_stats(previous(http, "stats.json"), totals, when)
     for mid, mod in mods.items():
         mod["downloads7d"] = growth.get(mid, 0)
-    serial = int(now)
-    if prev_index and isinstance(prev_index.get("serial"), int) and prev_index["serial"] >= serial:
-        serial = prev_index["serial"] + 1
-    index = {
-        "format": FORMAT,
-        "serial": serial,
-        "generated": iso(when),
-        "expires": iso(when + EXPIRES),
-        "source": SOURCE,
-        "media": MEDIA_BASE,
-        "ports": ports,
-        "tags": TAGS,
-        "mods": [mods[k] for k in sorted(mods)],
-        "revoked": revoked,
-    }
+    revoked = sorted(revoked, key=lambda r: r["id"])
+    # Details: the long texts, in details-<id>.json, each named in index.json by its SHA-256 (so the
+    # signature of index.json covers them).
+    details, packs = {}, {}
+    for mid, mod in mods.items():
+        d = {"id": mid, "readme": mod["readme"],
+             "versions": [{"version": v["version"], "changelog": v["changelog"]} for v in mod["versions"]]}
+        data = json_bytes(d)
+        details[f"details-{mid}.json"] = data
+        mod["details"] = {"asset": f"details-{mid}.json", "sha256": hashlib.sha256(data).hexdigest()}
+        if mod["type"] == "pack":
+            for v in mod["versions"]:
+                v["file"] = pack_file(mid, v["version"])
+                packs[v["file"]] = json_bytes({"id": mid, "version": v["version"], "requires": v["requires"]})
+        if policy["slimIndex"]:
+            mod["readme"] = ""
+            for v in mod["versions"]:
+                v["changelog"] = ""
+    # Old launchers read only index.json. With policy community on, a Not checked mod that was not in
+    # index.json before goes to community.json, which only launchers that show the labels read.
+    # Every map goes to maps.json, which only launchers that install maps read: an older one would
+    # take a map for a mod it cannot install.
+    maps = {k: m for k, m in mods.items() if m["type"] == "map"}
+    one_owner_per_map(maps, log)
+    old_ids = {m["id"] for m in (prev_index or {}).get("mods", []) if isinstance(m, dict)}
+    community = {k for k, m in mods.items()
+                 if policy["community"] and m.get("trust") == "unchecked" and k not in old_ids and m["type"] != "map"}
+    main = {k: m for k, m in mods.items() if k not in community and m["type"] != "map"}
+    check_dependencies(main, log)  # a mod of index.json cannot need one only in community.json or maps.json
+    side = {k: mods[k] for k in community}
+    for mod in main.values():
+        for key in ("recommends", "suggests"):
+            mod[key] = [x for x in mod[key] if x in main]
+    picked, picks_file = None, None
+    if policy["picks"]:
+        for mid, mod in main.items():
+            m = by_id[mid]["listing"].get("media", {})
+            mod["pictures"] = bool(m.get("banner") or m.get("screenshots"))
+        picks_file = trust.picks(list(main.values()), stats["days"], when, ports, revoked, previous(http, "picks.json"),
+                                 lists["pins"])
+        for mod in main.values():
+            mod.pop("pictures", None)
+        picked = {"week": picks_file["week"], "games": picks_file["games"]}
+
+    def serial_after(prev):
+        n = int(now)
+        if prev and isinstance(prev.get("serial"), int) and prev["serial"] >= n:
+            n = prev["serial"] + 1
+        return n
+
+    def make(chosen, prev):
+        return {
+            "format": FORMAT,
+            "serial": serial_after(prev),
+            "generated": iso(when),
+            "expires": iso(when + EXPIRES),
+            "source": SOURCE,
+            "media": MEDIA_BASE,
+            "ports": ports,
+            "tags": TAGS,
+            "mods": [chosen[k] for k in sorted(chosen)],
+            "revoked": revoked,
+        }
+    index = make(main, prev_index)
+    if picked:
+        index["picks"] = picked
+    community_index = make(side, prev_community) if side else None
+    # Always written, even empty, so a map taken out of the index leaves every launcher's list.
+    maps_index = make(maps, prev_maps)
     if errors:
         return None, errors, warnings
     shape = validate_index(index)
+    if community_index:
+        shape += validate_index(community_index, set(main))
+    shape += validate_index(maps_index, set(main) | set(side), maps=True)
     if shape:
         return None, shape, warnings
+    if listed is not None:
+        listed.update(main, side, maps)
+    held_items = [r for r in hold["review"] if r.get("findings")]
     if out is not None and not check:
         out.mkdir(parents=True, exist_ok=True)
         write_json(out / "index.json", index)
+        if community_index:
+            write_json(out / "community.json", community_index)
+        write_json(out / "maps.json", maps_index)
         write_json(out / "stats.json", stats)
-        write_json(out / "review.json", hold["review"])
+        write_json(out / "review.json", hold["review"] if policy["review"] == "approve" else [])
+        write_json(out / "held.json", {"held": held_items, "cache": hold["cache"], "policy": policy})
+        if picks_file:
+            write_json(out / "picks.json", picks_file)
+        (out / "details").mkdir(exist_ok=True)
+        for name, data in details.items():
+            (out / "details" / name).write_bytes(data)
+        (out / "packs").mkdir(exist_ok=True)
+        for name, data in packs.items():
+            (out / "packs" / name).write_bytes(data)
         (out / "media-src").mkdir(exist_ok=True)
         write_json(out / "media-src" / "requests.json", requests)
         write_json(out / "media-src" / "cache.json", previous(http, "media-cache.json") or {})
@@ -1313,8 +1904,12 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
     return index, errors, warnings
 
 
+def json_bytes(data) -> bytes:
+    return (json.dumps(data, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def write_json(path: Path, data) -> None:
-    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_bytes(json_bytes(data))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1325,10 +1920,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--root", type=Path, help="the repository to list (default this one, or FIXTURE_DIR/repo)")
     ap.add_argument("--check-entry", type=Path, metavar="FILE", help="check one index entry file as if added")
     ap.add_argument("--validate", type=Path, metavar="INDEX", help="check a built index.json's shape and exit")
+    ap.add_argument("--with", dest="with_index", type=Path, metavar="INDEX", action="append",
+                    help="with --validate: an index whose mods the checked file (community.json, maps.json) may need")
+    ap.add_argument("--maps", action="store_true", help="with --validate: the file is maps.json")
     ap.add_argument("--now", type=float, help="build time, unix seconds (for tests)")
     args = ap.parse_args(argv)
     if args.validate:
-        errs = validate_index(json.loads(args.validate.read_text()))
+        outside = {m.get("id") for f in args.with_index or [] for m in json.loads(f.read_text()).get("mods", [])}
+        errs = validate_index(json.loads(args.validate.read_text()), outside, args.maps)
         for e in errs:
             print(f"error: {e}", file=sys.stderr)
         print(f"{args.validate}: {'ok' if not errs else f'{len(errs)} error(s)'}")
