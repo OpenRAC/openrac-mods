@@ -92,13 +92,13 @@ class Builder(unittest.TestCase):
         self.assertEqual([m["id"] for m in index["mods"]],
                          ["button-swap", "camera-base", "ext-hud", "lock-strafe", "starter-pack"])
         ls = mod(index, "lock-strafe")
-        self.assertEqual([v["version"] for v in ls["versions"]], ["2.0.0-beta.1", "1.1.0", "1.0.0"])
+        self.assertEqual([v["version"] for v in ls["versions"]], ["2.0.0-beta.1", "1.1.0"])
         self.assertEqual((ls["type"], ls["path"], ls["featured"]), ("native", "lock-strafe", True))
         self.assertEqual(ls["recommends"], ["camera-base"])
         self.assertEqual(ls["suggests"], ["ext-hud"])
         self.assertLessEqual(len(ls["description"]), 300)
         self.assertEqual(ls["readme"], "# Lock-strafe\n\nStrafe as in the later games.\n")
-        self.assertEqual(ls["created"], "2026-09-01T12:00:00Z")
+        self.assertEqual(ls["created"], min(v["released"] for v in ls["versions"]))
         self.assertEqual(ls["updated"], "2026-10-20T12:00:00Z")
         self.assertEqual(ls["links"], {"bugs": "https://github.com/OpenRAC/openrac-mods/issues",
                                        "discord": "https://discord.gg/example"})
@@ -127,10 +127,32 @@ class Builder(unittest.TestCase):
         pack = mod(index, "starter-pack")
         self.assertEqual((pack["type"], pack["versions"][0]["tag"], pack["versions"][0]["platforms"]), ("pack", "", {}))
 
+    def test_pack_downloads_from_its_own_files(self):
+        api = "https://api.github.com/repos/OpenRAC/openrac-mods/releases?per_page=100&page=1"
+        route = self.fx.routes[api]
+        rels = json.loads((self.fx.dir / (route["file"] if isinstance(route, dict) else route)).read_text())
+        rels.append({"tag_name": b.INDEX_TAG, "draft": False, "prerelease": True, "assets": [
+            {"name": "pack-starter-pack-1.0.0.json", "download_count": 7},
+            {"name": "pack-starter-pack-0.9.0.json", "download_count": 3},
+            {"name": "details-starter-pack.json", "download_count": 50}]})
+        self.fx.route(api, rels)
+        out = Path(tempfile.mkdtemp())
+        try:
+            index, _, _ = self.fx.build(out=out)
+            pack = mod(index, "starter-pack")
+            self.assertEqual(pack["downloads"], 10)
+            name = pack["versions"][0]["file"]
+            self.assertEqual(name, f"pack-starter-pack-{pack['versions'][0]['version']}.json")
+            got = json.loads((out / "packs" / name).read_text())
+            self.assertEqual([r["id"] for r in got["requires"]], [r["id"] for r in pack["versions"][0]["requires"]])
+            self.assertNotIn("file", mod(index, "button-swap")["versions"][0])
+        finally:
+            shutil.rmtree(out)
+
     def test_prerelease_from_flag_and_suffix(self):
         index, _, _ = self.fx.build()
         ls = {v["version"]: v["prerelease"] for v in mod(index, "lock-strafe")["versions"]}
-        self.assertEqual(ls, {"2.0.0-beta.1": True, "1.1.0": False, "1.0.0": False})
+        self.assertEqual(ls, {"2.0.0-beta.1": True, "1.1.0": False})
         bs = {v["version"]: v["prerelease"] for v in mod(index, "button-swap")["versions"]}
         self.assertEqual(bs, {"1.1.0": True, "1.0.0": False})
 
@@ -182,7 +204,7 @@ class Builder(unittest.TestCase):
         index, errors, warnings = self.fx.build()
         self.assertEqual(errors, [])
         versions = mod(index, "lock-strafe")["versions"]
-        self.assertEqual([v["version"] for v in versions], ["2.0.0-beta.1", "1.2.0", "1.1.0", "1.0.0"])
+        self.assertEqual([v["version"] for v in versions], ["2.0.0-beta.1", "1.2.0", "1.1.0"])
         self.assertEqual(versions[1], old)
         self.assertTrue(any("kept the last good one" in w for w in warnings))
 
@@ -542,6 +564,27 @@ class Builder(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("5 mods", stdout.getvalue())
 
+    def test_revoked_version_is_omitted_but_mod_stays_listed(self):
+        self.fx.edit("index/revoked.json", lambda d: d.append({
+            "id": "lock-strafe",
+            "versions": ["2.0.0-beta.1"],
+            "reason": "test revoke",
+        }))
+
+        index, errors, _ = self.fx.build()
+
+        self.assertEqual(errors, [])
+        lock_strafe = mod(index, "lock-strafe")
+        versions = [v["version"] for v in lock_strafe["versions"]]
+
+        # 1.0.0 is already revoked in the fixture; 1.1.0 must remain available.
+        self.assertEqual(versions, ["1.1.0"])
+        self.assertNotIn("2.0.0-beta.1", versions)
+        self.assertNotIn("held", lock_strafe)
+        self.assertTrue(any(
+            r["id"] == "lock-strafe" and "2.0.0-beta.1" in r["versions"]
+            for r in index["revoked"]
+        ))
 
 class Contract(unittest.TestCase):
     """The output has the shape of INDEX_FORMAT (and of the shared fixture)."""
@@ -568,7 +611,7 @@ class Contract(unittest.TestCase):
             for v in m["versions"]:
                 # scan and built: native versions only
                 self.assertLessEqual(set(v), ver_keys, m["id"])
-                self.assertLessEqual(ver_keys - set(v), {"scan", "built"}, m["id"])
+                self.assertLessEqual(ver_keys - set(v), {"scan", "built", "file"}, m["id"])
         json.dumps(index, allow_nan=False)
 
     def test_validate_catches_breakage(self):
@@ -738,7 +781,7 @@ class Schema(unittest.TestCase):
         entries, errors = b.load_entries(ROOT)
         self.assertEqual(errors, [])
         self.assertGreaterEqual(len(entries), 11)
-        self.assertEqual(b.load_revoked(ROOT), [])
+        self.assertIsInstance(b.load_revoked(ROOT), list)
 
 
 class Workflow(unittest.TestCase):

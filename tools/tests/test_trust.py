@@ -337,19 +337,24 @@ class SelfMerge(Base):
         self.fields = {"kind": "Mod", "repo": EXT, "mods": "ext-hud", "description": "A HUD.",
                        "tags": "ui", "impact": "cosmetic", "ai": "No", "rules": True}
 
-    def test_trusted_author_merges_by_itself(self):
-        r = self.check(event(self.fields))
+    def mine(self, user_id=42):
+        self.fx.route("https://api.github.com/repos/someone/ext-hud",
+                      {"private": False, "owner": {"login": "someone", "id": 42, "type": "User"}})
+        ev = event(self.fields)
+        ev["issue"]["user"]["id"] = user_id
+        return ev
+
+    def test_owner_merges_by_itself(self):
+        r = self.check(event(self.fields))  # no user id: not proven to be the owner
         self.assertTrue(r["ok"], self.failed(r))
         self.assertFalse(r["auto"])
-        write(self.fx, "trust/trusted.json", {"owners": {"someone": {"since": "2026-11-27"}}})
-        r = self.check(event(self.fields))
-        self.assertTrue(r["auto"])
+        self.assertFalse(self.check(self.mine(7))["auto"])
+        self.assertTrue(self.check(self.mine())["auto"])
         write(self.fx, "index/policy.json", {"selfMerge": False})
-        self.assertFalse(self.check(event(self.fields))["auto"])
+        self.assertFalse(self.check(self.mine())["auto"])
 
     def test_apply_turns_on_auto_merge(self):
-        write(self.fx, "trust/trusted.json", {"owners": {"someone": {"since": "2026-11-27"}}})
-        r = self.check(event(self.fields))
+        r = self.check(self.mine())
         repo = Path(tempfile.mkdtemp())
         try:
             run = FakeRun({"pr list": "[]", "pr create": "https://github.com/OpenRAC/openrac-mods/pull/7",

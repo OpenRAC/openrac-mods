@@ -1,0 +1,18 @@
+{
+  "id": "bestiary",
+  "repo": "https://github.com/noire342/openrac-mods",
+  "path": "bestiary",
+  "description": "Browse 63 illustrated enemy and boss entries in one native pause-menu list, in Italian and English. Experimental Windows x64 preview for PAL v2.00 and NTSC-U. Requires the OpenRAC test build with API 1.43 included in the release.",
+  "tags": [
+    "ui",
+    "qol"
+  ],
+  "impact": [
+    "cosmetic"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/noire342/openrac-mods/issues",
+    "docs": "https://github.com/noire342/openrac-mods/blob/bestiary-v0.1.0/bestiary/README.md"
+  }
+}

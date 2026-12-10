@@ -517,9 +517,10 @@ def youtube_uploaded(video_id: str, fetch) -> str | None:
 # ------------------------------------------------------------------------------------------------
 
 def process_out(out: Path, run=run_vips, vips_present=None) -> int:
-    """Fills the pictures of OUT/index.json (and OUT/community.json, when there is one) from
-    OUT/media-src. Returns the exit code."""
-    paths = [p for p in (out / "index.json", out / "community.json") if p == out / "index.json" or p.exists()]
+    """Fills the pictures of OUT/index.json (and OUT/community.json and OUT/maps.json, when there
+    are) from OUT/media-src. Returns the exit code."""
+    paths = [p for p in (out / "index.json", out / "community.json", out / "maps.json")
+             if p == out / "index.json" or p.exists()]
     files = {p: json.loads(p.read_text()) for p in paths}
     req_path = out / "media-src" / "requests.json"
     requests = json.loads(req_path.read_text()) if req_path.exists() else []

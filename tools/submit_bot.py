@@ -67,6 +67,12 @@ FORMS = {
     "mod-removal": {"Mod id": "mod", "Reason": "reason"},
     "mod-revoke": {"Mod id": "mod", "Versions": "versions", "Reason": "reason"},
 }
+# The forms' title prefixes. A form's label is lost when the label is missing in the repository, so
+# the title still says which form it is.
+FORM_TITLES = {"submit:": "mod-submission", "remove:": "mod-removal", "revoke:": "mod-revoke"}
+# Labels the forms and the bot use. The bot creates a missing one.
+LABELS = {"mod-submission": "0e8a16", "mod-removal": "b60205", "mod-revoke": "b60205", "mod-review": "fbca04",
+          "approved": "0e8a16", "held": "d93f0b", "cleared": "0e8a16", "revoke": "b60205"}
 
 
 class Unexpected(Exception):
@@ -177,6 +183,7 @@ class Bot:
         self.root, self.http, self.now = Path(root), http, now
         self.gh = b.GitHub(http)
         self.vips = vips  # a vips runner for the media table's output sizes, or None
+        self.author_id = None  # the issue author's GitHub user id
         self.items: list[dict] = []
         self.media_rows: list[dict] = []
         self.changed: list[str] = []
@@ -355,14 +362,15 @@ class Bot:
         """The whole index checked with the change in place; this entry's problems become items."""
         review: list = []
         logged: list[str] = []
+        listed: set = set()
         index, errors, warnings = b.build(self.root, self.http, self.now, None, True, log=logged.append,
-                                          review=review)
+                                          review=review, listed=listed)
         mine = [e for e in errors if (where and where in e) or re.search(rf"\b{re.escape(mid)}\b", e)]
         self.item(not mine, "The index builds with this entry",
                   "; ".join(md(e) for e in mine[:3]) or "")
         held = [r for r in review if r["id"] == mid]
         skipped = [w.removeprefix(f"{mid}: skipped ") for w in logged if w.startswith(f"{mid}: skipped ")]
-        return {"index": index, "held": held, "skipped": skipped, "logged": logged}
+        return {"index": index, "held": held, "skipped": skipped, "logged": logged, "listed": listed}
 
     def newest_release_usable(self, owner: str, repo: str, mid: str, skipped: list[str]) -> None:
         """The build leaves a broken release out and lists an older one: say so, or the author is
@@ -461,7 +469,7 @@ class Bot:
                                                  **{k: v for k, v in listing.items() if k != "id"}})
             res = self.index_check(mid, mid)
             self.newest_release_usable(owner, repo, mid, res["skipped"])
-            listed = res["index"] and any(m["id"] == mid for m in res["index"]["mods"])
+            listed = mid in res["listed"]
             flagged = [h for h in res["held"] if h.get("findings")]
             if flagged:
                 danger = True
@@ -482,10 +490,10 @@ class Bot:
         if repo_url != b.SOURCE and not danger and not confirm:
             try:
                 lists = trust.load_lists(self.root)
-                owner_info = {"login": (info.get("owner") or {}).get("login", owner), "id": (info.get("owner") or {}).get("id")}
-                auto = lists["policy"]["selfMerge"] and trust.label("", False, owner_info, lists) in ("verified", "trusted")
+                auto = lists["policy"]["selfMerge"]
             except trust.ListError:
                 auto = False
+            auto = auto and self.author_owns(repo_url)
         return {"id": first or (ids[0] if ids else ""), "title": f"List {', '.join(ids)}", "confirm": confirm,
                 "auto": auto}
 
@@ -570,6 +578,28 @@ class Bot:
                               "Only someone with write access to the mod's repository (or the pack's author) can.") \
             else None
 
+    def author_owns(self, repo_url: str) -> bool:
+        """The issue's author is the personal account that owns the repository: same user id, and the
+        repository was not moved or renamed (its owner's login still matches the listed address)."""
+        if self.author_id is None or repo_url == b.SOURCE:
+            return False
+        owner, repo = b.owner_repo(repo_url)
+        try:
+            info = self.gh.api(f"repos/{owner}/{repo}") or {}
+        except b.NetError:
+            return False
+        o = info.get("owner") or {}
+        return o.get("type") == "User" and o.get("id") == self.author_id and \
+            str(o.get("login", "")).lower() == owner.lower()
+
+    def self_merge(self, repo_url: str) -> bool:
+        """Merge by itself once the checks pass: the policy allows it and the author owns the repository."""
+        try:
+            allowed = trust.load_lists(self.root)["policy"]["selfMerge"]
+        except trust.ListError:
+            return False
+        return bool(allowed) and self.author_owns(repo_url)
+
     def update(self, form: dict, user: str) -> dict:
         mid = (form.get("mod") or "").strip()
         e = self.owned(mid, user)
@@ -584,7 +614,7 @@ class Bot:
             listing = self.listing_fields(form, mid, {k: v for k, v in cur.items() if k in b.LISTING_KEYS})
             self.write(rel, {**cur, **{k: v for k, v in listing.items() if k != "id"}})
         self.index_check(mid, mid)
-        return {"id": mid, "title": f"Update the listing of {mid}"}
+        return {"id": mid, "title": f"Update the listing of {mid}", "auto": self.self_merge(e["repo"])}
 
     def removal(self, form: dict, user: str) -> dict:
         mid = (form.get("mod") or "").strip()
@@ -597,7 +627,7 @@ class Bot:
         self.remove(f"index/{mid}.json")
         self.remove(f"index/media/{mid}")
         self.index_check(mid, None)
-        return {"id": mid, "title": f"Remove {mid} from the index"}
+        return {"id": mid, "title": f"Remove {mid} from the index", "auto": self.self_merge(e["repo"])}
 
     def revoke(self, form: dict, user: str) -> dict | None:
         if self.permission(*REPO_SLUG.split("/"), user) not in MAINTAIN:
@@ -630,11 +660,15 @@ def check(event: dict, root: Path, http: b.Http, now: float, out: Path, vips=Non
     if event.get("action") == "labeled" and (event.get("label") or {}).get("name") not in FORMS:
         return result
     form_name = next((f for f in FORMS if f in labels), None)
+    if form_name is None:
+        title = (issue.get("title") or "").strip().lower()
+        form_name = next((f for t, f in FORM_TITLES.items() if title.startswith(t)), None)
     if form_name is None or issue.get("state") == "closed":
         return result
     user = (issue.get("user") or {}).get("login", "")
     form = parse_form(issue.get("body") or "", FORMS[form_name])
     bot = Bot(root, http, now, vips)
+    bot.author_id = (issue.get("user") or {}).get("id")
     try:
         handler = {"mod-submission": bot.submit, "listing-update": bot.update, "mod-removal": bot.removal,
                    "mod-revoke": bot.revoke}[form_name]
@@ -674,7 +708,7 @@ def render(result: dict, pr_url: str | None = None, run: str = "") -> str:
     if result.get("unchanged"):
         head = "✅ Nothing to change: the listing already says this."
     elif result.get("ok") and pr_url and result.get("auto"):
-        head = f"✅ Ready: {pr_url}. You are a trusted author: it merges by itself once its checks pass."
+        head = f"✅ Ready: {pr_url}. You own the repository: it merges by itself once its checks pass."
     elif result.get("ok") and pr_url:
         head = f"✅ Ready: {pr_url}. A maintainer reviews and merges it; the mod is live within the hour."
     else:
@@ -713,9 +747,20 @@ def upsert_comment(issue: int, body: str, run=run_cmd) -> None:
         run(["gh", "issue", "comment", str(issue), "--body-file", "-"], input=body)
 
 
+def ensure_labels(run=run_cmd) -> None:
+    """Create the labels the forms and the bot need. A form whose label is missing opens the issue
+    without it, and the bot then never sees the issue."""
+    have = {l.get("name") for l in json.loads(run(["gh", "label", "list", "--limit", "200", "--json", "name"],
+                                                  check=False) or "[]")}
+    for name, color in LABELS.items():
+        if name not in have:
+            run(["gh", "label", "create", name, "--color", color], check=False)
+
+
 def apply(result: dict, files: Path, repo: Path, run=run_cmd, run_id: str = "") -> int:
     if result.get("skip"):
         return 0
+    ensure_labels(run)
     issue = result["issue"]
     pr_url = None
     if result.get("ok"):
@@ -745,7 +790,7 @@ def apply(result: dict, files: Path, repo: Path, run=run_cmd, run_id: str = "") 
             pr_url = run(["gh", "pr", "create", "--base", "master", "--head", branch, "--title",
                           result["title"][:100], "--body", body]).strip()
         if result.get("auto"):
-            # A trusted author's listing: merged once CI passes (trust/trusted.json, policy selfMerge).
+            # The repository's owner asked for it: merged once CI passes (policy selfMerge).
             run(["gh", "pr", "merge", pr_url, "--auto", "--squash"], check=False)
     upsert_comment(issue, render(result, pr_url, run_id), run)
     return 0
@@ -1163,7 +1208,7 @@ def main(argv: list[str] | None = None) -> int:
     h = sub.add_parser("held")
     h.add_argument("--file", type=Path, required=True)
     d = sub.add_parser("discussions")
-    d.add_argument("--index", type=Path, required=True)
+    d.add_argument("--index", type=Path, required=True, action="append", help="index.json, maps.json (repeat)")
     args = ap.parse_args(argv)
     run_id = os.environ.get("GITHUB_RUN_ID", "?")
     http = b.Offline(args.offline) if getattr(args, "offline", None) else b.Http(os.environ.get("GITHUB_TOKEN"))
@@ -1194,7 +1239,8 @@ def main(argv: list[str] | None = None) -> int:
         return held(json.loads(args.file.read_text()) if args.file.is_file() else {})
     if args.cmd == "review":
         return review(json.loads(args.file.read_text()) if args.file.is_file() else [])
-    return discussions(json.loads(args.index.read_text()), ROOT)
+    mods = [m for f in args.index if f.is_file() for m in json.loads(f.read_text()).get("mods", [])]
+    return discussions({"mods": mods}, ROOT)
 
 
 if __name__ == "__main__":

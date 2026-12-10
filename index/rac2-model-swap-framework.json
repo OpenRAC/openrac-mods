@@ -1,0 +1,60 @@
+{
+  "id": "rac2-model-swap-framework",
+  "repo": "https://github.com/slimcognitohimself/slim-gc-model-swap-framework",
+  "path": "",
+  "description": "Import skins and armors from UYA, swap between looks you own at Cosmetics Stations, swap wrenches at your ship, buy armor in arena menus and even use Carbonox and Infernox without helmets!",
+  "tags": [
+    "gameplay",
+    "cosmetic",
+    "qol",
+    "ui"
+  ],
+  "impact": [
+    "cosmetic",
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "discord": "https://discord.com/channels/1552943308412686476/1574939175029838096"
+  },
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/rac2-model-swap-framework/9ef0bfabdfae.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/b765f17a53fa.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/95eb0991db7c.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/163f9492423e.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/c9189e9841ea.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/9de7e31d12fa.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/ed5c11fe82e3.gif"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/7fb2afc72758.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/3328aa79e313.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/e57e46255ef8.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/0e143f694ffb.png"
+      },
+      {
+        "src": "index/media/rac2-model-swap-framework/3994088f1057.png"
+      }
+    ]
+  }
+}
