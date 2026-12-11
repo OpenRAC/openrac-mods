@@ -75,7 +75,10 @@ Chopper (Mega 150,000): 225,000, 375,000, 600,000, 900,000. Gravity Bomb (1,500,
   Beta, Delta and Zeta in between (its Mega times 2, 3.25 and 5) and Omega at 9 times. At the
   150,000 minimum: 225,000, 300,000, 375,000, 490,000, 600,000, 750,000, 900,000 and 1,350,000.
   Every other weapon earns its own XP from its kills: shots, beams, blasts, sheep, Synthenoids,
-  Spiderbots and turrets all count.
+  Spiderbots and turrets all count. The game credits three of them to the wrong weapon at the
+  versions NG++ levels on (the Clank Shocker's beam, the Walloper's punches, the Black
+  Sheepinator's dark sheep); since 0.6.24 NG++ names the right one before the game's award
+  (`src/kill_credit.h`).
 - **Clank Zapper**: Alpha is for sale once it is V2.
 - **Sheepinator**: like the four-version weapons, Alpha is for sale once it is V4 (it has no Mega,
   so its prices start from 1,500,000).

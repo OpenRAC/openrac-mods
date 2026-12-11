@@ -138,6 +138,48 @@ std::uint32_t MobyScan::address_of(int slot) const {
                                     : 0u;
 }
 
+std::uint32_t MobyScan::find_at(
+    const GameView& view, int moby_class, const std::array<float, 3>& at
+) {
+    // Outside a level there are no mobys.
+    if (view.loaded_level() < 0) {
+        return 0;
+    }
+
+    const openrac::Memory memory = view.memory();
+    const std::uint32_t table = moby_table(view.mod().version());
+    const auto first = memory.read<std::uint32_t>(view.address_of(table));
+    const auto dynamic = memory.read<std::uint32_t>(view.address_of(table + kMobyTableDynamic));
+    const auto end = memory.read<std::uint32_t>(view.address_of(table + kMobyTableEnd));
+
+    // A table not yet laid out, or broken.
+    if (first == 0 || end <= first || dynamic < first || dynamic > end
+        || (end - first) / kMobyRecordBytes > kMostMobys
+        || !GameView::is_memory(first, end - first)) {
+        return 0;
+    }
+
+    // The mobys the game made, newest last.
+    for (std::uint32_t moby = end - kMobyRecordBytes; moby >= dynamic && moby >= first;
+         moby -= kMobyRecordBytes) {
+        // A live one of the class, where the enemy stood (the spawn copies the position).
+        if (memory.read<std::uint8_t>(moby + kMobyStateByte) < 0x80u
+            && memory.read<std::uint16_t>(moby + kMobyClass) == moby_class
+            && memory.read<float>(moby + kMobyPosition) == at[0]
+            && memory.read<float>(moby + kMobyPosition + 4u) == at[1]
+            && memory.read<float>(moby + kMobyPosition + 8u) == at[2]) {
+            return moby;
+        }
+
+        // The first slot: no further down.
+        if (moby < first + kMobyRecordBytes) {
+            break;
+        }
+    }
+
+    return 0;
+}
+
 bool MobyScan::alive(std::uint32_t address, int moby_class) const {
     // No moby there, or one the game's memory does not hold.
     if (!GameView::is_memory(address, kMobyRecordBytes)) {

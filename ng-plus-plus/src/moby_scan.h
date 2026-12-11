@@ -65,6 +65,13 @@ public:
     // Returns the game address of the moby in `slot` of `view`'s level now, 0 for none.
     static std::uint32_t slot_address(const GameView& view, int slot);
 
+    // 0.6.24: returns the address of a live moby of class `moby_class` made by the game (past the
+    // level's placed mobys) exactly at `at` in `view`'s level now, 0 for none. Read now, so it
+    // finds a moby made earlier in the same tick.
+    static std::uint32_t find_at(
+        const GameView& view, int moby_class, const std::array<float, 3>& at
+    );
+
     // Returns whether the moby at `address` is alive now and of class `moby_class` (read now).
     bool alive(std::uint32_t address, int moby_class) const;
 
