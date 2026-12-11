@@ -366,6 +366,17 @@ void test_arenas_and_health() {
     CHECK(omega_health(1) == 0);
     CHECK(omega_health(2) == 1);
     CHECK(omega_health(25) == 12);
+
+    // The HUD's ring shows 80 steps at most: the game's full 70 counted plus 10 boosts leave no
+    // room (the T-198 save: 81 hid the whole ring), and the steps fill only what is missing.
+    CHECK(omega_health_room(1, 70, 10) == 0);
+    CHECK(omega_health_room(12, 70, 10) == 0);
+    CHECK(omega_health_room(12, 70, 7) == 3);
+    CHECK(omega_health_room(2, 60, 10) == 2);
+    CHECK(omega_health_room(12, 4, 0) == 12);
+    CHECK(omega_health_room(0, 4, 0) == 0);
+    // A count already past the most (another mod's) gets nothing, never less.
+    CHECK(omega_health_room(5, 85, 10) == 0);
 }
 
 // Checks the RYNO II's Ultima: its last step, bought after Omega, with no step past it.

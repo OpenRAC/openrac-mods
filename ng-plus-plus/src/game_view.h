@@ -242,6 +242,9 @@ public:
     std::int32_t hero_health() const;
     void set_hero_health(std::int32_t health) const;
 
+    // Returns how many of the ten nanotech boosts the save has found (0 to 10).
+    int nanotech_boosts() const;
+
     // Returns whether `size` bytes at game address `address` are game memory.
     static bool is_memory(std::uint32_t address, std::uint32_t size);
 

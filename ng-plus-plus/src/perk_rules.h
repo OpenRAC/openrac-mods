@@ -454,4 +454,13 @@ inline constexpr int kOverdriveTicks = 600;
 inline constexpr int kOmegaHealthMost = 12;
 int omega_health(int omega);
 
+// The most health the game's HUD can show: its health ring lays out 1 to 80 steps only
+// (item_grid_layout, func_0034A4E0 on NTSC-U v1.01), and draws nothing at all past 80. The game
+// itself never goes past it (4 + the nanotech levels' 66 steps + the 10 boosts).
+inline constexpr int kHealthMost = 80;
+
+// Returns the Omega steps that fit: `extra` (omega_health's), cut so the game's count (`counted`,
+// the steps the game summed before its boosts) plus the `boosts` found stays within kHealthMost.
+int omega_health_room(int extra, int counted, int boosts);
+
 }  // namespace ng_plus_plus

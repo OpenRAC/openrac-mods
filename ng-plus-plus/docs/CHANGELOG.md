@@ -2,6 +2,15 @@
 
 What changed in each version, newest first. The rules as they are now are in [details.md](details.md).
 
+## 0.6.24
+
+- **The health ring no longer disappears with Omega weapons.** Every two weapons at Omega give
+  Ratchet one more health step, but a save that already had the game's full 80 went to 81 and more,
+  and the game's HUD lays out its health ring for 1 to 80 steps only: past 80 it drew nothing, so
+  the health panel at the top stayed empty (reported after a second weapon reached Omega). The
+  steps now stop at 80: they fill what the nanotech levels and boosts have not given yet, and a
+  save at 80 keeps 80 and its ring. Same on the three discs.
+
 ## 0.6.23
 
 - **The Ice Gun is a stream of liquid nitrogen, not meteors.** Up Your Arsenal's Lava Gun is a

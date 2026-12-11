@@ -1018,4 +1018,8 @@ int omega_health(int omega) {
     return std::clamp(omega / 2, 0, kOmegaHealthMost);
 }
 
+int omega_health_room(int extra, int counted, int boosts) {
+    return std::clamp(kHealthMost - counted - boosts, 0, std::max(extra, 0));
+}
+
 }  // namespace ng_plus_plus
