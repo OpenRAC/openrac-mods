@@ -6,6 +6,7 @@
 
 #include "session.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -26,6 +27,10 @@ constexpr double kSecondsPerMinute = 60.0;
 constexpr double kDefaultEventGap = 180.0;
 // A host's event on for this many times an event's length (in this game's play) is taken as over.
 constexpr double kEventHeldLimit = 2.0;
+// Seconds "back to normal" stays on the card after an event ends.
+constexpr double kBackToNormalSeconds = 4.0;
+// The steps of the card's bar: it is sent again only when it moves one.
+constexpr double kNoticeSteps = 200.0;
 
 // The room a value formatted with two decimals needs.
 constexpr std::size_t kTextBytes = 32;
@@ -42,6 +47,7 @@ void read_own(Session& session) {
 
     session.seed = session.own_seed;
     session.events_on = session.mod->setting<bool>("chaos_events");
+    session.notice_on = session.mod->setting<bool>("chaos_notice");
 }
 
 // The events' clock as at a start.
@@ -112,6 +118,12 @@ std::string event_line(int event) {
     }
 
     return std::string("chaos: ") + kEvents[event].name;
+}
+
+// An event on or off: the log's line, and "back to normal" on the card for a while after one ends.
+void announce(Session& session, int event) {
+    session.mod->info(event_line(event));
+    session.back_left = event < 0 ? kBackToNormalSeconds : 0.0;
 }
 
 // How the mod plays, for the load's log line: chaos, moved sliders or retail.
@@ -202,7 +214,7 @@ void on_party_rules(void* user, const void* data, std::uint32_t size) {
 
     // The host's event, as this game's own would say it.
     if (rules.event != event) {
-        session.mod->info(event_line(rules.event));
+        announce(session, rules.event);
     }
 }
 
@@ -293,6 +305,7 @@ void advance_events(Session& session, double dt) {
             session.clock.current = -1;
             set_active(session);
             session.mod->info("chaos: back to normal (the host's event never ended)");
+            session.back_left = kBackToNormalSeconds;
         }
 
         return;
@@ -309,8 +322,80 @@ void advance_events(Session& session, double dt) {
     if (change != 0) {
         set_active(session);
         publish_rules(session);
-        session.mod->info(event_line(change > 0 ? session.clock.current : -1));
+        announce(session, change > 0 ? session.clock.current : -1);
     }
+}
+
+void update_notice(Session& session, double dt) {
+    if (session.back_left > 0.0 && dt > 0.0) {
+        session.back_left -= dt;
+    }
+
+    // The card: the event's name, what it does, and the share of its time left (below 0: no bar).
+    std::string name;
+    std::string does;
+    [[maybe_unused]] double left = -1.0;
+
+    // The setting on: the event on, or "back to normal" for a while after one.
+    if (session.notice_on) {
+        if (session.clock.current >= 0) {
+            name = kEvents[session.clock.current].name;
+            const std::size_t colon = name.find(": ");
+
+            // "Turbo Ratchet: Ratchet runs half again as fast": the name, then what it does.
+            if (colon != std::string::npos) {
+                does = name.substr(colon + 2);
+                name.resize(colon);
+            }
+
+            // A party's member counts the host's event from when it came.
+            const double gone =
+                session.follow ? session.event_held
+                               : session.clock.lasts - (session.clock.ends - session.clock.clock);
+            left = std::clamp(1.0 - gone / session.clock.lasts, 0.0, 1.0);
+        } else if (session.back_left > 0.0) {
+            name = "Back to normal";
+        }
+    }
+
+#if defined(OPENRAC_CARD_BOLT)
+    // A port with cards: the name over what it does, a bolt, and a bar of the time left. The bar is
+    // sent again only when it moves a step.
+    if (session.mod->has_card()) {
+        const int step = left < 0.0 ? -1 : static_cast<int>(left * kNoticeSteps);
+
+        // The same card is up already.
+        if (name == session.notice && step == session.notice_step) {
+            return;
+        }
+
+        session.notice = name;
+        session.notice_step = step;
+        session.mod->play_card(
+            "event",
+            name.empty() ? std::string() : "Chaos: " + name,
+            does,
+            OPENRAC_CARD_BOLT,
+            0.0f,
+            static_cast<float>(left)
+        );
+        return;
+    }
+#endif
+
+    // An older port: one line.
+    const std::string text = name.empty() ? std::string()
+                             : session.clock.current >= 0
+                                 ? std::string("Chaos: ") + kEvents[session.clock.current].name
+                                 : std::string("Chaos: back to normal");
+
+    // The same line is up already.
+    if (text == session.notice) {
+        return;
+    }
+
+    session.notice = text;
+    session.mod->play_notice(text);
 }
 
 void log_start(const Session& session, const std::string& detail) {
