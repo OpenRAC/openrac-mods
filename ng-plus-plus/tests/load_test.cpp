@@ -2109,8 +2109,19 @@ void load_save_s(std::int32_t bolts) {
     set<std::int32_t>(g_disc->progress, bolts);
 }
 
+// Returns item `item`'s level byte in the book's record of the clock `first` (set_clock's), or -1.
+int booked_item(std::uint8_t first, int item);
+
 // Returns the Lancer's level byte in the book's record of the clock `first` (set_clock's), or -1.
 int booked_lancer(std::uint8_t first) {
+    return booked_item(first, kLancer);
+}
+
+// Sets item `item`'s level byte (started bit included) in the book's record of the clock `first`,
+// as a purchase booked by an earlier run left it. Returns whether the record was there.
+bool book_item(std::uint8_t first, int item, std::uint8_t byte);
+
+int booked_item(std::uint8_t first, int item) {
     const std::string text = file_text(g_dir / "tiers.txt");
     char clock[17];
     std::snprintf(
@@ -2133,8 +2144,38 @@ int booked_lancer(std::uint8_t first) {
         return -1;
     }
 
-    const std::string hex = text.substr(at + 17 + 2 * static_cast<std::size_t>(kLancer), 2);
+    const std::string hex = text.substr(at + 17 + 2 * static_cast<std::size_t>(item), 2);
     return static_cast<int>(std::strtol(hex.c_str(), nullptr, 16)) & 0x7F;
+}
+
+bool book_item(std::uint8_t first, int item, std::uint8_t byte) {
+    std::string text = file_text(g_dir / "tiers.txt");
+    char clock[17];
+    std::snprintf(
+        clock,
+        sizeof clock,
+        "%02x%02x%02x%02x%02x%02x%02x%02x",
+        first,
+        first + 1,
+        first + 2,
+        first + 3,
+        first + 4,
+        first + 5,
+        first + 6,
+        first + 7
+    );
+    const std::size_t at = text.rfind(std::string(clock) + " ");
+
+    // No record of that clock.
+    if (at == std::string::npos) {
+        return false;
+    }
+
+    char hex[3];
+    std::snprintf(hex, sizeof hex, "%02x", byte);
+    text.replace(at + 17 + 2 * static_cast<std::size_t>(item), 2, hex);
+    std::ofstream(g_dir / "tiers.txt", std::ios::binary | std::ios::trunc) << text;
+    return true;
 }
 
 // Checks a save whose clock moved while the mod was not running: the closest earlier record's
@@ -2233,6 +2274,9 @@ void test_tiers_follow_the_saves(openrac_mod_load_fn load) {
     tick(1);
     CHECK(get<std::uint16_t>(row(kLancerV4) + kRowAmmoMax) == kLancerGammaAmmo);
 
+    // T's record also holds a ship weapon tier (Gamma), as a Ship Shack purchase saved with T books it.
+    CHECK(book_item(0x90, kShipItem, 3));
+
     // Saved and quit, the game started again: T loaded at the title has its Gamma.
     CHECK(reload(load));
     // A restarted game has the table as the disc has it.
@@ -2249,6 +2293,8 @@ void test_tiers_follow_the_saves(openrac_mod_load_fn load) {
     set_clock(0x91);
     tick(1);
     CHECK(get<std::uint16_t>(row(kLancerV4) + kRowAmmoMax) == kLancerGammaAmmo);
+    // And its ship weapon tier: a save loaded no longer takes the ship's back to none.
+    CHECK(booked_item(0x91, kShipItem) == 3);
 
     // S again for the tests after: the Lancer at Beta.
     load_save_s(4'000'000);

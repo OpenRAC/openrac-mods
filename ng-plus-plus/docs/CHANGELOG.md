@@ -2,6 +2,16 @@
 
 What changed in each version, newest first. The rules as they are now are in [details.md](details.md).
 
+## Unreleased
+
+- **A ship weapon tier bought at the Ship Shack stays after a save is loaded.** The tier was booked
+  with the save in `tiers.txt`, but a save loaded cuts each item byte to what that item can reach,
+  and the ship's byte (the Charge Boots', which have no tiers) was cut to none: after the game was
+  started again and the save loaded, the ship was back to the game's own weapons and Alpha was on
+  sale again. The ship's byte now keeps all eight tiers, as the armour's does. A tier lost this way
+  comes back from `tiers.txt` the next time that save is loaded, unless a save was made over it
+  since.
+
 ## 0.6.23
 
 - **The Ice Gun is a stream of liquid nitrogen, not meteors.** Up Your Arsenal's Lava Gun is a
