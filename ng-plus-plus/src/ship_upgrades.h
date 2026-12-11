@@ -31,17 +31,15 @@
 #include "game_view.h"
 #include "moby_scan.h"
 #include "openrac/mod.hpp"
+#include "perk_rules.h"
 #include "save_tiers.h"
 
 namespace ng_plus_plus {
 
 // ---- The rules ----
 
-// The item byte of NG++'s book the ship's tier is kept in: the Charge Boots', which have no tiers.
-inline constexpr int kShipItem = 54;
-
-// The ship's tiers past its last upgrade, and the ones with a perk.
-inline constexpr int kShipTiers = 8;
+// The item byte the ship's tier is kept in (kShipItem) and its tiers (kShipTiers) are in perk_rules.h,
+// which max_level reads; the tiers with a perk:
 inline constexpr int kShipOverchargeTier = 3;  // Gamma
 inline constexpr int kShipExecuteTier = 5;     // Epsilon
 inline constexpr int kShipArcTier = 8;         // Omega

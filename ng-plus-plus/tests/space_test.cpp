@@ -125,6 +125,9 @@ void test_ship_tiers() {
     // The entry's bit is none of the game's: hull 0-1, parts 2-15, paint 16-20.
     CHECK((kShipTierBit & 0x001FFFFFu) == 0);
     CHECK(kShipItem != 55 && kind_of(kShipItem) == Kind::None);
+
+    // A save loaded cuts each item byte to max_level: the ship's byte keeps every tier.
+    CHECK(max_level(kShipItem) == kShipTiers);
 }
 
 // The timers: a faster rate takes whole ticks with the fraction carried, never past 1 left.
