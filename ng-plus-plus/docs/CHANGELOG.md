@@ -8,9 +8,9 @@ What changed in each version, newest first. The rules as they are now are in [de
   with the save in `tiers.txt`, but a save loaded cuts each item byte to what that item can reach,
   and the ship's byte (the Charge Boots', which have no tiers) was cut to none: after the game was
   started again and the save loaded, the ship was back to the game's own weapons and Alpha was on
-  sale again. The ship's byte now keeps all eight tiers, as the armour's does. A tier lost this way
-  comes back from `tiers.txt` the next time that save is loaded, unless a save was made over it
-  since.
+  sale again. The ship's byte now keeps all eight tiers, as the armour's does. A tier already lost
+  this way does not come back: the load also booked the cut tier in `tiers.txt`. Buy it again, or
+  set it with the launcher's save editor (**Ship weapons tier**).
 
 ## 0.6.23
 
