@@ -71,8 +71,12 @@ static void kill_hook(uint32_t moby, int32_t type) {
     *flag = real;
 }
 
+static void check_weapon_upgrade(int item, int record_before); /* check_hooks.inc */
+
 static void level_up_hook(int32_t item) {
+    const int before = item > 0 && item < R2_ITEM_COUNT ? *byte_at(s_disc->subid + (uint32_t)item) : 0;
     s_level_up(item);
+    check_weapon_upgrade(item, before);
 }
 
 /* Extended Weapon Progression's experience bar: red while the weapon's version has experience to
@@ -284,6 +288,7 @@ static void progression_tick(void) {
             if (*byte_at(s_disc->subid + (uint32_t)item) == record) {
                 break;
             }
+            check_weapon_upgrade(item, record);
             upgrade_message(item);
         }
     }
@@ -333,9 +338,9 @@ static void tweaks_install(const openrac_api* api, openrac_mod* mod) {
         tweak_off("Enable Bolt Multiplier", "this OpenRAC has no hook point rac2.combat.count_kill");
         s_tweak_multiplier = 0;
     }
-    if (s_tweak_extend
-        && !try_hook(api, mod, "rac2.weapon.level_up", "void(i32)", (void*)level_up_hook,
-                     (void**)&s_level_up)) {
+    // Taken whatever the setting: the checks see each weapon's upgrade through it (check_hooks.inc).
+    if (!try_hook(api, mod, "rac2.weapon.level_up", "void(i32)", (void*)level_up_hook, (void**)&s_level_up)
+        && s_tweak_extend) {
         tweak_off("Extended Weapon Progression's level-ups past level 2",
                   "this OpenRAC has no hook point rac2.weapon.level_up");
         s_level_up = NULL;

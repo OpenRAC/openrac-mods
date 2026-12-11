@@ -377,6 +377,36 @@ codes and New games only).
 
 ## History
 
+- 2.7.17: Going Commando: Barlow's elevator stays down after the inventor's place is bought
+  without the Thermanator owned, in the game too. The inventor's update deletes the inventor
+  (`moby_mark_spawned`, state 0xFD) after a purchase and at each later level start, and OpenRAC
+  knows no slot of a deleted moby, so the mod lost the elevator after the update and left it up.
+  The elevator is now found before the update, from the disc's moby table, and the trigger bytes
+  are put back in every slot of the level's array, a deleted moby's too. The Thruster-Pack had
+  without the Heli-Pack is Clank's pack: he was left wearing the Heli-Pack (a level's start puts on
+  the menu's choice, or the Heli-Pack until he has worn the Thruster-Pack), and with the Heli-Pack
+  shown owned for hovering, its own moves worked. Now the choice, the pack the Hydro-Pack gives
+  back and the pack worn are the Thruster-Pack, swapped as the game swaps it, until the Heli-Pack
+  is had too. A notice with its reward after it fits its one-line bar (some 48 letters): too long, it
+  loses "Thugs-4-Less " ("Sabotage the Jamming Array: A Platinum Bolt"), or is cut at a word; the
+  reward is whole. The Jamming Array's end (its towers destroyed: Maktar: Deactivate Jamming Array)
+  did not play with Barlow on the map already, given by another place: on the Jamming Array, that
+  place not had, Barlow is off the map, and on it again anywhere else. The Glider had before
+  Tabora no longer takes the player to the Canyon Glide's start at every landing: it shows not owned
+  while Tabora loads and for 30 ticks after, as Maktar's Electrolyzer and Joba's Infiltrator do.
+  Tabora's and Aranos Prison's wrench sellers' message ("Wrench Upgrade", "Your wrench has been
+  upgraded!") names the reward their place gave, when it is no wrench upgrade; and a wrench
+  upgrade got at another place says so in the game's words ("Your wrench has been upgraded!").
+  Maktar's Photo Booth (Endako's coordinates) did not play with Endako on the map already: by
+  the booth, its place not had, Endako is off the map, and the player's again away from it.
+  Todano's Rocket Silo (Boldan's coordinates), Todano's own copy of the reward trigger, did not
+  play with Boldan on the map already: its place not had, Boldan is off the map while Todano loads
+  and for 30 ticks after.
+  An Item Log at the bottom of the pause menu's Specials page (with an OpenRAC of interface 1.43
+  that has ui_specials_item): each place had, its name on the left and what it gave on the right,
+  the last had at the top (the order is kept in the save; places had before 2.7.17 come after, in
+  the places' order). A ship planet's challenges after its story fight are "Feltzin: Challenge 2"
+  to 4, the race's Platinum Bolt "Feltzin: Challenge 4 - Platinum Bolt".
 - 2.7.16: Going Commando: Fizzwidget found on Boldan, the hero is flown on to the Ship Shack from
   Aranos Prison (with Shuffle coordinates, as after the Thief): Aranos Prison stays off the ship's
   map without its coordinates. Clank's packs are the player's again out of Aranos Prison, however

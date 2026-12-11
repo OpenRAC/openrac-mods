@@ -252,6 +252,41 @@ static void reward_in_sentence(r2_reward r, char* out, size_t size) {
     }
 }
 
+/* The notice bar is one line that does not wrap, and holds some 54 letters: "Sabotage the
+ * Thugs-4-Less Jamming Array: A Platinum Bolt" ran off its edge. "notice: reward" into out, at most
+ * TEXT_BAR letters: the notice without its "Thugs-4-Less " when that is too long ("Sabotage the
+ * Jamming Array: A Platinum Bolt"), else cut at a word to fit; the reward is never cut but to the bar. */
+#define TEXT_BAR 48
+static void text_notice_reward(const char* text, const char* name, char* out, size_t size) {
+    char notice[TEXT_BYTES];
+    snprintf(notice, sizeof notice, "%s", text);
+    const size_t named = strlen(name);
+    if (strlen(notice) + 2 + named > TEXT_BAR) {
+        char shorter[TEXT_BYTES];
+        if (text_swap(notice, "Thugs-4-Less ", "", shorter, sizeof shorter)) {
+            snprintf(notice, sizeof notice, "%s", shorter);
+        }
+    }
+    if (strlen(notice) + 2 + named > TEXT_BAR) {
+        const size_t room = named + 2 < TEXT_BAR ? TEXT_BAR - 2 - named : 0;
+        size_t cut = 0;
+        for (size_t k = 0; k < room && notice[k]; ++k) {
+            if (notice[k] == ' ' && k > 0) {
+                cut = k;
+            }
+        }
+        while (cut > 0 && strchr(" ,.:;-", notice[cut - 1]) != NULL) {
+            --cut;
+        }
+        if (cut < 8) { /* no room for a notice worth reading: the reward alone */
+            snprintf(out, size, "%.*s", TEXT_BAR, name);
+            return;
+        }
+        notice[cut] = '\0';
+    }
+    snprintf(out, size, "%s: %s", notice, name);
+}
+
 /* A notice of the game's with ": X" after it, place i's reward. */
 static int32_t text_with_reward(int32_t id, int i) {
     const char* text = text_game(id);
@@ -305,7 +340,7 @@ static int32_t text_with_reward(int32_t id, int i) {
     // line (the game's \x01 there is no line break, nor does it wrap), and " - Reward: " ran a long
     // notice and its reward off its edge.
     reward_text(s_plan.reward[i], name, sizeof name);
-    snprintf(out, sizeof out, "%s: %s", text, name);
+    text_notice_reward(text, name, out, sizeof out);
     return text_put(out);
 }
 
@@ -452,12 +487,16 @@ static int got_place(const char* text) {
 
 /* Place i's reward got, in the game's words: coordinates as its own notice says them ("Downloading
  * coordinates to Yeedil", TEXT_COORDS_DOWNLOADED + the planet, which the game has for the planets
- * up to TEXT_COORDS_LAST's), anything else as "You got the \x0cDynamo\x08!". */
+ * up to TEXT_COORDS_LAST's), a wrench upgrade as the wrench sellers' message ("Your wrench has been
+ * upgraded!"), anything else as "You got the \x0cDynamo\x08!". */
 static int32_t text_got(int i) {
     char name[TEXT_BYTES], out[TEXT_BYTES];
     const r2_reward r = s_plan.reward[i];
     if (r.kind == R2R_COORD && r.value > 0 && TEXT_COORDS_DOWNLOADED + r.value <= TEXT_COORDS_LAST) {
         return s_text_original(TEXT_COORDS_DOWNLOADED + r.value);
+    }
+    if (r.kind == R2R_WRENCH) {
+        return text_put("Your wrench has been upgraded!"); /* the game's own words for it (Tabora's) */
     }
     reward_in_sentence(r, name, sizeof name);
     snprintf(out, sizeof out, "You got %s\x0c%s\x08!", r.kind == R2R_ITEM ? "the " : "", name);
@@ -698,6 +737,27 @@ static int32_t text_hook(int32_t id) {
         const int i = s_coord_of[planet];
         if (i >= 0 && r2_locations[i].level == s_level && had(i)
             && !(s_plan.reward[i].kind == R2R_COORD && s_plan.reward[i].value == planet)) {
+            const int32_t at = text_got(i);
+            if (at != 0) {
+                return at;
+            }
+        }
+    }
+
+    // The OmniWrench upgrade's message at Tabora's and Aranos Prison's sellers (its help: the title
+    // "Wrench Upgrade", then "Your wrench has been upgraded!" or "Your wrench now does more damage!"),
+    // their place had: the reward the place gave, when it is no wrench upgrade.
+    if (s_level == R2_TABORA || s_level == R2_ARANOS_PRISON) {
+        const int i = s_wrench_of[s_level == R2_TABORA ? 0 : 1];
+        const char* text = i >= 0 && s_plan.shuffled[i] && had(i) && s_plan.reward[i].kind != R2R_WRENCH ? text_game(id) : NULL;
+        if (text != NULL && strcmp(text, "Wrench Upgrade") == 0) {
+            reward_text(s_plan.reward[i], name, sizeof name);
+            const int32_t at = text_put(name);
+            if (at != 0) {
+                return at;
+            }
+        } else if (text != NULL && (strncmp(text, "Your wrench has been upgraded", 29) == 0
+                                    || strcmp(text, "Your wrench now does more damage!") == 0)) {
             const int32_t at = text_got(i);
             if (at != 0) {
                 return at;

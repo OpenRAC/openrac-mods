@@ -62,7 +62,7 @@ static uint32_t vendor_root(void);
 #define MARK_TAG (s_disc->progress + 0xC0u)
 #define MARK_BITS (s_disc->progress + 0xC4u)
 #define MEMORY_SIZE 0x00300000u
-#define BASE_HOOKS 24 /* the give, the equip, the sixteen givers (Endako's rescue too), the collection progress, New Game, the hero's update and the text lookup and the plumber and Todano's trader */
+#define BASE_HOOKS 32 /* the give, the equip, the sixteen givers (Endako's rescue too), the collection progress, New Game, the hero's update and the text lookup and the plumber and Todano's trader; the checks' eight: the level-up, the Mega upgrade, the race and two arena wins, the crystal, Slim Cognito's mod and ship vendors */
 
 static uint8_t* s_memory;
 static char s_failed[256];
@@ -79,7 +79,7 @@ typedef struct hooked {
     const char* name;
     void* replacement;
 } hooked;
-static hooked s_hooks[40];
+static hooked s_hooks[64];
 static int s_hook_count;
 static openrac_frame_fn s_frame;
 static openrac_play_status s_status;
@@ -234,6 +234,29 @@ static void game_kill(uint32_t moby, int32_t type) {
     (void)moby, (void)type;
     s_kill_multiplier = s_memory[s_disc->multiplier];
 }
+/* The checks' hook points (check_hooks.inc), as the game counts each. */
+static int32_t game_mega_upgrade(int32_t item) {
+    s_memory[s_disc->subid + (uint32_t)item] += 2;
+    return 1;
+}
+static void game_race_win(int32_t course) {
+    s_memory[s_disc->progress + 0x4Du + (uint32_t)course] += 1;
+}
+static void game_arena_win(uint32_t moby, int32_t challenge) {
+    (void)moby, (void)challenge;
+}
+static void game_crystal(uint32_t moby) {
+    (void)moby;
+    set32(s_disc->bolts + 4u, get32(s_disc->bolts + 4u) + 1u);
+}
+static void game_mod_buy(uint32_t answer) {
+    (void)answer;
+    s_memory[s_disc->bolts + 0x88u + 12u] |= 1u << 2; /* the Clank Zapper's second mod */
+}
+static void game_ship_buy(uint32_t answer, uint32_t unused) {
+    (void)answer, (void)unused;
+    set32(s_disc->bolts + 4u, get32(s_disc->bolts + 4u) - 5u);
+}
 static void game_level_up(int32_t item) {
     s_memory[s_disc->subid + (uint32_t)item] += 1;
 }
@@ -308,6 +331,16 @@ static int32_t game_text(int32_t id) {
         snprintf(text, sizeof text, "\x12 Buy \x0cItem%d\x08 for %%d bolts", R2_LEVITATOR); /* Shady's prompt */
     } else if (id == 0x27D9 || id == 0x132B) {
         snprintf(text, sizeof text, "You need %%d more \x0cItem%d\x08 parts.", R2_HYPNOMATIC);
+    } else if (id == 0x27B0 || id == 0x1302) {
+        snprintf(text, sizeof text, "Sabotage the Thugs-4-Less Jamming Array"); /* Maktar's portal */
+    } else if (id == 0x27ED || id == 0x133F) {
+        snprintf(text, sizeof text, "Defeat the Thug Mothership above Damosel with Giant Clank"); /* longer still */
+    } else if (id == 0x3100) {
+        snprintf(text, sizeof text, "Wrench Upgrade"); /* the wrench upgrade's help: its title */
+    } else if (id == 0x3101) {
+        snprintf(text, sizeof text, "Your wrench has been upgraded!");
+    } else if (id == 0x3102) {
+        snprintf(text, sizeof text, "Your wrench now does more damage!");
     } else if (id == 0x3000) {
         snprintf(text, sizeof text, "Win the Item%d", R2_ELECTROLYZER); /* an arena challenge's title */
     } else if (id == 0x2FE0 || id == 0xF04 || id == 0x2E76) {
@@ -372,8 +405,9 @@ static void game_giver(uint32_t moby) {
 }
 
 /* Barlow's inventor (UpdateBarlowItemVendor), as the game has it: at its first update the elevator up
- * when the Thermanator is owned (and the inventor done), else for sale; a purchase gives the
- * Thermanator when it is not owned, then raises the elevator all the same. */
+ * when the Thermanator is owned, and the inventor deleted (moby_mark_spawned: state 0xFD), else for
+ * sale; a purchase gives the Thermanator when it is not owned, then raises the elevator all the same
+ * and deletes the inventor. */
 #define MOBY_BASE 0x002C0000u
 #define INVENTOR_SLOT 5u
 #define ELEVATOR_SLOT 9u
@@ -397,7 +431,7 @@ static void game_inventor(uint32_t moby) {
     if (s_memory[moby + 0x20u] == 0) {
         if (s_memory[OWNED + R2_THERMANATOR]) {
             elevator_raise_game();
-            s_memory[moby + 0x20u] = 3;
+            s_memory[moby + 0x20u] = 0xFDu;
         } else {
             s_memory[moby + 0x20u] = 2;
         }
@@ -407,11 +441,14 @@ static void game_inventor(uint32_t moby) {
             give(R2_THERMANATOR);
         }
         elevator_raise_game();
-        s_memory[moby + 0x20u] = 3;
+        s_memory[moby + 0x20u] = 0xFDu;
     }
 }
+/* As OpenRAC has it: no slot for a moby the game deleted (state 0x80 and up). */
 static int host_moby_slot_of(openrac_gaddr moby) {
-    return moby >= MOBY_BASE && moby < MOBY_BASE + 0x10000u ? (int)((moby - MOBY_BASE) / 0x100u) : -1;
+    return moby >= MOBY_BASE && moby < MOBY_BASE + 0x10000u && s_memory[moby + 0x20u] < 0x80u
+               ? (int)((moby - MOBY_BASE) / 0x100u)
+               : -1;
 }
 /* The level's mobys moby_list gives: these slots, each with its class and its state byte. */
 static int s_moby_slots[4];
@@ -438,8 +475,11 @@ static int host_moby_list(openrac_moby* out, int max) {
 
 /* ---- the host ---- */
 
+static char s_logged[4096]; /* the log's lines since the last clear, one a line */
 static void host_log(openrac_mod* mod, int level, const char* text) {
-    (void)mod, (void)level, (void)text;
+    (void)mod, (void)level;
+    const size_t used = strlen(s_logged);
+    snprintf(s_logged + used, sizeof s_logged - used, "%s\n", text);
 }
 static void host_fail(openrac_mod* mod, const char* reason) {
     (void)mod;
@@ -513,7 +553,7 @@ static int host_hook(openrac_mod* mod, const char* name, const char* signature, 
         host_fail(mod, "this OpenRAC has no hook point");
         return OPENRAC_HOOK_UNKNOWN;
     }
-    CHECK(s_hook_count < 40);
+    CHECK(s_hook_count < 64);
     s_hooks[s_hook_count].name = name;
     s_hooks[s_hook_count].replacement = replacement;
     ++s_hook_count;
@@ -524,6 +564,13 @@ static int host_hook(openrac_mod* mod, const char* name, const char* signature, 
                 : strcmp(name, "rac2.vendor.price") == 0               ? (void*)game_vendor_price
                 : strcmp(name, "rac2.combat.count_kill") == 0          ? (void*)game_kill
                 : strcmp(name, "rac2.weapon.level_up") == 0            ? (void*)game_level_up
+                : strcmp(name, "rac2.item.upgrade") == 0               ? (void*)game_mega_upgrade
+                : strcmp(name, "rac2.race.win") == 0                   ? (void*)game_race_win
+                : strcmp(name, "rac2.arena.maktar_win") == 0           ? (void*)game_arena_win
+                : strcmp(name, "rac2.arena.joba_win") == 0             ? (void*)game_arena_win
+                : strcmp(name, "rac2.moby.crystal_pickup.update") == 0 ? (void*)game_crystal
+                : strcmp(name, "rac2.mod_vendor.buy") == 0             ? (void*)game_mod_buy
+                : strcmp(name, "rac2.ship_vendor.buy") == 0            ? (void*)game_ship_buy
                 : strcmp(name, "rac2.planet.unlock") == 0              ? (void*)game_unlock
                 : strcmp(name, "rac2.hero.update_collection_progress") == 0 ? (void*)game_progress
                 : strcmp(name, "rac2.moby.hypnomatic_maker.update") == 0 ? (void*)game_maker
@@ -590,7 +637,7 @@ static int host_travel(openrac_mod* mod, int level) {
 }
 
 /* The mod's save data, as the port keeps it with the game's save. */
-static uint8_t s_save[64];
+static uint8_t s_save[2048];
 static uint32_t s_save_size;
 static uint32_t get32_of(const uint8_t* bytes) {
     uint32_t v;
@@ -633,6 +680,43 @@ static int host_on_rules(openrac_mod* mod, openrac_party_rules_fn fn, void* user
     return OPENRAC_HOOK_OK;
 }
 
+#ifdef OPENRAC_UI_LIST
+/* The Item Log's page (OpenRAC 1.43): its callback, flags and Specials label, and what it shows. */
+static openrac_ui_fn s_log_fn;
+static int s_log_page = -1;
+static uint32_t s_log_flags;
+static char s_log_label[32];
+static const openrac_ui_item* s_log_items;
+static uint32_t s_log_count;
+static int host_ui_page(openrac_mod* mod, uint32_t flags, openrac_ui_fn fn, void* user) {
+    (void)mod, (void)user;
+    s_log_fn = fn;
+    s_log_flags = flags;
+    return s_log_page = 0;
+}
+static int host_ui_specials(openrac_mod* mod, const char* label, int page) {
+    (void)mod;
+    snprintf(s_log_label, sizeof s_log_label, "%s", label);
+    return page == s_log_page ? OPENRAC_HOOK_OK : OPENRAC_HOOK_UNKNOWN;
+}
+static int host_ui_set(openrac_mod* mod, int page, const openrac_ui_content* content) {
+    (void)mod, (void)page;
+    s_log_items = content->items;
+    s_log_count = content->item_count;
+    return OPENRAC_HOOK_OK;
+}
+/* The log's row for `place` (its name as the log shows it): its value, "" with no value, or NULL. */
+static const char* log_row(const char* place) {
+    const openrac_ui_event show = {sizeof show, OPENRAC_UI_SHOW, -1, 0, 0, 0};
+    s_log_fn(NULL, s_log_page, &show);
+    for (uint32_t k = 0; k < s_log_count; ++k) {
+        if (strcmp(s_log_items[k].label, place) == 0) {
+            return s_log_items[k].choice_count > 0 ? s_log_items[k].choices[0] : "";
+        }
+    }
+    return NULL;
+}
+#endif
 
 static openrac_api make_api(const char* version) {
     openrac_api api;
@@ -668,6 +752,11 @@ static openrac_api make_api(const char* version) {
     api.save_data_set = host_save_set;
     api.save_data_get = host_save_get;
     api.on_save_data = host_on_save;
+#ifdef OPENRAC_UI_LIST
+    api.ui_page = host_ui_page;
+    api.ui_specials_item = host_ui_specials;
+    api.ui_set = host_ui_set;
+#endif
     return api;
 }
 
@@ -1013,6 +1102,16 @@ static void new_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc
         CHECK(get32(disc->bolts) == 120000);
         tick(R2_OOZLA, 2);
         CHECK(get32(disc->bolts) == 120000);
+#ifdef OPENRAC_UI_LIST
+        // In the Item Log, the last had first, by its number on its planet ("Feltzin: Challenge 2"; its
+        // story fight is the first).
+        char named[64];
+        const char* colon = strchr(r2_locations[ch].name, ':');
+        snprintf(named, sizeof named, "%.*s: Challenge %d", (int)(colon - r2_locations[ch].name),
+                 r2_locations[ch].name, key % 3 + 2);
+        CHECK(log_row(named) != NULL && log_row(r2_locations[ch].name) == NULL);
+        CHECK(s_log_count > 0 && strcmp(s_log_items[0].label, named) == 0);
+#endif
     }
 
     // The Megacorp vendor on Endako: its slots not bought, each with the slot weapon's own model.
@@ -1102,7 +1201,7 @@ static void new_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc
     CHECK(e[1] == 1 && price() == 1000 + s_memory[disc->subid + (uint32_t)e[0]]);
     set32(disc->screen, 0);
     // The slot bought is kept in the mod's save data, with the seed's tag.
-    CHECK(s_save_size == 16 && get32_of(s_save) == 0x52325633u);
+    CHECK(s_save_size >= 16 && get32_of(s_save) == 0x52325633u); /* the order may be after */
     s_table_moves = 0;
 
     s_platinum = s_megacorp = s_challenges = 0;
@@ -1149,8 +1248,31 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
         if (hero != NULL) {
             s_memory[OWNED + R2_THRUSTER_PACK] = 1;
             s_memory[OWNED + R2_HELI_PACK] = 0;
+            // Clank wearing the Heli-Pack (the menu's choice, the slot's, and the Hydro-Pack's to give
+            // back): the Thruster-Pack instead, swapped as the game swaps it.
+            const uint32_t hero_state = disc->clank_off - 0x24FCu, choice = disc->equipped + 12u;
+            s_memory[disc->clank_off] = 0;
+            set32(choice, 2);
+            set32(hero_state + 0x22F0u, 2);
+            set32(hero_state + 0x230Cu, 2);
+            set32(hero_state + 0x22D4u, 0);
+            s_memory[disc->multiplier - 1u] = 0;
             hero();
             CHECK(s_heli_seen == 1 && s_memory[OWNED + R2_HELI_PACK] == 0);
+            CHECK(get32(choice) == 3 && get32(hero_state + 0x22D4u) == 3 && get32(hero_state + 0x230Cu) == 3
+                  && s_memory[disc->multiplier - 1u] == 1);
+            // The Heli-Pack had too: Clank's pack the player's choice.
+            s_memory[OWNED + R2_HELI_PACK] = 1;
+            set32(choice, 2);
+            set32(hero_state + 0x22D4u, 0);
+            hero();
+            CHECK(get32(choice) == 2 && get32(hero_state + 0x22D4u) == 0);
+            s_memory[OWNED + R2_HELI_PACK] = 0;
+            set32(choice, 0);
+            set32(hero_state + 0x22F0u, 0);
+            set32(hero_state + 0x230Cu, 0);
+            set32(hero_state + 0x22D4u, 0);
+            s_memory[disc->multiplier - 1u] = 0;
             s_memory[OWNED + R2_THRUSTER_PACK] = 0; /* neither: nothing shown */
             hero();
             CHECK(s_heli_seen == 0 && s_memory[OWNED + R2_HELI_PACK] == 0);
@@ -1349,7 +1471,7 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
     } else {
         CHECK(s_map == 0);
     }
-    CHECK(s_save_size == 16);
+    CHECK(s_save_size >= 16);
     // Had: the scene again gives nothing, and Maktar is the player's on Oozla too.
     s_map = 0;
     unlock(2);
@@ -1451,6 +1573,97 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
         memcpy(s_memory + table, keep, 12);
         memset(s_memory + first, 0, 2u * 0x100u);
         memset(s_hero_at, 0, sizeof s_hero_at);
+        // The Jamming Array's end is no reward trigger, and did not play with Barlow on the map: its
+        // place not had, Barlow is off the map on the Jamming Array only; its end (Barlow unlocked
+        // there) has the place, and Barlow is left on the map after.
+        const uint32_t barlow = disc->map + R2_BARLOW;
+        s_memory[barlow] = 1;
+        tick(R2_MAKTAR, 7);
+        CHECK(s_memory[barlow] == 1);
+        tick(R2_JAMMING_ARRAY, 8);
+        CHECK(s_memory[barlow] == 0);
+        unlock(R2_BARLOW); /* the towers destroyed: the place had */
+        s_memory[barlow] = 1;
+        tick(R2_JAMMING_ARRAY, 8);
+        CHECK(s_memory[barlow] == 1);
+        s_memory[barlow] = 0;
+        // Maktar's Photo Booth, no reward trigger, waits with Endako off the map only: its place not
+        // had, Endako is off the map by the booth, and the player's away from it; had, left be.
+        const uint32_t endako = disc->map + R2_ENDAKO, booth = first + 0x100u;
+        memcpy(s_memory + table, keep, 12);
+        set32(table, first);
+        set32(table + 8u, first + 2u * 0x100u);
+        const int16_t booth_class = 3153;
+        const float booth_at[3] = {510.0f, 432.0f, 110.0f};
+        memcpy(s_memory + booth + 0xAAu, &booth_class, 2);
+        memcpy(s_memory + booth + 0x10u, booth_at, sizeof booth_at);
+        s_memory[booth + 0x20u] = 1;
+        s_memory[endako] = 1;
+        s_hero_at[0] = 100.0f, s_hero_at[1] = 100.0f, s_hero_at[2] = 50.0f; /* by the ship */
+        tick(R2_MAKTAR, 9);
+        CHECK(s_memory[endako] == 1);
+        s_hero_at[0] = 515.0f, s_hero_at[1] = 430.0f, s_hero_at[2] = 110.0f; /* in the booth */
+        tick(R2_MAKTAR, 9);
+        CHECK(s_memory[endako] == 0);
+        tick(R2_OOZLA, 10); /* another level: Endako the player's */
+        CHECK(s_memory[endako] == (uint8_t)((plan.start_planets >> R2_ENDAKO) & 1u) || s_memory[endako] == 0);
+        tick(R2_MAKTAR, 11);
+        CHECK(s_memory[endako] == 0);
+        unlock(R2_ENDAKO); /* its scene played: the place had */
+        s_memory[endako] = 1;
+        tick(R2_MAKTAR, 11);
+        CHECK(s_memory[endako] == 1);
+        s_memory[endako] = 0;
+        // Todano's Rocket Silo, its own copy of the reward trigger, deletes itself at its first update
+        // with Boldan on the map: its place not had, Boldan is off the map as Todano loads and for 30
+        // ticks of play, then the player's; had, left be.
+        const uint32_t boldan = disc->map + R2_BOLDAN;
+        s_memory[boldan] = 1;
+        tick(12 /* Todano */, 12);
+        CHECK(s_memory[boldan] == 0);
+        for (int t = 0; t < 29; ++t) {
+            tick(12 /* Todano */, 12);
+            CHECK(s_memory[boldan] == 0);
+        }
+        tick(12 /* Todano */, 12);
+        s_memory[boldan] = 1;
+        tick(12 /* Todano */, 12);
+        CHECK(s_memory[boldan] == 1); /* the start over: the map the player's */
+        tick(12 /* Todano */, 13); /* landed again */
+        CHECK(s_memory[boldan] == 0);
+#ifdef OPENRAC_UI_LIST
+        // The Item Log (OpenRAC 1.43): an item of the Specials page opening a list, which when it
+        // comes up names each shuffled place had and what it gave: the Rocket Silo not yet.
+        CHECK(strcmp(s_log_label, "Item Log") == 0 && s_log_flags == OPENRAC_UI_LIST && s_log_fn != NULL);
+        const int silo = location_of(R2K_COORD, 13);
+        CHECK(silo >= 0 && log_row("Todano: Search Rocket Silo") == NULL);
+#endif
+        unlock(R2_BOLDAN); /* its scene played: the place had */
+        s_memory[boldan] = 1;
+        tick(12 /* Todano */, 14);
+        CHECK(s_memory[boldan] == 1);
+#ifdef OPENRAC_UI_LIST
+        // Had, it is there, with its reward named; a place whose name has the game's item after a
+        // dash shows without it when no other place shares the rest ("... Store - Dynamo").
+        if (plan.shuffled[silo]) {
+            const char* got = log_row("Todano: Search Rocket Silo");
+            CHECK(got != NULL && got[0] != 0);
+            tick(12 /* Todano */, 14); /* a level's load's tick is not looked at: the next */
+            log_row("Todano: Search Rocket Silo");
+            // The last had, it is first; the order is kept with the save's data ("R2LO" after it).
+            CHECK(strcmp(s_log_items[0].label, "Todano: Search Rocket Silo") == 0);
+            uint32_t magic = 0;
+            memcpy(&magic, s_save + 16, sizeof magic);
+            CHECK(s_save_size >= 26u && magic == 0x52324C4Fu);
+        }
+        for (uint32_t k = 0; k < s_log_count; ++k) {
+            CHECK(strcmp(s_log_items[k].label, "Oozla: Outside Megacorp Store - Dynamo") != 0);
+        }
+#endif
+        s_memory[boldan] = 0;
+        memcpy(s_memory + table, keep, 12);
+        memset(s_memory + first, 0, 2u * 0x100u);
+        memset(s_hero_at, 0, sizeof s_hero_at);
     }
 
     // The Thief beaten, the game flies to Tabora: on to the Ship Shack, once, Tabora's coordinates
@@ -1535,6 +1748,33 @@ static void ap_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
     tabora(0x1000);
     CHECK(marked(tw));
     CHECK(s_memory[disc->subid + 10] == (plan.reward[tw].kind == R2R_WRENCH ? 0x4A : 0x0A));
+    // Its message (the wrench upgrade's help) names the reward got, when it is no wrench upgrade;
+    // elsewhere it is the game's.
+    {
+        int32_t (*text)(int32_t) = (int32_t (*)(int32_t))hook_named("rac2.text.by_id");
+        char want[96], line[128];
+        tick(R2_TABORA, 3);
+        const r2_reward r = plan.reward[tw];
+        expected_name(r, want, sizeof want);
+        if (r.kind == R2R_WRENCH) {
+            CHECK(strcmp(text_at(text(0x3100)), "Wrench Upgrade") == 0);
+            CHECK(strcmp(text_at(text(0x3101)), "Your wrench has been upgraded!") == 0);
+        } else {
+            CHECK(strcmp(text_at(text(0x3100)), want) == 0);
+            if (r.kind == R2R_COORD) {
+                snprintf(line, sizeof line, "T%X", (unsigned)(0x11EF + r.value));
+            } else {
+                if (r.kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
+                    want[0] = 'a';
+                }
+                snprintf(line, sizeof line, "You got %s\x0c%s\x08!", r.kind == R2R_ITEM ? "the " : "", want);
+            }
+            CHECK(strcmp(text_at(text(0x3101)), line) == 0);
+            CHECK(strcmp(text_at(text(0x3102)), line) == 0);
+        }
+        tick(R2_ENDAKO, 4);
+        CHECK(strcmp(text_at(text(0x3100)), "Wrench Upgrade") == 0);
+    }
     // Had: the seller sees the wrench it sold, and sells nothing again.
     const uint8_t before = s_memory[disc->subid + 10];
     tabora(0x1000);
@@ -1634,7 +1874,7 @@ static void ap_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
     }
 
     // Data from before R2V3 (R2V2): the parts' places had are the part bytes as they were then.
-    CHECK(s_save_size == 16 && get32_of(s_save) == 0x52325633u);
+    CHECK(s_save_size >= 16 && get32_of(s_save) == 0x52325633u); /* the order may be after */
     uint32_t bits[2] = {get32_of(s_save + 8), get32_of(s_save + 12)};
     const uint32_t v2 = 0x52325632u;
     memcpy(s_save, &v2, 4);
@@ -1841,8 +2081,21 @@ static void seed_per_new_game(openrac_mod_load_fn load, openrac_mod* mod, const 
 
 /* Barlow's elevator: up while the Thermanator is the player's, down while it is not, though the
  * inventor's place was bought. */
-static void thermanator_elevator(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+/* The level's moby array from the disc's moby table (as in the game), or none (the inventor's slot
+ * then). A moby deleted before the elevator's slot (state 0xFD) in both. */
+static void thermanator_elevator_with(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc,
+                                      int with_table) {
     s_disc = disc;
+    const uint32_t table = strcmp(disc->version, "ntsc2") == 0 ? 0x001B1ADCu : 0x001B1B5Cu;
+    uint8_t keep[12];
+    memcpy(keep, s_memory + table, 12);
+    if (with_table) {
+        set32(table, MOBY_BASE);
+        set32(table + 8u, MOBY_BASE + 16u * 0x100u);
+    } else {
+        memset(s_memory + table, 0, 12);
+    }
+    s_memory[MOBY_BASE + 2u * 0x100u + 0x20u] = 0xFDu;
     openrac_api api = make_api(disc->version);
     CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
     void (*inventor)(uint32_t) = (void (*)(uint32_t))hook_named("rac2.moby.thermanator_seller.update");
@@ -1878,7 +2131,7 @@ static void thermanator_elevator(openrac_mod_load_fn load, openrac_mod* mod, con
         // The next level start: the inventor done (its place bought), the elevator still down.
         ELEVATOR_DOWN();
         inventor(me);
-        CHECK(s_memory[me + 0x20u] == 3 && ELEVATOR_IS_DOWN());
+        CHECK(s_memory[me + 0x20u] == 0xFDu && ELEVATOR_IS_DOWN());
     }
     // The Thermanator the player's (as a reward elsewhere): the elevator up, as the game has it.
     s_memory[OWNED + R2_THERMANATOR] = 1;
@@ -1892,13 +2145,20 @@ static void thermanator_elevator(openrac_mod_load_fn load, openrac_mod* mod, con
     inventor(me);
     CHECK(get32(0x002D0000u + 0x9Cu) == 0 && s_memory[disc->collected_a + 0x464u + ELEVATOR_UID] == 0);
     s_memory[OWNED + R2_THERMANATOR] = 0;
+    s_memory[MOBY_BASE + 2u * 0x100u + 0x20u] = 0;
+    memcpy(s_memory + table, keep, 12);
     #undef ELEVATOR_DOWN
     #undef ELEVATOR_IS_DOWN
 }
 
+static void thermanator_elevator(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    thermanator_elevator_with(load, mod, disc, 1);
+    thermanator_elevator_with(load, mod, disc, 0);
+}
+
 /* Boldan Nanotech at any hour: on, the boost the clock hides on an odd hour shown again on Boldan;
  * off (the default), the game's own. A moby array of four: the clock, its two hands and the boost. */
-/* Maktar's and Joba's landings: the arena's item (the Electrolyzer, the Infiltrator) hidden while the
+/* Maktar's, Joba's and Tabora's landings: the item (the Electrolyzer, the Infiltrator, the Glider) hidden while the
  * level loads and for 30 ticks of play after, then the player's again; other levels left alone. */
 static void landing_hide(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
     s_disc = disc;
@@ -1907,9 +2167,9 @@ static void landing_hide(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
     if (s_frame == NULL) {
         return;
     }
-    static const struct { int level, item; } k_cases[] = {{R2_MAKTAR, R2_ELECTROLYZER}, {R2_JOBA, R2_INFILTRATOR}};
+    static const struct { int level, item; } k_cases[] = {{R2_MAKTAR, R2_ELECTROLYZER}, {R2_JOBA, R2_INFILTRATOR}, {R2_TABORA, R2_GLIDER}};
     uint32_t loads = 800;
-    for (size_t c = 0; c < 2; ++c) {
+    for (size_t c = 0; c < sizeof k_cases / sizeof k_cases[0]; ++c) {
         const int item = k_cases[c].item;
         s_memory[OWNED + item] = 1;
         tick(R2_OOZLA, loads++);
@@ -2032,6 +2292,60 @@ static void platinum_touched(openrac_mod_load_fn load, openrac_mod* mod, const r
     memset(s_memory + first, 0, 2u * 0x100u);
     memset(s_hero_at, 0, sizeof s_hero_at);
     s_platinum = 0;
+}
+
+/* The checks not in the pool yet (check_hooks.inc): each hook runs the game's own code, says what it
+ * saw in the log, and marks nothing had. */
+static void checks_seen(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    openrac_api api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+    void (*race)(int32_t) = (void (*)(int32_t))hook_named("rac2.race.win");
+    void (*maktar)(uint32_t, int32_t) = (void (*)(uint32_t, int32_t))hook_named("rac2.arena.maktar_win");
+    void (*joba)(uint32_t, int32_t) = (void (*)(uint32_t, int32_t))hook_named("rac2.arena.joba_win");
+    void (*crystal)(uint32_t) = (void (*)(uint32_t))hook_named("rac2.moby.crystal_pickup.update");
+    void (*mod_buy)(uint32_t) = (void (*)(uint32_t))hook_named("rac2.mod_vendor.buy");
+    void (*ship_buy)(uint32_t, uint32_t) = (void (*)(uint32_t, uint32_t))hook_named("rac2.ship_vendor.buy");
+    void (*level_up)(int32_t) = (void (*)(int32_t))hook_named("rac2.weapon.level_up");
+    int32_t (*mega)(int32_t) = (int32_t (*)(int32_t))hook_named("rac2.item.upgrade");
+    void (*progress)(void) = (void (*)(void))hook_named("rac2.hero.update_collection_progress");
+    CHECK(race && maktar && joba && crystal && mod_buy && ship_buy && level_up && mega && progress);
+    if (!(race && maktar && joba && crystal && mod_buy && ship_buy && level_up && mega && progress)) {
+        return;
+    }
+    tick(R2_BARLOW, 900u);
+    s_logged[0] = 0;
+    set32(disc->map_index, R2_BARLOW);
+    s_memory[disc->progress + 0x4Eu] = 0;
+    race(1);
+    CHECK(strstr(s_logged, "check seen (not in the pool yet): Barlow hoverbike race 2 won (1 wins)") != NULL);
+    maktar(0, 3);
+    joba(0, 10);
+    CHECK(strstr(s_logged, "Megacorp Games (Maktar) challenge 4 won") != NULL
+          && strstr(s_logged, "Joba arena challenge 11 won") != NULL);
+    set32(disc->map_index, R2_GRELBIN);
+    set32(disc->bolts + 4u, 2u);
+    crystal(0);
+    CHECK(strstr(s_logged, "a moon crystal picked up (3 now)") != NULL);
+    s_memory[disc->bolts + 0x88u + 12u] = 0;
+    mod_buy(0);
+    CHECK(strstr(s_logged, "Slim Cognito's weapon mod 2 for the ") != NULL);
+    set32(disc->bolts + 4u, 12u);
+    ship_buy(0, 0);
+    CHECK(strstr(s_logged, "Slim Cognito's ship upgrade bought (5 crystals)") != NULL);
+    s_memory[disc->subid + 22u] = 7;
+    level_up(22);
+    CHECK(strstr(s_logged, "upgraded (its record 7 to 8)") != NULL);
+    CHECK(mega(22) == 1 && strstr(s_logged, "upgraded (its record 8 to 10)") != NULL);
+    // Nanotech: the most health less the base and the boosts; the first count after a load is not new.
+    set32(disc->bolts + 8u, 4u + 3u);
+    progress();
+    CHECK(strstr(s_logged, "nanotech level") == NULL);
+    set32(disc->bolts + 8u, 4u + 4u);
+    progress();
+    CHECK(strstr(s_logged, "nanotech level 4 reached") != NULL);
+    // Nothing is had for them: no location is these checks'.
+    CHECK(strstr(s_logged, "had") == NULL);
 }
 
 static void boldan_any_hour(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
@@ -2337,8 +2651,28 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                 CHECK(strcmp(text_at(text(id - 1)), line) == 0);
             } else if (place >= 0) {
                 expected_name(plan.reward[place], want, sizeof want);
-                snprintf(line, sizeof line, "T%X: %s", (unsigned)id, want);
+                const size_t named = strlen(want);
+                if (k_notices[n].notice_index == 2) {
+                    // The portal's notice is too long with a reward after it: without "Thugs-4-Less ".
+                    snprintf(line, sizeof line, "Sabotage the Thugs-4-Less Jamming Array: %s", want);
+                    if (strlen(line) > 48) {
+                        snprintf(line, sizeof line, "Sabotage the Jamming Array: %s", want);
+                    }
+                } else if (k_notices[n].notice_index == 1) {
+                    // Damosel's, longer still: cut at a word, the reward whole.
+                    const char* notice = "Defeat the Thug Mothership above Damosel with Giant Clank";
+                    size_t cut = 0;
+                    for (size_t c = 0; c + named + 2 < 48 && notice[c]; ++c) {
+                        if (notice[c] == ' ') {
+                            cut = c;
+                        }
+                    }
+                    snprintf(line, sizeof line, "%.*s: %s", (int)cut, notice, want);
+                } else {
+                    snprintf(line, sizeof line, "T%X: %s", (unsigned)id, want);
+                }
                 CHECK(strcmp(text_at(text(id)), line) == 0);
+                CHECK(strlen(text_at(text(id))) <= 48);
             }
             if (k_notices[n].notice_index >= 4) {
                 tick(R2_OOZLA, 610u + (uint32_t)n);
@@ -2349,6 +2683,10 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             // The same notice elsewhere is the game's.
             tick(R2_OOZLA, 610u + (uint32_t)n);
             snprintf(line, sizeof line, "T%X", (unsigned)id);
+            if (k_notices[n].notice_index == 1 || k_notices[n].notice_index == 2) {
+                snprintf(line, sizeof line, "%s", k_notices[n].notice_index == 2 ? "Sabotage the Thugs-4-Less Jamming Array"
+                                                    : "Defeat the Thug Mothership above Damosel with Giant Clank");
+            }
             CHECK(strcmp(text_at(text(id)), line) == 0);
         }
         // The NPCs who sell an item: their prompts with the reward after them; the Todano trade (the
@@ -2544,7 +2882,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
     // had as its scene unlocks the planet: the reward got, as the game says a thing got, or the
     // reward planet's own notice for coordinates. On another level: the game's.
     void (*unlock)(int32_t) = (void (*)(int32_t))hook_named("rac2.planet.unlock");
-    int coord_items = 0, coord_coords = 0;
+    int coord_items = 0, coord_coords = 0, coord_wrench = 0;
     for (size_t i = 0; unlock != NULL && i < r2_location_count; ++i) {
         const r2_location* l = &r2_locations[i];
         if (l->kind != R2K_COORD || !plan.shuffled[i] || l->key < 1 || l->key > 20 || l->key == l->level) {
@@ -2561,6 +2899,9 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         if (r.kind == R2R_COORD && r.value >= 1 && r.value <= 20) {
             snprintf(line, sizeof line, "T%X", (unsigned)(0x11EF + r.value));
             ++coord_coords;
+        } else if (r.kind == R2R_WRENCH) {
+            snprintf(line, sizeof line, "Your wrench has been upgraded!"); /* the game's words for it */
+            ++coord_wrench;
         } else {
             expected_name(r, want, sizeof want);
             if (r.kind != R2R_ITEM && (strncmp(want, "A ", 2) == 0 || strncmp(want, "An ", 3) == 0)) {
@@ -2575,6 +2916,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         CHECK(strcmp(text_at(text(notice)), line) == 0); /* elsewhere: the game's */
     }
     CHECK(coord_items > 0);
+    (void)coord_wrench;
 
     // A boost got whose reward is coordinates: the game's notice for that planet, not "You got".
     for (size_t i = 0; i < r2_location_count; ++i) {
@@ -2631,6 +2973,7 @@ int main(int argc, char** argv) {
         seed_per_new_game(load, mod, &k_r2_discs[d]);
         thermanator_elevator(load, mod, &k_r2_discs[d]);
         boldan_any_hour(load, mod, &k_r2_discs[d]);
+        checks_seen(load, mod, &k_r2_discs[d]);
         platinum_touched(load, mod, &k_r2_discs[d]);
         landing_hide(load, mod, &k_r2_discs[d]);
         joba_lock(load, mod, &k_r2_discs[d]);

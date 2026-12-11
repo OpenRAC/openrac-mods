@@ -87,6 +87,7 @@ enum {
     R2_BOLDAN = 13,
     R2_ARANOS_PRISON = 14,
     R2_DAMOSEL = 18,
+    R2_GRELBIN = 19,
     R2_YEEDIL = 20,
     R2_SHIP_SHACK = 24,
     R2_JAMMING_ARRAY = 26, /* Maktar Nebula's challenge, a level of its own */
