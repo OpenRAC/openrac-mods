@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     The item randomizer's page in the launcher (Mods > Item randomizer > Open). Two tabs: what the
+     player has received, the newest first, and the spoiler log of the seed the last game started
+     with. The mod writes both into the page's store (src/paths.h). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Item randomizer</title>
+    <link rel="stylesheet" href="received.css" />
+    <script src="received.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <nav class="tabs" role="tablist" aria-label="Item randomizer">
+        <button id="tab-received" class="tab" role="tab" type="button" aria-selected="true" aria-controls="view-received">
+          Received
+        </button>
+        <button id="tab-spoiler" class="tab" role="tab" type="button" aria-selected="false" aria-controls="view-spoiler">
+          Spoiler
+        </button>
+      </nav>
+      <div class="bar">
+        <div class="title">
+          <h1 id="heading">Received items</h1>
+          <p id="summary" class="muted">Loading…</p>
+        </div>
+        <div class="controls">
+          <label id="seed-label">
+            <span class="muted">Seed</span>
+            <select id="seed" aria-label="Seed"></select>
+          </label>
+          <button id="clear" type="button" title="Hide everything received so far (the game's log is kept)">
+            Clear
+          </button>
+          <button id="hide" type="button" hidden>Hide spoiler</button>
+          <button id="close" type="button">Back</button>
+        </div>
+      </div>
+    </header>
+    <main id="view-received" role="tabpanel" aria-labelledby="tab-received">
+      <p id="empty" class="empty" hidden>
+        Nothing received yet. Items appear here as the item randomizer gives them, the most recent at
+        the top.
+      </p>
+      <p id="error" class="empty" hidden></p>
+      <ol id="list"></ol>
+    </main>
+    <main id="view-spoiler" role="tabpanel" aria-labelledby="tab-spoiler" hidden>
+      <div id="spoiler-cover" class="cover">
+        <p>
+          The spoiler log says where every item is in this seed.
+        </p>
+        <button id="reveal" type="button" class="primary">Show the spoiler</button>
+      </div>
+      <p id="spoiler-note" class="empty" hidden></p>
+      <div id="spoiler" hidden></div>
+    </main>
+  </body>
+</html>

@@ -879,6 +879,37 @@ static void put_reward(rando_reward r, int32_t equip) {
     }
 }
 
+/* Adds a find to received.txt in the data folder, and its end to the store of the mod's page in the
+ * launcher (ui/), which shows the newest first. A folder that cannot be written loses the line,
+ * nothing more. */
+static void note_received(const char* where, const char* what) {
+    static char path[PATH_SIZE], store[PATH_SIZE];
+    static int known = 0, stored = 0;
+
+    // The folders are found once (finding the data folder may carry an old seed over).
+    if (!known) {
+        char dir[DIR_SIZE];
+        known = rando_data_dir(dir, sizeof dir) == 0 ? 1 : -1;
+        if (known > 0) {
+            rando_join(path, sizeof path, dir, RANDO_RECEIVED_FILE);
+        }
+        stored = rando_store_dir(dir, sizeof dir) == 0 ? 1 : -1;
+        if (stored > 0) {
+            rando_join(store, sizeof store, dir, RANDO_RECEIVED_STORE);
+        }
+    }
+    if (known < 0) {
+        return;
+    }
+
+    char line[400];
+    const size_t n = rando_received_line(line, sizeof line, (long long)time(NULL), s_code, where, what);
+    rando_append_file(path, line, n < sizeof line ? n : strlen(line));
+    if (stored > 0) {
+        rando_write_received_store(path, store);
+    }
+}
+
 /* Gives location's reward, with its banner to come. mark: an item whose obtained byte is then set
  * (the location's own, when it is GiveItem's), or -1. */
 static void give_reward(int location, int32_t equip, int mark) {
@@ -906,6 +937,7 @@ static void give_reward(int location, int32_t equip, int mark) {
     rando_reward_name(r, what, sizeof what);
     snprintf(line, sizeof line, "%s gave %s", rando_locations[location].name, what);
     log_line(OPENRAC_LOG_INFO, line);
+    note_received(rando_locations[location].name, what);
 }
 
 static int menu_mode(void) {
@@ -2028,10 +2060,17 @@ static void write_files(int source) {
         rando_write_file(path, line, strlen(line));
     }
 
-    // The spoiler log is a setting; the log line says where it went when it was written whole.
-    if (s_api->setting_bool(s_mod, "spoiler_log")) {
-        static char text[SPOILER_SIZE];
-        const size_t need = rando_spoiler(&s_plan, MOD_VERSION, text, sizeof text);
+    // The spoiler log is a setting; the log line says where it went when it was written whole. The
+    // mod's page in the launcher shows it from its store, or says the setting is off.
+    static char text[SPOILER_SIZE];
+    const int spoil = s_api->setting_bool(s_mod, "spoiler_log");
+    const size_t need = spoil ? rando_spoiler(&s_plan, MOD_VERSION, text, sizeof text) : 0;
+    char store[PATH_SIZE];
+    if (rando_store_dir(store, sizeof store) == 0) {
+        rando_join(path, sizeof path, store, RANDO_SPOILER_STORE_RAC1);
+        rando_write_spoiler_store(path, s_code, spoil ? text : NULL);
+    }
+    if (spoil) {
         char name[64];
         snprintf(name, sizeof name, "spoiler-%s.txt", s_code);
         // A code's prefixes (R:, N:, U:) end in a colon, which Windows file names cannot hold.

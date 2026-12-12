@@ -44,6 +44,14 @@ and start a **new game**.
 The game's log names the seed's code at each start (`seed 4ZRJ-6HB7-H6Q5 (new), standard`): share
 that code. All placement settings are in it. New Game+ mode, the spoiler log and the vendor's line are selected separately.
 
+**The mod's page** (**Mods > Item randomizer > Open** in the launcher) has two tabs. **Received**
+lists what the randomizer has given, the most recent at the top, by seed (RAC1). **Spoiler** shows
+the spoiler log of the seed the last game started with (either game), covered until you ask to see
+it, with a tick by each place that has given its item. The mod writes both into the page's store,
+`mod-tools/item-randomizer` beside the data folder: `received.json` (the end of `received.txt`, the
+whole history, in the data folder) and `spoiler-rac1.json` or `spoiler-rac2.json`. With **Spoiler
+log** off, the tab says so.
+
 **The data folder** holds `seed.txt` (the seed a blank setting rolled) and `spoiler-<code>.txt` (a code's `:` written `_`), one
 per seed. It is the folder OpenRAC gives each mod, `mod-data/item-randomizer` beside the memory
 cards, never beside the game:
@@ -377,6 +385,8 @@ codes and New games only).
 
 ## History
 
+- 2.7.18: the mod's page in the launcher: the items received, the newest first, and the last game's
+  spoiler log, for Ratchet & Clank and Going Commando.
 - 2.7.17: Going Commando: Barlow's elevator stays down after the inventor's place is bought
   without the Thermanator owned, in the game too. The inventor's update deletes the inventor
   (`moby_mark_spawned`, state 0xFD) after a purchase and at each later level start, and OpenRAC

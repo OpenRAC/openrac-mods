@@ -74,6 +74,79 @@ int main(void) {
         rando_data_dir(dir, sizeof dir) == 0 && strcmp(dir, "item-randomizer-paths-test/own") == 0
     );
 
+    // What was received: a line per reward, added to the end, each field kept on its line.
+    char line[512];
+    rando_received_line(
+        line, sizeof line, 1765400000LL, "4ZRJ-6HB7-H6Q5", "Novalis: the\tplumber", "the Heli-Pack\n"
+    );
+    CHECK(strcmp(line, "1765400000\t4ZRJ-6HB7-H6Q5\tNovalis: the plumber\tthe Heli-Pack \n") == 0);
+    rando_join(path, sizeof path, dir, RANDO_RECEIVED_FILE);
+    remove(path);
+    CHECK(rando_append_file(path, line, strlen(line)) == 0);
+    CHECK(rando_append_file(path, "2\tA\tB\tC\n", 8) == 0);
+    char both[512];
+    CHECK(rando_read_file(path, both, sizeof both) == 0);
+    CHECK(strncmp(both, line, strlen(line)) == 0 && strcmp(both + strlen(line), "2\tA\tB\tC") == 0);
+    // The page's store: beside the port's mod-data/<id>, as mod-tools/<id>.
+    char store[1300];
+    rando_set_port_dir("item-randomizer-paths-test/home/mod-data/item-randomizer");
+    set_env("OPENRAC_MOD_TOOLS_DIR", "");
+    CHECK(rando_store_dir(store, sizeof store) == 0);
+    CHECK(strstr(store, "item-randomizer-paths-test/home") == store);
+    CHECK(strstr(store, "mod-tools") != NULL && strstr(store, "mod-data") == NULL);
+    rando_set_port_dir(NULL);
+    CHECK(rando_store_dir(store, sizeof store) == -1);
+
+    // The stored value: the lines as one JSON string, quotes and backslashes escaped.
+    set_env("OPENRAC_MOD_TOOLS_DIR", "item-randomizer-paths-test/tools");
+    CHECK(rando_store_dir(store, sizeof store) == 0);
+    char spath[1400];
+    rando_join(spath, sizeof spath, store, RANDO_RECEIVED_STORE);
+    char quoted[] = "3\tA\t\"Q\" \\ B\tC\n";
+    CHECK(rando_append_file(path, quoted, strlen(quoted)) == 0);
+    CHECK(rando_write_received_store(path, spath) == 0);
+    static char json[2048];
+    CHECK(rando_read_file(spath, json, sizeof json) == 0);
+    CHECK(strncmp(json, "{\"version\":1,\"lines\":\"1765400000\\t4ZRJ-6HB7-H6Q5\\t", 50) == 0);
+    CHECK(strstr(json, "\\n2\\tA\\tB\\tC\\n3\\tA\\t\\\"Q\\\" \\\\ B\\tC\\n\"}") != NULL);
+    // Written again over the old one.
+    CHECK(rando_write_received_store(path, spath) == 0);
+
+    // A history longer than the stored value holds: its last whole lines only.
+    remove(path);
+    static char many[RANDO_STORE_TAIL + 4096];
+    size_t at = 0;
+    for (int i = 0; at + 64 < sizeof many; ++i) {
+        at += (size_t)snprintf(many + at, sizeof many - at, "%d\tSEED\tsomewhere\tsomething\n", i);
+    }
+    CHECK(rando_write_file(path, many, at) == 0);
+    CHECK(rando_write_received_store(path, spath) == 0);
+    FILE* sf = fopen(spath, "rb");
+    CHECK(sf != NULL);
+    static char big[2 * RANDO_STORE_TAIL + 64];
+    const size_t got = fread(big, 1, sizeof big - 1, sf);
+    fclose(sf);
+    big[got] = 0;
+    CHECK(got < (1u << 20));
+    // It starts at a whole line (a number), and ends with the last.
+    CHECK(big[22] >= '0' && big[22] <= '9' && strstr(big, "\\tsomething\\n\"}") != NULL);
+    CHECK(strstr(big, "\"lines\":\"0\\t") == NULL);
+
+    // The spoiler in the store: escaped, and null when the setting is off.
+    rando_join(spath, sizeof spath, store, RANDO_SPOILER_STORE_RAC1);
+    CHECK(rando_write_spoiler_store(spath, "U:4ZRJ-6HB7-H6Q5", "Novalis\n  \"A\" \\ B\tC\n") == 0);
+    CHECK(rando_read_file(spath, json, sizeof json) == 0);
+    CHECK(strcmp(json,
+                 "{\"version\":1,\"seed\":\"U:4ZRJ-6HB7-H6Q5\","
+                 "\"text\":\"Novalis\\n  \\\"A\\\" \\\\ B\\tC\\n\"}")
+          == 0);
+    CHECK(rando_write_spoiler_store(spath, "4ZRJ-6HB7-H6Q5", NULL) == 0);
+    CHECK(rando_read_file(spath, json, sizeof json) == 0);
+    CHECK(strcmp(json, "{\"version\":1,\"seed\":\"4ZRJ-6HB7-H6Q5\",\"text\":null}") == 0);
+
+    // A line too long for out is cut, and says what it needed.
+    CHECK(rando_received_line(line, 8, 1, "A", "B", "C") == 8 && strlen(line) == 7);
+
     puts("paths: ok");
     return 0;
 }

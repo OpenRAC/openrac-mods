@@ -2444,7 +2444,18 @@ static void write_files(int source) {
         rando_write_file(path, s_code, strlen(s_code));
     }
 
-    if (s_api->setting_bool(s_mod, "spoiler_log")) {
+    const int spoil = s_api->setting_bool(s_mod, "spoiler_log");
+    const size_t n = spoil ? r2_spoiler(&s_plan, ITEM_RANDOMIZER_VERSION, spoiler, sizeof spoiler)
+                           : 0;
+
+    // The mod's page in the launcher shows the spoiler from its store, or says the setting is off.
+    char store[PATH_SIZE];
+    if (rando_store_dir(store, sizeof store) == 0) {
+        rando_join(path, sizeof path, store, RANDO_SPOILER_STORE_RAC2);
+        rando_write_spoiler_store(path, s_code, spoil ? spoiler : NULL);
+    }
+
+    if (spoil) {
         char name[64];
         snprintf(name, sizeof name, "spoiler-rac2-%s.txt", s_code);
         for (char* p = name; *p; ++p) {
@@ -2453,7 +2464,6 @@ static void write_files(int source) {
             }
         }
         rando_join(path, sizeof path, dir, name);
-        const size_t n = r2_spoiler(&s_plan, ITEM_RANDOMIZER_VERSION, spoiler, sizeof spoiler);
         rando_write_file(path, spoiler, n < sizeof spoiler ? n : sizeof spoiler - 1);
     }
 }
