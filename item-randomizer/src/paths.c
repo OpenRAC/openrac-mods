@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* The permissions of a folder the mod makes (rwxr-xr-x); Windows has none. */
 #define DATA_DIR_MODE 0755
@@ -355,6 +356,28 @@ int rando_write_received_store(const char* received_path, const char* store_path
     const int result = write_store(store_path, json, j);
     free(json);
     return result;
+}
+
+void rando_note_received(
+    const char* file, const char* store_name, const char* code, const char* where, const char* what
+) {
+    char dir[1024], path[1300], store[1300];
+
+    // No data folder: the line is lost, nothing more.
+    if (rando_data_dir(dir, sizeof dir) != 0) {
+        return;
+    }
+    rando_join(path, sizeof path, dir, file);
+
+    char line[400];
+    const size_t n = rando_received_line(line, sizeof line, (long long)time(NULL), code, where, what);
+    rando_append_file(path, line, n < sizeof line ? n : strlen(line));
+
+    // The page's copy, when the port gave the mod a folder to find the store beside.
+    if (rando_store_dir(dir, sizeof dir) == 0) {
+        rando_join(store, sizeof store, dir, store_name);
+        rando_write_received_store(path, store);
+    }
 }
 
 /* Copies text into out with its tabs and line ends made spaces, so it is one field of a line. */

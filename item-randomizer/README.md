@@ -45,12 +45,13 @@ The game's log names the seed's code at each start (`seed 4ZRJ-6HB7-H6Q5 (new), 
 that code. All placement settings are in it. New Game+ mode, the spoiler log and the vendor's line are selected separately.
 
 **The mod's page** (**Mods > Item randomizer > Open** in the launcher) has two tabs. **Received**
-lists what the randomizer has given, the most recent at the top, by seed (RAC1). **Spoiler** shows
-the spoiler log of the seed the last game started with (either game), covered until you ask to see
-it, with a tick by each place that has given its item. The mod writes both into the page's store,
-`mod-tools/item-randomizer` beside the data folder: `received.json` (the end of `received.txt`, the
-whole history, in the data folder) and `spoiler-rac1.json` or `spoiler-rac2.json`. With **Spoiler
-log** off, the tab says so.
+lists what the randomizer has given, the most recent at the top, by seed. **Spoiler** shows the
+spoiler log of the seed the last game started with, covered until you ask to see it, with a tick by
+each place that has given its item. Each game has its own: the page shows the game whose **Mods**
+tab opened it. The mod writes both into the page's store, `mod-tools/item-randomizer` beside the
+data folder: `received.json` and `received-rac2.json` (the end of `received.txt` and
+`received-rac2.txt`, the whole history, in the data folder), and `spoiler-rac1.json` and
+`spoiler-rac2.json`. With **Spoiler log** off, the tab says so.
 
 **The data folder** holds `seed.txt` (the seed a blank setting rolled) and `spoiler-<code>.txt` (a code's `:` written `_`), one
 per seed. It is the folder OpenRAC gives each mod, `mod-data/item-randomizer` beside the memory

@@ -650,6 +650,9 @@ static void tell(int i) {
     r2_reward_name(s_plan.reward[i], reward, sizeof reward);
     snprintf(text, sizeof text, "%s (%s)", reward, r2_locations[i].name);
     notice(text);
+    // For the mod's page in the launcher: what came from where, the newest first.
+    rando_note_received(RANDO_RECEIVED_FILE_RAC2, RANDO_RECEIVED_STORE_RAC2, s_code,
+                        r2_locations[i].name, reward);
 }
 
 /* Place i had now: mark it and give its reward. */

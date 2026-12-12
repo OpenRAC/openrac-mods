@@ -6,7 +6,8 @@
 // Each time the mod gives a reward it adds a line to received.txt in its data folder (src/paths.h,
 // rando_received_line): the time in seconds, the seed's code, the place and what it gave,
 // tab-separated. It also writes the file's end into this page's store, as {version: 1, lines}
-// under the key "received", which the page reads with storeGet every POLL_MS (the launcher's
+// under the key "received" (Going Commando's: received-rac2.txt, "received-rac2"), which the page
+// reads with storeGet every POLL_MS (the launcher's
 // "A mod's page", docs/port/MODS.md). It shows the lines of one seed, or all of them, newest first.
 //
 // Spoiler: at each start the mod stores {version: 1, seed, text} under "spoiler-<game>", the text
@@ -15,7 +16,9 @@
 "use strict";
 
 const PROTOCOL = 1;
-const STORE_KEY = "received";
+// Ratchet & Clank's list is "received", Going Commando's "received-rac2" (the page shows the game whose
+// Mods tab opened it).
+const receivedKey = () => (state.game === "rac2" ? "received-rac2" : "received");
 const POLL_MS = 1500;
 const LATEST = "@latest";
 const ALL = "@all";
@@ -83,7 +86,7 @@ const $ = (id) => document.getElementById(id);
 
 async function poll() {
   try {
-    const stored = await call("storeGet", { key: STORE_KEY });
+    const stored = await call("storeGet", { key: receivedKey() });
     const lines = stored && stored.version === 1 && typeof stored.lines === "string" ? stored.lines : "";
     if (lines !== state.lines) {
       state.lines = lines;
@@ -308,7 +311,7 @@ $("clear").addEventListener("click", async () => {
   state.clearedBefore = Math.max(newest, Math.floor(Date.now() / 1000));
   render();
   try {
-    await call("storeSet", { key: "received-cleared", value: state.clearedBefore });
+    await call("storeSet", { key: `${receivedKey()}-cleared`, value: state.clearedBefore });
   } catch {
     // Kept for this visit only.
   }
@@ -372,7 +375,7 @@ function pad(button) {
     // RAC1's, the default.
   }
   try {
-    const cleared = await call("storeGet", { key: "received-cleared" });
+    const cleared = await call("storeGet", { key: `${receivedKey()}-cleared` });
     if (typeof cleared === "number") state.clearedBefore = cleared;
   } catch {
     // Nothing cleared.

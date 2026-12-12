@@ -144,6 +144,19 @@ int main(void) {
     CHECK(rando_read_file(spath, json, sizeof json) == 0);
     CHECK(strcmp(json, "{\"version\":1,\"seed\":\"4ZRJ-6HB7-H6Q5\",\"text\":null}") == 0);
 
+    // A reward noted (Going Commando's): its line in that game's own file, the file's end in its store.
+    CHECK(rando_data_dir(dir, sizeof dir) == 0);
+    rando_join(path, sizeof path, dir, RANDO_RECEIVED_FILE_RAC2);
+    remove(path);
+    rando_note_received(RANDO_RECEIVED_FILE_RAC2, RANDO_RECEIVED_STORE_RAC2, "C7Z:CRR5-SERE-X199",
+                        "Oozla: Megacorp scientist", "Tractor Beam");
+    CHECK(rando_read_file(path, json, sizeof json) == 0
+          && strstr(json, "\tC7Z:CRR5-SERE-X199\tOozla: Megacorp scientist\tTractor Beam") != NULL);
+    rando_join(spath, sizeof spath, store, RANDO_RECEIVED_STORE_RAC2);
+    CHECK(rando_read_file(spath, json, sizeof json) == 0
+          && strncmp(json, "{\"version\":1,\"lines\":\"", 22) == 0
+          && strstr(json, "\\tOozla: Megacorp scientist\\tTractor Beam\\n\"}") != NULL);
+
     // A line too long for out is cut, and says what it needed.
     CHECK(rando_received_line(line, 8, 1, "A", "B", "C") == 8 && strlen(line) == 7);
 

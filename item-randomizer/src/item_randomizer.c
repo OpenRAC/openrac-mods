@@ -883,31 +883,7 @@ static void put_reward(rando_reward r, int32_t equip) {
  * launcher (ui/), which shows the newest first. A folder that cannot be written loses the line,
  * nothing more. */
 static void note_received(const char* where, const char* what) {
-    static char path[PATH_SIZE], store[PATH_SIZE];
-    static int known = 0, stored = 0;
-
-    // The folders are found once (finding the data folder may carry an old seed over).
-    if (!known) {
-        char dir[DIR_SIZE];
-        known = rando_data_dir(dir, sizeof dir) == 0 ? 1 : -1;
-        if (known > 0) {
-            rando_join(path, sizeof path, dir, RANDO_RECEIVED_FILE);
-        }
-        stored = rando_store_dir(dir, sizeof dir) == 0 ? 1 : -1;
-        if (stored > 0) {
-            rando_join(store, sizeof store, dir, RANDO_RECEIVED_STORE);
-        }
-    }
-    if (known < 0) {
-        return;
-    }
-
-    char line[400];
-    const size_t n = rando_received_line(line, sizeof line, (long long)time(NULL), s_code, where, what);
-    rando_append_file(path, line, n < sizeof line ? n : strlen(line));
-    if (stored > 0) {
-        rando_write_received_store(path, store);
-    }
+    rando_note_received(RANDO_RECEIVED_FILE, RANDO_RECEIVED_STORE, s_code, where, what);
 }
 
 /* Gives location's reward, with its banner to come. mark: an item whose obtained byte is then set
