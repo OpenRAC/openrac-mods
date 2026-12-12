@@ -667,11 +667,27 @@ static void run_shown(void (*update)(openrac_gaddr), openrac_gaddr moby, int ite
 }
 
 static void helmet_update(openrac_gaddr moby) {
+    uint8_t* pending = byte_at(s_disc->hero_pending);
+    const int32_t before = get32(pending);
     run_shown(s_helmet_update, moby, ITEM_PILOTS_HELMET);
+
+    // This pickup's vanilla script equips the helmet even when the shuffled reward is different.
+    if (get32(pending) == ITEM_PILOTS_HELMET && !*owned(ITEM_PILOTS_HELMET)) {
+        set32(pending, before);
+    }
 }
 
 static int kerwan_randomizer_active(void) { return !s_from_title && !s_judge_wait && ap_client_new_game_plus() >= 0; }
 #include "kerwan_access.inc"
+#include "pack_purchase_dialog.inc"
+
+static void big_al_prompt_update(openrac_gaddr moby) {
+    const int row = s_by_item[ITEM_HELI_PACK];
+    if (current_level() == LEVEL_KERWAN && kerwan_randomizer_active() && row >= 0) {
+        sync_pack_purchase_dialog(moby, ITEM_HELI_PACK, had(row));
+    }
+    big_al_update(moby);
+}
 static int return_ship_active(void) { return !s_from_title && !s_judge_wait && ap_client_new_game_plus() >= 0; }
 #include "return_ship.inc"
 #include "novalis_ship.inc"
@@ -696,6 +712,10 @@ static int kalebo_taxi_mode(void) {
 
 
 static void bob_update(openrac_gaddr moby) {
+    const int row = s_by_item[ITEM_THRUSTER_PACK];
+    if (current_level() == LEVEL_POKITARU && kerwan_randomizer_active() && row >= 0) {
+        sync_pack_purchase_dialog(moby, ITEM_THRUSTER_PACK, had(row));
+    }
     run_shown(s_bob_update, moby, ITEM_THRUSTER_PACK);
 }
 
@@ -763,7 +783,8 @@ static int32_t help_request(int32_t message_id, int32_t slot) {
             const rando_reward r = ap_reward_of(item);
 
             // Another item came, or one for another player: nothing to teach.
-            if (known && (!own || r.kind != REWARD_ITEM || r.value != h->item)) {
+            if ((known && (!own || r.kind != REWARD_ITEM || r.value != h->item))
+                || (!known && h->item == ITEM_PILOTS_HELMET)) {
                 return 1;
             }
         }
@@ -1643,7 +1664,7 @@ static int install_hooks(void) {
            && HOOK(Moby_Infobot_Update, infobot_update, &s_infobot_update)
            && HOOK(Moby_PilotsHelmet_Update, helmet_update, &s_helmet_update)
            && HOOK(Moby_Helga_Update, helga_update, &s_helga_update)
-           && HOOK(Moby_BigAl_Update, big_al_update, &s_big_al_update)
+           && HOOK(Moby_BigAl_Update, big_al_prompt_update, &s_big_al_update)
            && HOOK(Moby_Bob_Update, bob_update, &s_bob_update)
            && HOOK(Moby_Edwina_Update, edwina_update, &s_edwina_update)
            && HOOK(Moby_Class22_Update, orxon_start_update, &s_orxon_start_update)
