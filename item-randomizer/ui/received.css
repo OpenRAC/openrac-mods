@@ -1,0 +1,260 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+:root {
+  color-scheme: dark light;
+  --bg: #16181d;
+  --card: #1f2229;
+  --line: #2c3039;
+  --text: #e8eaef;
+  --muted: #9aa1ad;
+  --accent: #f2a33a;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #dde0e6;
+    --text: #1b1d22;
+    --muted: #5f6672;
+    --accent: #b86e00;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+header {
+  position: sticky;
+  top: 0;
+  padding: 10px 20px 14px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.tabs .tab {
+  border-radius: 999px;
+  padding: 4px 14px;
+  color: var(--muted);
+  background: transparent;
+}
+
+.tabs .tab[aria-selected="true"] {
+  color: var(--text);
+  background: var(--card);
+  border-color: var(--accent);
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.title p {
+  margin: 2px 0 0;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+select,
+button {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+button {
+  cursor: pointer;
+}
+
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+main {
+  padding: 12px 20px 24px;
+}
+
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+li {
+  display: grid;
+  grid-template-columns: 2.5em 1fr auto;
+  gap: 2px 12px;
+  align-items: baseline;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+li.new {
+  border-color: var(--accent);
+}
+
+.n {
+  grid-row: span 2;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.what {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.when {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.where {
+  grid-column: 2 / span 2;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.empty {
+  color: var(--muted);
+  max-width: 40em;
+}
+
+/* ---- the spoiler ---- */
+
+.cover {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  max-width: 40em;
+  padding: 16px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.cover p {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+
+button.primary {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+#spoiler {
+  display: grid;
+  gap: 2px;
+  font-size: 14px;
+}
+
+#spoiler .head {
+  margin-top: 10px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+#spoiler .gap {
+  height: 4px;
+}
+
+#spoiler .text {
+  color: var(--muted);
+  white-space: pre-wrap;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 13px;
+}
+
+#spoiler .place {
+  display: grid;
+  grid-template-columns: 1.5em minmax(12em, 1fr) minmax(10em, 1fr);
+  gap: 12px;
+  padding: 5px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+#spoiler .place .where {
+  grid-column: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+#spoiler .place .what {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+#spoiler .place .what.key {
+  font-weight: 600;
+}
+
+#spoiler .place .what.key::after {
+  content: " ★";
+  color: var(--accent);
+}
+
+#spoiler .place.got {
+  opacity: 0.55;
+}
+
+#spoiler .place.got .mark {
+  color: var(--accent);
+  font-weight: 700;
+}

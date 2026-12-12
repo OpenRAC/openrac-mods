@@ -13,6 +13,11 @@ set(item_randomizer_core src/logic.c src/seed.c src/solver.c src/config.c src/pa
 openrac_add_mod(item_randomizer MANIFEST openrac-mod.json SOURCES src/mod.c src/item_randomizer.c src/rac2/rac2.c
                 ${item_randomizer_core})
 target_compile_definitions(item_randomizer PRIVATE ITEM_RANDOMIZER_EXTENDED_POOLS=1)
+# The mod's page in the launcher (the manifest's "tool"): what the player has received, and the
+# spoiler log.
+get_target_property(item_randomizer_package item_randomizer OPENRAC_MOD_PACKAGE_DIR)
+file(COPY ui DESTINATION "${item_randomizer_package}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/index.html ui/received.js ui/received.css)
 
 target_include_directories(item_randomizer PRIVATE src src/rac2)
 set_target_properties(item_randomizer PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
@@ -50,6 +55,12 @@ if(BUILD_TESTING)
   set_target_properties(item_randomizer_rac2_solver_test PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
   target_link_libraries(item_randomizer_rac2_solver_test PRIVATE item_randomizer_core)
   add_test(NAME item_randomizer_rac2_solver COMMAND item_randomizer_rac2_solver_test 300 1)
+  # RAC2_LOGIC.md is made from src/rac2/locations2.inc: it must say what the table does.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME item_randomizer_rac2_logic_doc
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/rac2_logic.py doc --check)
+  endif()
 
   # Many seeds of every setting, each checked beatable: tests/solver_test.c with a count and a
   # first seed.
