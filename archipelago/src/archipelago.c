@@ -667,7 +667,14 @@ static void run_shown(void (*update)(openrac_gaddr), openrac_gaddr moby, int ite
 }
 
 static void helmet_update(openrac_gaddr moby) {
+    uint8_t* pending = byte_at(s_disc->hero_pending);
+    const int32_t before = get32(pending);
     run_shown(s_helmet_update, moby, ITEM_PILOTS_HELMET);
+
+    // This pickup's vanilla script equips the helmet even when the shuffled reward is different.
+    if (get32(pending) == ITEM_PILOTS_HELMET && !*owned(ITEM_PILOTS_HELMET)) {
+        set32(pending, before);
+    }
 }
 
 static int kerwan_randomizer_active(void) { return !s_from_title && !s_judge_wait && ap_client_new_game_plus() >= 0; }
@@ -763,7 +770,8 @@ static int32_t help_request(int32_t message_id, int32_t slot) {
             const rando_reward r = ap_reward_of(item);
 
             // Another item came, or one for another player: nothing to teach.
-            if (known && (!own || r.kind != REWARD_ITEM || r.value != h->item)) {
+            if ((known && (!own || r.kind != REWARD_ITEM || r.value != h->item))
+                || (!known && h->item == ITEM_PILOTS_HELMET)) {
                 return 1;
             }
         }
