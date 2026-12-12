@@ -459,7 +459,7 @@ static void check_pokitaru_routes(void) {
     for (int legacy = 0; legacy <= 1; ++legacy) {
         for (int route = 0; route < 3; ++route) {
             rando_plan p = {0};
-            int target = -1, start = -1, heli = -1, vendor = -1, bob = -1;
+            int target = -1, start = -1, heli = -1, vendor = -1, bob = -1, novalis_vendor = -1;
             int spheres[RANDO_MAX_LOCATIONS];
             for (size_t i = 0; i < rando_location_count; ++i) {
                 const rando_location* l = &rando_locations[i];
@@ -468,9 +468,11 @@ static void check_pokitaru_routes(void) {
                 if (l->level == LEVEL_VELDIN && l->vanilla.kind == REWARD_PLANET
                     && l->vanilla.value == LEVEL_NOVALIS) heli = (int)i;
                 if (l->kind == LOC_VENDOR && l->key == ITEM_DECOY_GLOVE) vendor = (int)i;
+                if (l->kind == LOC_VENDOR && l->key == ITEM_PYROCITOR) novalis_vendor = (int)i;
                 if (!strcmp(l->name, "Pokitaru: Bob")) bob = (int)i;
             }
-            CHECK(target >= 0 && start >= 0 && heli >= 0 && vendor >= 0 && bob >= 0);
+            CHECK(target >= 0 && start >= 0 && heli >= 0 && vendor >= 0 && bob >= 0
+                  && novalis_vendor >= 0);
             p.settings.legacy_items = (uint8_t)legacy;
             p.reward[start] = (rando_reward){REWARD_PLANET, LEVEL_POKITARU};
             p.reward[heli] = (rando_reward){REWARD_ITEM, ITEM_HELI_PACK};
@@ -479,15 +481,25 @@ static void check_pokitaru_routes(void) {
             } else if (route == 2) {
                 p.reward[bob] = legacy ? (rando_reward){REWARD_PLANET, LEVEL_HOVEN}
                     : (rando_reward){REWARD_SPECIAL, SPECIAL_RARITANIUM};
+                if (!legacy) {
+                    p.start_level = LEVEL_POKITARU;
+                    p.reward[start] = (rando_reward){REWARD_PLANET, LEVEL_NOVALIS};
+                }
             }
             for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
                 p.settings.difficulty = (uint8_t)d;
                 if (route == 1) p.reward[bob] = (rando_reward){REWARD_NONE, 0};
                 if (route == 2) p.reward[vendor] = (rando_reward){REWARD_NONE, 0};
+                p.reward[novalis_vendor] = (rando_reward){REWARD_NONE, 0};
                 rando_beatable(&p, spheres);
                 CHECK((spheres[target] >= 0) == (route == 0));
                 if (route == 1) p.reward[bob] = (rando_reward){REWARD_ITEM, ITEM_PILOTS_HELMET};
                 if (route == 2) p.reward[vendor] = (rando_reward){REWARD_ITEM, ITEM_TRESPASSER};
+                if (route == 2 && !legacy) {
+                    rando_beatable(&p, spheres);
+                    CHECK(spheres[target] == -1);
+                    p.reward[novalis_vendor] = (rando_reward){REWARD_ITEM, ITEM_HYDRODISPLACER};
+                }
                 rando_beatable(&p, spheres);
                 CHECK(spheres[target] >= 0);
             }
