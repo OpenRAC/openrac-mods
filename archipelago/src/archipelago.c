@@ -233,6 +233,14 @@ static uint8_t* planet_flag(int planet) {
     return byte_at(s_disc->planets + (uint32_t)planet);
 }
 
+/* UnlockPlanet appends the destination to the ship's map list; don't append duplicates. */
+static void unlock_planet_once(int32_t planet) {
+    if (planet < 0 || planet >= LEVEL_COUNT || *planet_flag(planet)) {
+        return;
+    }
+    s_planet_unlock(planet);
+}
+
 /* Whether a level of the story is loaded (the levels past it are left as the game has them). */
 static int playing_level(void) {
     const int level = s_api->loaded_level() >= 0 ? current_level() : -1;
@@ -601,7 +609,7 @@ static void planet_unlock(int32_t planet) {
         ap_client_check(ap_npc_id(s_npc_running));
         return;
     }
-    s_planet_unlock(planet);
+    unlock_planet_once(planet);
 }
 
 /* Hook for an infobot's update: its planet's flag shows its location's had state; its banner the
@@ -1774,3 +1782,4 @@ OPENRAC_MOD_EXPORT void openrac_mod_unload(void) {
     if (s_disc && s_visual_api) vendor_restore_placement();
     ap_client_stop();
 }
+
