@@ -1782,4 +1782,3 @@ OPENRAC_MOD_EXPORT void openrac_mod_unload(void) {
     if (s_disc && s_visual_api) vendor_restore_placement();
     ap_client_stop();
 }
-
