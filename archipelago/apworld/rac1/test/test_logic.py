@@ -516,11 +516,13 @@ class TestEdwinaHydrodisplacer(RAC1TestBase):
         self.collect_by_name("Pilot's Helmet")
         self.assertTrue(self.can_reach_location("Pokitaru: the resort owner"))
 
-    def test_pokitaru_persuader_needs_trespasser_without_swingshot(self) -> None:
+    def test_pokitaru_persuader_needs_trespasser_and_hydrodisplacer_without_swingshot(self) -> None:
         self.collect_by_name(["Pokitaru Coordinates", "Heli-Pack"])
         self.collect(self.world.create_item("Raritanium"))
         self.assertFalse(self.can_reach_location("Pokitaru: the Persuader"))
         self.collect_by_name("Trespasser")
+        self.assertFalse(self.can_reach_location("Pokitaru: the Persuader"))
+        self.collect_by_name("Hydrodisplacer")
         self.assertTrue(self.can_reach_location("Pokitaru: the Persuader"))
 
     def test_gaspar_helmet_requires_heli_pack_without_swingshot(self) -> None:
