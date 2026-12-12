@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later
+     The Archipelago mod's page in the launcher (Mods > Archipelago > Open). Two tabs: the items the
+     server has sent this slot, the newest first, and what each of the slot's locations holds. The
+     client writes both into the page's store (src/ap_client.cpp, write_page). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Archipelago</title>
+    <link rel="stylesheet" href="page.css" />
+    <script src="page.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <nav class="tabs" role="tablist" aria-label="Archipelago">
+        <button id="tab-received" class="tab" role="tab" type="button" aria-selected="true" aria-controls="view-received">
+          Received
+        </button>
+        <button id="tab-spoiler" class="tab" role="tab" type="button" aria-selected="false" aria-controls="view-spoiler">
+          Locations
+        </button>
+      </nav>
+      <div class="bar">
+        <div class="title">
+          <h1 id="heading">Received items</h1>
+          <p id="summary" class="muted">Loading…</p>
+        </div>
+        <div class="controls">
+          <button id="hide" type="button" hidden>Hide locations</button>
+          <button id="close" type="button">Back</button>
+        </div>
+      </div>
+    </header>
+    <main id="view-received" role="tabpanel" aria-labelledby="tab-received">
+      <p id="empty" class="empty" hidden></p>
+      <ol id="list"></ol>
+    </main>
+    <main id="view-spoiler" role="tabpanel" aria-labelledby="tab-spoiler" hidden>
+      <div id="spoiler-cover" class="cover">
+        <p>
+          What every one of your locations holds, and for whom. The server tells the game when it
+          connects.
+        </p>
+        <button id="reveal" type="button" class="primary">Show the locations</button>
+      </div>
+      <p id="spoiler-note" class="empty" hidden></p>
+      <div id="spoiler" hidden></div>
+    </main>
+  </body>
+</html>

@@ -114,10 +114,23 @@ public:
 
     int slot() const { return slot_; }
 
+    // The mod's page in the launcher (ui/index.html): the room, the items this slot received (each
+    // with who sent it and from where) and what each of its locations holds, as the JSON the page
+    // reads from its store. page_generation() changes whenever any of it may have.
+    std::string page() const;
+    std::uint32_t page_generation() const { return page_generation_; }
+
 private:
     struct Player {
         std::string alias;
         std::string game;
+    };
+
+    // An item the server sent this slot: from `location` of `player`'s world.
+    struct Received {
+        std::int64_t item;
+        std::int64_t location;
+        int player;
     };
 
     void on_packet(const nlohmann::json& packet, std::vector<std::string>& out);
@@ -142,7 +155,9 @@ private:
     int team_ = 0;
 
     std::vector<std::int64_t> items_;
+    std::vector<Received> received_;  // items_, with where each came from
     std::uint32_t generation_ = 0;
+    std::uint32_t page_generation_ = 0;
     std::set<std::int64_t> pending_;  // checks not yet sent on this connection
     std::set<std::int64_t> found_;    // every check made, sent again on each connection
     std::set<std::int64_t> live_;     // the checks made in play (not read from a save)

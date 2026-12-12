@@ -308,6 +308,31 @@ void test_session() {
     );
     expect(!s.next_message(line), "another slot's line is not shown");
 
+    // The page: the room, each item received with its sender and place, each location's reward.
+    {
+        const std::uint32_t before = s.page_generation();
+        s.on_message(R"([{"cmd":"RoomUpdate","checked_locations":[1380122625]}])", out);
+        expect(s.page_generation() != before, "a packet changes the page's generation");
+        const json page = json::parse(s.page());
+        expect(page.at("version") == 1 && page.at("slot") == "Ratchet" && page.at("connected") == true,
+               "the page names the slot");
+        const json& got = page.at("received");
+        expect(got.size() == 2, "the page lists both items received");
+        expect(got[0].at("n") == 1 && got[0].at("item") == "Swingshot" && got[0].at("from") == "Link"
+                   && got[0].at("where") == "Chest",
+               "an item from another world names its sender and place");
+        expect(got[1].at("from") == "you" && got[1].at("item") == "item 1380122637",
+               "an item from this world is from you");
+        const json& places = page.at("locations");
+        expect(places.size() == 2, "the page lists the slot's locations");
+        expect(places[0].at("item") == "Sword" && places[0].at("for") == "Link"
+                   && places[0].at("checked") == true,
+               "a location holding another's item, checked");
+        expect(places[1].at("item") == "Swingshot" && !places[1].contains("for")
+                   && places[1].at("checked") == false,
+               "a location holding this slot's item, not checked");
+    }
+
     // The goal; a refusal stops it.
     s.goal(out);
     expect(commands(out) == std::vector<std::string>{"StatusUpdate"}, "the goal");

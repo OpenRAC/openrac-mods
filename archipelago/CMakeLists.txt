@@ -67,6 +67,10 @@ openrac_add_mod(archipelago MANIFEST openrac-mod.json
   SOURCES src/archipelago.c ${randomizer_src}/logic.c)
 target_include_directories(archipelago PRIVATE src ${randomizer_src})
 set_target_properties(archipelago PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON LINKER_LANGUAGE CXX)
+# The mod's page in the launcher (the manifest's "tool"): the items received, and the locations.
+get_target_property(archipelago_package archipelago OPENRAC_MOD_PACKAGE_DIR)
+file(COPY ui DESTINATION "${archipelago_package}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/index.html ui/page.js ui/page.css)
 target_link_libraries(archipelago PRIVATE archipelago_client)
 if(NOT MSVC)
   target_compile_options(archipelago PRIVATE -Wall -Wextra)
