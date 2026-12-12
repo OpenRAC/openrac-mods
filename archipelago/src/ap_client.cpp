@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <memory>
@@ -87,7 +88,8 @@ public:
                c.password != nullptr ? c.password : "",
                c.uuid != nullptr ? c.uuid : ""}
           ),
-          book_path_(c.data_dir != nullptr && *c.data_dir != 0 ? std::string(c.data_dir) + "/save-slots.tsv" : "") {
+          book_path_(c.data_dir != nullptr && *c.data_dir != 0 ? std::string(c.data_dir) + "/save-slots.tsv" : ""),
+          page_path_(page_path(c.data_dir)) {
         read_book();
         thread_ = std::thread([this] { run(); });
     }
@@ -238,8 +240,12 @@ private:
                 }
 
                 talk();
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    session_.on_close();
+                }
+                write_page();  // shows the link down
                 std::lock_guard<std::mutex> lock(mutex_);
-                session_.on_close();
 
                 // A refusal is final until the settings change (the game's next start).
                 if (session_.refused()) {
@@ -292,6 +298,74 @@ private:
                     return;
                 }
             }
+
+            write_page();
+        }
+    }
+
+    // The page's store file (ui/index.html reads it with storeGet("received")): the launcher keeps
+    // a mod page's store in <data home>/mod-tools/<id>, beside the mod's own <data home>/mod-data/<id>
+    // (launcher/core/src/mod_tools.rs). OPENRAC_MOD_TOOLS_DIR names the folder outright (tests).
+    static std::string page_path(const char* data_dir) {
+        namespace fs = std::filesystem;
+        std::error_code error;
+        fs::path dir;
+        const char* own = std::getenv("OPENRAC_MOD_TOOLS_DIR");
+
+        if (own != nullptr && *own != 0) {
+            dir = fs::path(own);
+        } else if (data_dir != nullptr && *data_dir != 0) {
+            fs::path mine = fs::path(data_dir);
+            if (!mine.has_filename()) {
+                mine = mine.parent_path();  // a trailing separator
+            }
+            const fs::path home = mine.parent_path().parent_path();
+            if (home.empty()) {
+                return "";
+            }
+            dir = home / "mod-tools" / "archipelago";
+        } else {
+            return "";
+        }
+
+        fs::create_directories(dir, error);
+        return (dir / "received.json").string();
+    }
+
+    // The page's file written again when what it shows changed, through a file put in its place.
+    // On the client's thread, never the game's: the JSON is made under the lock, written outside.
+    void write_page() {
+        if (page_path_.empty()) {
+            return;
+        }
+
+        std::string text;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (session_.page_generation() == page_generation_) {
+                return;
+            }
+            page_generation_ = session_.page_generation();
+            text = session_.page();
+        }
+
+        if (text == page_text_) {
+            return;
+        }
+
+        const std::string temporary = page_path_ + ".part";
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << text;
+            if (!out) {
+                return;
+            }
+        }
+
+        std::error_code error;
+        std::filesystem::rename(temporary, page_path_, error);
+        if (!error) {
+            page_text_ = std::move(text);
         }
     }
 
@@ -342,6 +416,9 @@ private:
     std::string last_error_;
     std::atomic<bool> running_{true};
     std::string book_path_;
+    std::string page_path_;            // the page's store file; "" for none
+    std::uint32_t page_generation_ = 0;  // the session's when the page was last made
+    std::string page_text_;            // what the file holds
     std::thread thread_;  // last: started once the rest is made
 };
 

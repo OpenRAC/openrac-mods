@@ -27,6 +27,13 @@ party shares its items. With it on, the Multiplayer pages say so: turn it off to
 | Slot name | your launcher name | The `name` in your player YAML |
 | Password | blank | The room's password |
 
+**The mod's page** (**Mods > Archipelago > Open** in the launcher) has two tabs. **Received** lists
+every item the server has sent your slot, the newest first, with who sent it and where it was
+found. **Locations** shows what each of your locations holds and for whom, as the server told the
+game when it connected, covered until you ask to see it, with a tick by each one checked. The
+client keeps the page's store up to date while connected (`received.json` in
+`mod-tools/archipelago`, beside the mod's data folder); the last copy stays after the game closes.
+
 ## The YAML's options
 
 | Option | Default | |
