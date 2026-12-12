@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 22489)
-Total output lines: 2334
-
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 the OpenRAC contributors
  *
@@ -915,7 +912,493 @@ static void give_reward(int location, int32_t equip, int mark) {
     swaps_resume();
     queue_notice(r);
     rando_reward_name(r, what, sizeof what);
-    snprintf(line, sizeof line, "%s gave %s", rando_locations[loca…4489 tokens truncated…: in place of a bought slot, the ammo of its
+    snprintf(line, sizeof line, "%s gave %s", rando_locations[location].name, what);
+    log_line(OPENRAC_LOG_INFO, line);
+}
+
+static int menu_mode(void) {
+    return rando_on() && !s_plan.settings.legacy_items && (s_plan.settings.pools & POOL_ITEMS) ? 1 : 0;
+}
+static void menu_collected(int index) {
+    const int row=menu_location_row(index);
+    if (row>=0) {
+        give_reward(row,0,-1);
+        s_seen[row]=1;
+    }
+}
+
+/* Each level's start: every location had has given its reward. One that has not lost it to a save
+ * made before the reward came (a gold bolt's autosave comes before this game's tick check). No
+ * banner: this is not a find. */
+static void give_lost_rewards(void) {
+    // Every location this seed shuffles that the game has had.
+    for (size_t i = 0; i < rando_location_count; ++i) {
+        // Had, and the player does not hold what it gives (a gold bolt counts by the place itself).
+        if (s_plan.shuffled[i] && s_plan.reward[i].kind != REWARD_GOLD_BOLT && had((int)i)
+            && !held(s_plan.reward[i])) {
+            char line[160];
+            char what[64];
+            put_reward(s_plan.reward[i], 0);
+            rando_reward_name(s_plan.reward[i], what, sizeof what);
+            snprintf(line, sizeof line, "%s had given %s: back", rando_locations[i].name, what);
+            log_line(OPENRAC_LOG_INFO, line);
+        }
+    }
+}
+
+/* What a party passed on came from somewhere: that place of this game is spent. */
+static void spend_location_of(rando_reward r) {
+    // The one shuffled location that holds this reward, when it is still to be had here.
+    for (size_t i = 0; i < rando_location_count; ++i) {
+        // Rewards are unique in a placement: at most one row holds this one.
+        if (s_plan.shuffled[i] && s_plan.reward[i].kind == r.kind
+            && s_plan.reward[i].value == r.value && !had((int)i)) {
+            set_had((int)i);
+            s_seen[i] = 1;
+        }
+    }
+}
+
+/* ---- the hooks ---- */
+
+/* The vendor's menu entry the buy dialog is buying slot `item` from: the entry under the cursor,
+ * while the dialog makes its purchase; null for any other GiveItem. */
+static uint8_t* vendor_purchase(int item) {
+    // Only a vendor slot's item can be a purchase.
+    if (vendor_slot(item) < 0) {
+        return NULL;
+    }
+
+    uint8_t* menu = level_byte_at(s_disc->vendor_menu);
+    const int32_t cursor = get32(menu + VENDOR_CURSOR);
+
+    // Only the buy dialog's purchase step, with the cursor on a real entry, is a purchase.
+    if (get32(menu + VENDOR_DIALOG) != VENDOR_DIALOG_BUY || cursor < 0
+        || cursor >= VENDOR_MAX_ENTRIES) {
+        return NULL;
+    }
+
+    uint8_t* entry = menu + VENDOR_ENTRIES + (uint32_t)cursor * VENDOR_ENTRY_SIZE;
+    return get32(entry) == item && get32(entry + VENDOR_ENTRY_AMMO) == 0 ? entry : NULL;
+}
+
+/* Hook for GiveItem(id, equip): id's location's reward, and the location had. */
+static void item_give(int32_t id, int32_t equip) {
+    // A game not this seed's: the game's own.
+    if (!rando_on()) {
+        s_item_give(id, equip);
+        return;
+    }
+
+    // Another player's item passed on: it, as it is, and no place of this game is had by it.
+    if (s_api->api_minor >= 14 && s_api->party_replaying() && id >= 0 && id < RANDO_ITEM_COUNT) {
+        const rando_reward r = {REWARD_ITEM, (uint8_t)id};
+        give_as_itself(id, equip);
+        spend_location_of(r);
+        return;
+    }
+
+    const int location = id >= 0 && id < RANDO_ITEM_COUNT ? s_by_item[id] : -1;
+
+    // An item with no shuffled location, or any give outside a level, is the game's own.
+    if (location < 0 || !playing_level()) {
+        s_item_give(id, equip);
+        return;
+    }
+
+    uint8_t* entry = vendor_purchase(id);
+    if (!entry) {
+        acquisition_item(location);
+    }
+    give_reward(location, equip, id);
+    s_seen[location] = 1;
+
+    // A vendor purchase also sets the weapon the buy dialog takes as bought.
+    if (entry != NULL) {
+        // Right after GiveItem the dialog takes the entry's item as the one bought, whose demo
+        // plays as the menu closes and which the hero is then handed: the reward when it is one of
+        // the vendor's weapons (each level has their demos), else the one bought before, as it
+        // was (GiveItem has equipped the reward already).
+        const rando_reward r = s_plan.reward[location];
+        const int demo = r.kind == REWARD_ITEM && sold_by_vendor(r.value);
+        if (acquisition_vendor(location)) {
+            set32(level_byte_at(s_disc->vendor_menu) + VENDOR_LAST_BOUGHT, -1);
+            set32(entry, -1);
+        } else {
+            set32(
+                entry,
+                demo ? r.value : get32(level_byte_at(s_disc->vendor_menu) + VENDOR_LAST_BOUGHT)
+            );
+        }
+        s_bought = id;
+    }
+}
+
+/* Hook for UnlockPlanet(planet): the infobot's reward while its update runs, else the game's. */
+static void planet_unlock(int32_t planet) {
+    // A game not this seed's: the game's own.
+    if (!rando_on()) {
+        unlock_planet_once(planet);
+        return;
+    }
+
+    if (s_npc_running >= 0 && k_rando_npcs[s_npc_running].planet == planet) {
+        int row = rando_npc_row(s_npc_running);
+        if (row >= 0 && s_plan.shuffled[row]) {
+            if (!had(row)) {
+                set_had(row);
+                give_reward(row, 0, -1);
+                s_seen[row] = 1;
+            }
+            return;
+        }
+    }
+
+    // Another player's coordinates passed on: they, as they are, and their place is spent here.
+    if (s_api->api_minor >= 14 && s_api->party_replaying()) {
+        const rando_reward r = {REWARD_PLANET, (uint8_t)planet};
+        kept_banner banner;
+        banner_keep(&banner);
+        unlock_planet_once(planet);
+        banner_put_back(&banner);
+        spend_location_of(r);
+        return;
+    }
+
+    // An infobot's update is running and this is its planet: give its location's reward.
+    if (s_infobot >= 0 && rando_locations[s_infobot].vanilla.value == planet) {
+        const int location = s_infobot;
+        if (!had(location)) {
+            set_had(location);
+            give_reward(location, 0, -1);
+        }
+        s_seen[location] = 1; /* the game marks its trigger slot next */
+        return;
+    }
+
+    unlock_planet_once(planet); /* an NPC's coordinates, or the planet arrived at */
+}
+
+/* Hook for an infobot's update: runs it with its planet's flag showing its location's had state,
+ * and its banner showing the planet it now gives. */
+static void infobot_update(openrac_gaddr moby) {
+    // A game not this seed's: the game's own.
+    if (!rando_on()) {
+        s_infobot_update(moby);
+        return;
+    }
+
+    const int level = current_level();
+    const int mission = OPENRAC_GREF(s_api, uint8_t, moby + MOBY_MISSION);
+    const int location = level >= 0 && level < LEVEL_COUNT && mission < TRIGGER_SLOTS
+                             ? s_by_infobot[level][mission]
+                             : -1;
+    const openrac_gaddr pvars = OPENRAC_GREF(s_api, openrac_gaddr, moby + MOBY_PVARS);
+    const int planet = location >= 0 && pvars != 0 ? i32_at(pvars + INFOBOT_PLANET) : -1;
+
+    // Not a shuffled infobot, or its planet is not the one the table has: the game's own.
+    if (location < 0 || planet != rando_locations[location].vanilla.value) {
+        s_infobot_update(moby);
+        return;
+    }
+
+    if (acquisition_infobot(moby, location)) {
+        return;
+    }
+    swap_push(planet_flag(planet), location);
+    s_infobot = location;
+    // Its last state shows its planet's banner: the planet it gave, when it gave one.
+    const rando_reward r = s_plan.reward[location];
+    const int banner = OPENRAC_GREF(s_api, uint8_t, moby + MOBY_STATE) == INFOBOT_STATE_BANNER;
+
+    // Show the banner of the planet the reward is, in place of the infobot's own.
+    if (banner && r.kind == REWARD_PLANET) {
+        put_i32(pvars + INFOBOT_PLANET, r.value);
+    }
+
+    s_infobot_update(moby);
+
+    // The infobot's own planet back in its pvars.
+    if (banner && r.kind == REWARD_PLANET) {
+        put_i32(pvars + INFOBOT_PLANET, planet);
+    }
+
+    s_infobot = -1;
+    swap_pop();
+}
+
+/* An update that tests owned[item] for "already given": run with that byte showing the
+ * location's had state. */
+static void run_shown(void (*update)(openrac_gaddr), openrac_gaddr moby, int item) {
+    const int location = s_by_item[item];
+
+    // The item's place is not shuffled, or the game is not this seed's: the game's own update.
+    if (location < 0 || !rando_on()) {
+        update(moby);
+        return;
+    }
+
+    swap_push(owned(item), location);
+    update(moby);
+    swap_pop();
+}
+
+/* Hook for the Pilot's Helmet's pickup: it tests "owned", and after it gives it hands the hero the
+ * helmet to wear (g_hero_pending_item_2): with something else given, the head stays as it was. */
+static void helmet_shown(uint32_t moby) {
+    run_shown(s_helmet_update, moby, ITEM_PILOTS_HELMET);
+}
+
+static void helmet_update(openrac_gaddr moby) {
+    // A game not this seed's: the game's own.
+    if (!rando_on()) {
+        s_helmet_update(moby);
+        return;
+    }
+
+    uint8_t* pending = byte_at(s_disc->hero_pending);
+    const int32_t before = get32(pending);
+    acquisition_run(moby, helmet_shown);
+
+    // The hero was handed what he does not own.
+    if (get32(pending) == ITEM_PILOTS_HELMET && !*owned(ITEM_PILOTS_HELMET)) {
+        set32(pending, before);
+    }
+}
+
+/* Hooks for the other updates that test "owned": Helga, the robot Qwark who starts her course, Big
+ * Al, Bob, Edwina and the O2 Mask's second pickup. */
+static void robot_qwark_update(openrac_gaddr moby) {
+    run_shown(s_robot_qwark_update, moby, ITEM_SWINGSHOT);
+}
+
+static void o2_pickup_update(openrac_gaddr moby) {
+    run_shown(s_o2_pickup_update, moby, ITEM_O2_MASK);
+}
+
+/* Kerwan links are valid only for the game load that supplied them. */
+static int kerwan_randomizer_active(void) { return rando_on(); }
+#include "kerwan_access.inc"
+static int return_ship_active(void) { return rando_on(); }
+#include "return_ship.inc"
+#include "novalis_ship.inc"
+
+static int aridia_reward_collected(void) {
+    const int loc = s_by_item[ITEM_TRESPASSER];
+    return rando_on() && loc >= 0 && had(loc);
+}
+#include "aridia_access.inc"
+
+static int blarg_o2_access_active(void) { return rando_on(); }
+static openrac_gaddr blarg_moby_pool(void) {
+    return (openrac_gaddr)get32(level_byte_at(s_disc->moby_base));
+}
+#include "blarg_access.inc"
+#include "pickup_platforms.inc"
+#include "orxon_access.inc"
+static int kalebo_taxi_mode(void) { return rando_on(); }
+#include "kalebo_taxi.inc"
+
+
+static void bob_update(openrac_gaddr moby) {
+    run_shown(s_bob_update, moby, ITEM_THRUSTER_PACK);
+}
+
+static void edwina_update(openrac_gaddr moby) {
+    run_shown(s_edwina_update, moby, ITEM_HYDRO_PACK);
+}
+
+/* Whether Orxon's landing should play Clank's part however the O2 Mask stands: it holds two
+ * locations and starts only without the mask, which a seed can give before Orxon. */
+static int orxon_clank_part_due(void) {
+    return rando_on() && *owned(ITEM_O2_MASK)
+           && *trigger(LEVEL_ORXON, ORXON_CLANK_MISSION) != TRIGGER_DONE
+           && current_level() == LEVEL_ORXON;
+}
+
+/* Hook for the ship's landing and take-off: the chunks it loads on Orxon go by the O2 Mask. */
+static void ship_transition(int32_t mode) {
+    const int shown = orxon_clank_part_due();
+
+    // Orxon's chunks for Clank's start.
+    if (shown) {
+        swap_push(owned(ITEM_O2_MASK), -1);
+    }
+
+    s_ship_transition(mode);
+
+    // The real byte back.
+    if (shown) {
+        swap_pop();
+    }
+}
+
+/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask. */
+static void orxon_start_update(openrac_gaddr moby) {
+    const int shown = orxon_clank_part_due();
+
+    // Clank's start.
+    if (shown) {
+        swap_push(owned(ITEM_O2_MASK), -1);
+    }
+
+    s_orxon_start_update(moby);
+
+    // The real byte back.
+    if (shown) {
+        swap_pop();
+    }
+}
+
+/* Hook for Help_Request: a tutorial of the item the game thinks it gave is left out when it gave
+ * another. 1: as queued, so that the game asks no more. */
+static int32_t help_request(int32_t message_id, int32_t slot) {
+    // The messages that teach an item (none left out in a game not this seed's).
+    for (size_t i = 0; rando_on() && i < rando_item_help_count; ++i) {
+        const rando_item_help* h = &rando_item_helps[i];
+
+        // This one's item has a shuffled place whose reward is another.
+        if (h->message == message_id && s_by_item[h->item] >= 0) {
+            const rando_reward r = s_plan.reward[s_by_item[h->item]];
+
+            // Another reward came: nothing to teach.
+            if (r.kind != REWARD_ITEM || r.value != h->item) {
+                return 1;
+            }
+        }
+    }
+
+    return s_help_request(message_id, slot);
+}
+
+/* The level's start: the check each tick takes what is had now as seen (a save loaded, a new
+ * game), and the starting Bomb Glove, when shuffled, is its location's. */
+static void sync_seen(void) {
+    // Every location's current state, so the tick check starts from what the game already has.
+    for (size_t i = 0; i < rando_location_count; ++i) {
+        s_seen[i] = s_plan.shuffled[i] ? (uint8_t)had((int)i) : 0;
+    }
+}
+
+/* Ownership does not gate Circle or Triangle: hero_switch_item reads last_weapon_id directly,
+ * and the double-tap path also reads quick_swap_item. initialize_hero defaults a zero last
+ * weapon to Bomb Glove, so use the wrench rather than zero until a real weapon is selected.
+ * The hero's pending/selected/saved slot-0 items are +0x20B8/+0x20D4/+0x20F0 in struct Hero;
+ * its current item is +0x10B8. Queue a normal switch instead of editing a live item's moby. */
+static void guard_unowned_bomb_glove(void) {
+    if (!rando_on() || !playing_level() || *owned(ITEM_BOMB_GLOVE)) {
+        return;
+    }
+
+    uint8_t* last = byte_at(s_disc->last_weapon);
+    uint8_t* quick_swap = byte_at(s_disc->quick_swap);
+    uint8_t* hero = byte_at(s_disc->hero);
+    uint8_t* pending = hero + 0x20B8u;
+    uint8_t* saved = hero + 0x20F0u;
+
+    if (get32(last) == ITEM_BOMB_GLOVE) {
+        set32(last, ITEM_WRENCH);
+    }
+    if (get32(quick_swap) == ITEM_BOMB_GLOVE) {
+        set32(quick_swap, ITEM_WRENCH);
+    }
+    if (get32(saved) == ITEM_BOMB_GLOVE) {
+        set32(saved, ITEM_WRENCH);
+    }
+
+    const int32_t next = get32(pending);
+    if (next == ITEM_BOMB_GLOVE
+        || (next == 0
+            && (get32(hero + 0x10B8u) == ITEM_BOMB_GLOVE
+                || get32(hero + 0x20D4u) == ITEM_BOMB_GLOVE))) {
+        set32(pending, ITEM_WRENCH);
+    }
+}
+
+#include "planet_vendor_stock.inc"
+
+/* After the game gave the Bomb Glove at a level start and the reward was another, undoes what
+ * the game did for the glove: its place first in the stock, and as the weapon a double tap goes
+ * back to. before: the stock as it was; last_before: that weapon as it was. */
+static void take_back_bomb_glove(
+    uint8_t* stock, const uint8_t before[VENDOR_STOCK_SIZE], uint8_t* last, int32_t last_before
+) {
+    // The glove is not owned (the reward was another), the game put it first in the stock, and
+    // that is a change: take it out again.
+    if (!*owned(ITEM_BOMB_GLOVE) && stock[0] == (ITEM_BOMB_GLOVE | STOCK_AMMO)
+        && before[0] != stock[0]) {
+        memmove(stock, stock + 1, VENDOR_STOCK_SIZE - 1);
+        stock[VENDOR_STOCK_SIZE - 1] = STOCK_END;
+
+        // The game's first entry was pushed out of a full stock or dropped: bring it back first,
+        // unless the stock lists that item already.
+        if (before[0] != STOCK_END && stock[VENDOR_STOCK_SIZE - 1] == STOCK_END) {
+            int present = 0;
+
+            // Whether the stock lists the item the game's first entry held, as the item or as its ammo.
+            for (int i = 0; i < VENDOR_STOCK_SIZE && stock[i] != STOCK_END; ++i) {
+                present |= (stock[i] & STOCK_ITEM) == (before[0] & STOCK_ITEM);
+            }
+
+            // Not listed: it goes back to the front.
+            if (!present) {
+                memmove(stock + 1, stock, VENDOR_STOCK_SIZE - 1);
+                stock[0] = before[0];
+            }
+        }
+
+        // The double tap's weapon was made the glove: put it back.
+        if (get32(last) == ITEM_BOMB_GLOVE) {
+            set32(last, last_before);
+        }
+    }
+}
+
+/* The level's stock init when the starting Bomb Glove is shuffled: the game gives the Bomb Glove
+ * (the reward, through item_give), then puts it first in the stock and makes it the weapon a
+ * double tap goes back to: when the reward was something else, the stock and that weapon are put
+ * back as they were. start: the Bomb Glove's location. */
+static void init_stock_for_start(int start) {
+    uint8_t* stock = byte_at(s_disc->vendor_stock);
+    uint8_t* last = byte_at(s_disc->last_weapon);
+    uint8_t before[VENDOR_STOCK_SIZE];
+    memcpy(before, stock, sizeof before);
+    const int32_t last_before = get32(last);
+    swap_push(owned(ITEM_BOMB_GLOVE), start);
+    s_init_level_stock();
+    swap_pop();
+    take_back_bomb_glove(stock, before, last, last_before);
+}
+
+/* Hook for VendorStockLevelInit: the game's, with the starting Bomb Glove given as its location's
+ * reward when that is shuffled. */
+static void init_level_stock(void) {
+    sync_seen();
+
+    // A game not this seed's: the game's own stock.
+    if (!rando_on()) {
+        s_init_level_stock();
+        sync_seen();
+        return;
+    }
+
+    const int start = s_by_item[ITEM_BOMB_GLOVE];
+
+    // The starting Bomb Glove is a shuffled location, inside a level: give its reward.
+    if (start >= 0 && rando_locations[start].kind == LOC_START && playing_level()) {
+        init_stock_for_start(start);
+    } else {
+        s_init_level_stock();
+    }
+
+    give_lost_rewards();
+    guard_unowned_bomb_glove();
+    planet_vendor_stock_dedupe(byte_at(s_disc->vendor_stock));
+    planet_vendor_stock_sync();
+    sync_seen();
+}
+
+/* The ammo entries for the slots that were bought: in place of a bought slot, the ammo of its
  * reward when that is a weapon owned, else of its own weapon when owned. list: the stock being
  * built; bought: each entry's bought slot or -1; ammo: the items whose ammo is listed already. */
 static void list_bought_ammo(
@@ -1848,4 +2331,3 @@ int rac1_mod_load(const openrac_api* api, openrac_mod* mod) {
     write_files(source);
     return 0;
 }
-
