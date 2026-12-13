@@ -1,0 +1,81 @@
+# Every native mod built, tested and packaged on each system: a merge queue batch that changes
+# one, or a manual run. A release (a tag <id>-v<version>, RELEASE=<id> on master, or a release
+# request in .crow/mod-releases/) builds only its mods and uploads each system's archive to the
+# draft release on GitHub. .crow/scripts/ci.sh build SYSTEM.
+labels:
+  platform: ${PLATFORM}
+  backend: ${BACKEND}
+
+when:
+  - event: push
+    branch: queue/master
+  - event: push
+    branch: master
+    path: ".crow/mod-releases/**"
+  - event: tag
+    ref: refs/tags/*-v*
+  - event: manual
+    evaluate: '(INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",") || CI_WORKFLOW_NAME + "/" + SYSTEM in split(ONLY, ","))'
+
+variables:
+  RELEASE:
+    description: Release these mods from master (ids or folders, comma separated)
+    default: ''
+  DRY_RUN:
+    description: Check and build a release, upload nothing
+    options: ['false', 'true']
+    default: 'false'
+  ALLOW_OLDER:
+    description: Release a version that is not newer than the mod's last release
+    options: ['false', 'true']
+    default: 'false'
+
+matrix:
+  include:
+    # Ubuntu 22.04: the tests run against the oldest libstdc++ a player has.
+    - SYSTEM: linux_x86_64
+      PLATFORM: linux/amd64
+      BACKEND: '[docker, podman]'
+      IMAGE: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+    - SYSTEM: android_arm64
+      PLATFORM: linux/amd64
+      BACKEND: '[docker, podman]'
+      IMAGE: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    - SYSTEM: windows_x86_64
+      PLATFORM: windows/amd64
+      BACKEND: hyperv
+      # The VM backends run the agent's own image: the name is only a placeholder.
+      IMAGE: bash
+    # Both kinds of Mac, from one Apple silicon machine.
+    - SYSTEM: macos
+      PLATFORM: darwin/arm64
+      BACKEND: '[tart, local]'
+      IMAGE: bash
+
+steps:
+  # Checks: no secret, as a batch runs code that is not merged yet.
+  - name: build
+    image: ${IMAGE}
+    when:
+      - event: push
+        branch: queue/master
+      - event: manual
+        evaluate: '(RELEASE ?? "") == ""'
+    commands:
+      - bash .crow/scripts/ci.sh build ${SYSTEM}
+  # A release: the same build, then the upload.
+  - name: release
+    image: ${IMAGE}
+    when:
+      - event: [tag]
+      - event: push
+        branch: master
+      - event: manual
+        evaluate: '(RELEASE ?? "") != ""'
+    environment:
+      GITHUB_APP_ID:
+        from_secret: github_app_id
+      GITHUB_APP_KEY:
+        from_secret: github_app_key
+    commands:
+      - bash .crow/scripts/ci.sh build ${SYSTEM}

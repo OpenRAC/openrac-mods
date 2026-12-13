@@ -1,0 +1,34 @@
+# Publish each release of the run once every build of it passed: the draft on GitHub checked to
+# hold each system's archive, the platforms joined, SHA256SUMS, the tag on Forgejo (the push mirror
+# brings it to GitHub), then the release made public. A failed build publishes nothing.
+# .crow/scripts/ci.sh release-publish.
+labels:
+  platform: linux/amd64
+
+when:
+  - event: push
+    branch: master
+    path: ".crow/mod-releases/**"
+  - event: tag
+    ref: refs/tags/*-v*
+  - event: manual
+    evaluate: '(RELEASE ?? "") != ""'
+
+depends_on:
+  - build
+  - scripts
+  - name: apworld
+    optional: true
+
+steps:
+  - name: publish
+    image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    environment:
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
+      GITHUB_APP_ID:
+        from_secret: github_app_id
+      GITHUB_APP_KEY:
+        from_secret: github_app_key
+    commands:
+      - bash .crow/scripts/ci.sh release-publish

@@ -785,28 +785,38 @@ class Schema(unittest.TestCase):
 
 
 class Workflow(unittest.TestCase):
-    def test_no_expressions_in_scripts(self):
-        # ${{ }} only in if:, env values, paths and groups, never inside a run: script. The bot's App id
-        # and key go only to the pinned create-github-app-token action, as exactly these secrets.
-        for name in ("index.yml", "test.yml", "submit.yml"):
-            text = (ROOT / ".github" / "workflows" / name).read_text()
-            for line in text.splitlines():
-                if "${{" in line:
-                    ok = re.match(r"^(if:|group:|path:|[A-Z_]+:)", line.strip()) or line.strip() in (
-                        "app-id: ${{ secrets.OPENRAC_BOT_APP_ID }}",
-                        "private-key: ${{ secrets.OPENRAC_BOT_PRIVATE_KEY }}",
-                    )
-                    self.assertTrue(ok, (name, line))
-                if line.strip().startswith("uses:") or line.strip().startswith("- uses:"):
-                    self.assertRegex(line, r"@[0-9a-f]{40}\b", line)
+    """The Crow workflows (.crow/*.yaml), read as text: no YAML parser in the standard library."""
 
-    def test_index_release_is_a_prerelease(self):
-        text = (ROOT / ".github" / "workflows" / "index.yml").read_text()
-        self.assertIn("--prerelease", text)
-        self.assertNotIn("${{ github.event.issue", text)
-        for line in text.splitlines():
-            if line.strip().startswith("- uses:") or line.strip().startswith("uses:"):
-                self.assertRegex(line, r"@[0-9a-f]{40}\b", line)
+    SECRETS = {"github_read_token", "forgejo_repo_token", "github_app_id", "github_app_key",
+               "mod_index_minisign_key", "mod_index_minisign_password", "discord_webhook_maintainers"}
+
+    def workflows(self):
+        return {p.name: p.read_text() for p in sorted((ROOT / ".crow").glob("*.yaml"))}
+
+    def test_images_are_pinned(self):
+        for name, text in self.workflows().items():
+            for image in re.findall(r"^\s+image: (\S+)$", text, re.M):
+                self.assertTrue("@sha256:" in image or image in ("${IMAGE}", "bash"), (name, image))
+            for image in re.findall(r"^\s+IMAGE: (\S+)$", text, re.M):
+                self.assertTrue("@sha256:" in image or image == "bash", (name, image))
+
+    def test_merge_queue_steps_have_no_write_secret(self):
+        # A batch runs code that is not merged yet: only the read-only token may reach it.
+        for name, text in self.workflows().items():
+            head, _, steps = text.partition("\nsteps:\n")
+            batch_workflow = "branch: queue/master" in head
+            for block in re.split(r"\n  - name: ", steps)[1:]:
+                secrets = set(re.findall(r"from_secret: (\S+)", block))
+                self.assertLessEqual(secrets, self.SECRETS, (name, block.split()[0]))
+                if secrets - {"github_read_token"} and batch_workflow:
+                    self.assertIn("when:", block, (name, block.split()[0]))
+                    self.assertNotIn("queue/master", block, (name, block.split()[0]))
+
+    def test_every_job_exists(self):
+        script = (ROOT / ".crow" / "scripts" / "ci.sh").read_text()
+        for name, text in self.workflows().items():
+            for job in re.findall(r"ci\.sh ([a-z-]+)", text):
+                self.assertIn(f"    {job}) ", script, (name, job))
 
 
 if __name__ == "__main__":

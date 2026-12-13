@@ -300,11 +300,12 @@ preferences; they do not change the seed, item pool, prices or rewards.
 
 ### Release publishing
 
-A version requested in `.github/mod-releases/` (here **2.5.0**) is published by the
-first successful `master` build: `archipelago-v2.5.0` with the mod archives and
+A version requested in `.crow/mod-releases/` (here **2.5.0**) is published by the
+push of that request to `master` (Crow CI, `.crow/release.yaml`): `archipelago-v2.5.0` with the mod archives and
 checksums and `rac1.apworld`. The launcher index is then refreshed.
-PR builds do not publish releases. The request in `.github/mod-releases/`
-remains pending until a successful master build publishes its version tag.
+Pull requests do not publish releases. The request in `.crow/mod-releases/`
+stays pending until a release publishes its version tag; a manual Crow run with
+`RELEASE=archipelago` publishes it too.
 Later builds skip that tag; a newer version needs a new release request.
 
 ### Notification duration

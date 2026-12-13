@@ -8,3 +8,6 @@ __pycache__/
 .idea/
 .sdk/
 /out/
+/.crow-out/
+/.crow-cache/
+/.pixi/

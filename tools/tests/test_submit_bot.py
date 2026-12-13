@@ -115,16 +115,16 @@ class Forms(unittest.TestCase):
         # listing-update has no template: authors keep their listing in openrac-listing.json.
         files = {"mod-submission": "submit-mod.yml", "mod-removal": "remove-mod.yml", "mod-revoke": "revoke.yml"}
         for form, name in files.items():
-            text = (ROOT / ".github" / "ISSUE_TEMPLATE" / name).read_text()
+            text = (ROOT / ".forgejo" / "ISSUE_TEMPLATE" / name).read_text()
             self.assertIn(f"labels: [{form}]", text)
             pairs = re.findall(r"^    id: (\S+)\n    attributes:\n      label: (.+)$", text, re.M)
             self.assertEqual({label: fid for fid, label in pairs}, bot.FORMS[form], name)
-        ids = re.findall(r"^    id: (\S+)$", (ROOT / ".github/ISSUE_TEMPLATE/submit-mod.yml").read_text(), re.M)
+        ids = re.findall(r"^    id: (\S+)$", (ROOT / ".forgejo/ISSUE_TEMPLATE/submit-mod.yml").read_text(), re.M)
         self.assertEqual(ids, ["kind", "repo", "mods", "name", "settings", "description", "tags", "impact", "ai",
                                "bugs", "discord", "docs", "page", "video", "screenshots", "rules"])
-        self.assertIn("info@openrac.dev", (ROOT / ".github/ISSUE_TEMPLATE/report-mod.yml").read_text())
-        self.assertFalse((ROOT / ".github/ISSUE_TEMPLATE/update-listing.yml").exists())
-        self.assertIn("blank_issues_enabled: false", (ROOT / ".github/ISSUE_TEMPLATE/config.yml").read_text())
+        self.assertIn("info@openrac.dev", (ROOT / ".forgejo/ISSUE_TEMPLATE/report-mod.yml").read_text())
+        self.assertFalse((ROOT / ".forgejo/ISSUE_TEMPLATE/update-listing.yml").exists())
+        self.assertIn("blank_issues_enabled: false", (ROOT / ".forgejo/ISSUE_TEMPLATE/config.yml").read_text())
 
     def test_setting_lines(self):
         values, bad = bot.setting_lines('a-mod.camera = rac2\n\n  a-mod.on=true\nb.n = -3\nb.f = 0.5\n'

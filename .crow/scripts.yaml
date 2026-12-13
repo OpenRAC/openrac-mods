@@ -1,0 +1,41 @@
+# Script mods packaged (one archive for every system): a merge queue batch that changes one, a
+# manual run, or a release of one. .crow/scripts/ci.sh scripts.
+labels:
+  platform: linux/amd64
+
+when:
+  - event: push
+    branch: queue/master
+  - event: push
+    branch: master
+    path: ".crow/mod-releases/**"
+  - event: tag
+    ref: refs/tags/*-v*
+  - event: manual
+    evaluate: '(INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ","))'
+
+steps:
+  - name: package
+    image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    when:
+      - event: push
+        branch: queue/master
+      - event: manual
+        evaluate: '(RELEASE ?? "") == ""'
+    commands:
+      - bash .crow/scripts/ci.sh scripts
+  - name: release
+    image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    when:
+      - event: [tag]
+      - event: push
+        branch: master
+      - event: manual
+        evaluate: '(RELEASE ?? "") != ""'
+    environment:
+      GITHUB_APP_ID:
+        from_secret: github_app_id
+      GITHUB_APP_KEY:
+        from_secret: github_app_key
+    commands:
+      - bash .crow/scripts/ci.sh scripts

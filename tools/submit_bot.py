@@ -15,6 +15,10 @@ Forms (by label): mod-submission, mod-removal, mod-revoke (maintainers only). li
 form any more (authors keep their listing in openrac-listing.json); issues that have it still work.
 The issue text is read from the event file only and is never run: it goes into files, JSON and
 command arguments, not into a shell. Stdlib only, plus `git` and `gh` for the write steps.
+
+With BOT_FORGE set (Crow CI, tools/forge_issues.py) the issues and pull requests are on Forgejo:
+`gh` is tools/forge_gh.py, maintainers are those with admin rights on Forgejo's repository, and a
+Forgejo account proves nothing on GitHub, so no submission merges by itself.
 """
 from __future__ import annotations
 
@@ -51,9 +55,13 @@ MAINTAINERS = "@OpenRAC/maintainers"
 MARKER = "<!-- openrac-listing-bot -->"
 SITE = "https://openrac.dev/mods/"
 WRITERS = {"admin", "maintain", "write"}
-MAINTAIN = {"admin", "maintain"}
+MAINTAIN = {"admin", "maintain", "owner"}
 MAX_OPEN_SUBMISSIONS = 3
-ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9A-Za-z-]+")
+ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9A-Za-z-]+"
+                        r"|(?:https://git\.openrac\.dev)?/attachments/[0-9a-f-]{36}")
+FORGE = "https://git.openrac.dev"
+# The issues are on Forgejo (Crow CI), not GitHub.
+ON_FORGE = bool(os.environ.get("BOT_FORGE"))
 
 # Each form's headings (the templates' labels) to field ids.
 COMMON = {"Short description": "description", "Tags": "tags", "Impact": "impact", "AI assistance": "ai",
@@ -128,7 +136,8 @@ def pictures(text: str) -> tuple[list[tuple[str, str]], list[str]]:
         if len(urls) != 1:
             bad.append(f"line {n}")
             continue
-        found.append((urls[0], " ".join(caption.split())[:b.MAX_CAPTION]))
+        url = urls[0] if urls[0].startswith("https://") else FORGE + urls[0]
+        found.append((url, " ".join(caption.split())[:b.MAX_CAPTION]))
     return found, bad
 
 
@@ -198,6 +207,8 @@ class Bot:
         return all(i["ok"] for i in self.items)
 
     def permission(self, owner: str, repo: str, user: str) -> str:
+        if ON_FORGE:
+            return forge_permission(owner, repo, user)
         if user.lower() == owner.lower():
             return "admin"
         try:
@@ -668,7 +679,8 @@ def check(event: dict, root: Path, http: b.Http, now: float, out: Path, vips=Non
     user = (issue.get("user") or {}).get("login", "")
     form = parse_form(issue.get("body") or "", FORMS[form_name])
     bot = Bot(root, http, now, vips)
-    bot.author_id = (issue.get("user") or {}).get("id")
+    # A Forgejo account's id is no GitHub id: nothing merges by itself there.
+    bot.author_id = None if ON_FORGE else (issue.get("user") or {}).get("id")
     try:
         handler = {"mod-submission": bot.submit, "listing-update": bot.update, "mod-removal": bot.removal,
                    "mod-revoke": bot.revoke}[form_name]
@@ -730,7 +742,21 @@ def render(result: dict, pr_url: str | None = None, run: str = "") -> str:
 # The write half: git and gh
 # ------------------------------------------------------------------------------------------------
 
+def forge_permission(owner: str, repo: str, user: str) -> str:
+    """USER's rights on this repository on Forgejo. Another repository is on GitHub, where a
+    Forgejo login proves nothing: a maintainer checks it."""
+    if f"{owner}/{repo}".lower() != REPO_SLUG.lower():
+        return "unknown"
+    out = run_cmd(["gh", "api", f"repos/{{owner}}/{{repo}}/collaborators/{user}/permission"], check=False)
+    try:
+        return (json.loads(out or "{}") or {}).get("permission") or "none"
+    except ValueError:
+        return "none"
+
+
 def run_cmd(args: list[str], input: str | None = None, check: bool = True) -> str:
+    if ON_FORGE and args[:1] == ["gh"]:
+        args = [sys.executable, str(Path(__file__).resolve().parent / "forge_gh.py"), *args[1:]]
     r = subprocess.run(args, input=input, capture_output=True, text=True, check=False)
     if check and r.returncode:
         raise subprocess.CalledProcessError(r.returncode, args, r.stdout, r.stderr)
