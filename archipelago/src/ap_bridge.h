@@ -24,6 +24,8 @@ typedef struct ap_config {
     const char* password; /* the room's password, "" for none */
     const char* uuid;     /* this machine's id for the server, made once by the game side */
     const char* data_dir; /* the mod's own folder, for which room's game each save slot holds; null: none */
+    const char* spoiler_dir; /* where the room's spoiler is looked for (Archipelago's output folder);
+                                null or "": the default, %PROGRAMDATA%\Archipelago\output */
 } ap_config;
 
 /* What the client is doing (ap_client_state). */

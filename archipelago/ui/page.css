@@ -197,30 +197,30 @@ button.primary {
   font-weight: 600;
 }
 
-#spoiler {
+#spoiler, #playthrough {
   display: grid;
   gap: 2px;
   font-size: 14px;
 }
 
-#spoiler .head {
+#spoiler .head, #playthrough .head {
   margin-top: 10px;
   font-weight: 700;
   font-size: 15px;
 }
 
-#spoiler .gap {
+#spoiler .gap, #playthrough .gap {
   height: 4px;
 }
 
-#spoiler .text {
+#spoiler .text, #playthrough .text {
   color: var(--muted);
   white-space: pre-wrap;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 13px;
 }
 
-#spoiler .place {
+#spoiler .place, #playthrough .place {
   display: grid;
   grid-template-columns: 1.5em minmax(12em, 1fr) minmax(10em, 1fr);
   gap: 12px;
@@ -230,31 +230,36 @@ button.primary {
   border-radius: 6px;
 }
 
-#spoiler .place .where {
+#spoiler .place .where, #playthrough .place .where {
   grid-column: auto;
   color: var(--muted);
   font-size: 14px;
 }
 
-#spoiler .place .what {
+#spoiler .place .what, #playthrough .place .what {
   font-size: 14px;
   font-weight: 400;
 }
 
-#spoiler .place .what.key {
+#spoiler .place .what.key, #playthrough .place .what.key {
   font-weight: 600;
 }
 
-#spoiler .place .what.key::after {
+#spoiler .place .what.key::after, #playthrough .place .what.key::after {
   content: " ★";
   color: var(--accent);
 }
 
-#spoiler .place.got {
+#spoiler .place.got, #playthrough .place.got {
   opacity: 0.55;
 }
 
-#spoiler .place.got .mark {
+#spoiler .place.got .mark, #playthrough .place.got .mark {
   color: var(--accent);
   font-weight: 700;
+}
+
+#play-source {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
 }

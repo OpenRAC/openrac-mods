@@ -598,6 +598,31 @@ void test_items_menu() {
 
 }  // namespace
 
+// The Playthrough section of a spoiler log, and the page's store of it.
+void test_playthrough() {
+    const std::string spoiler =
+        "Archipelago Version 0.6.7  -  Seed: 1\r\n\r\nLocations:\r\n\r\nVeldin: a: B\r\n\r\n"
+        "Playthrough:\r\n\r\n0: {\r\n\r\n}\r\n1: {\r\n  Veldin: the way to Novalis: Novalis Coordinates (NPC)\r\n}\r\n"
+        "2: {\r\n  Novalis: gold bolt 1 (Ratchet): Sword (Link)\r\n}\r\n\r\nPaths:\r\n\r\nVictory: x\r\n";
+    const std::string section = ap::playthrough_section(spoiler);
+    expect(section.rfind("0: {\n", 0) == 0, "the section starts at its first step");
+    expect(section.find("  Veldin: the way to Novalis: Novalis Coordinates (NPC)\n") != std::string::npos,
+           "a step's places are kept");
+    expect(section.find("Paths") == std::string::npos && section.back() == '\n'
+               && section.substr(section.size() - 3) == "\n}\n",
+           "the section ends before the next heading");
+    expect(section.find('\r') == std::string::npos, "line ends are plain");
+    expect(ap::playthrough_section("Locations:\nA: B\n").empty(), "no section, nothing");
+    expect(ap::playthrough_section(spoiler, 20).size() <= 20, "the section is cut to its room");
+
+    const json found = json::parse(ap::playthrough_page("123", "C:/out/AP_123/AP_123_Spoiler.txt", "C:/out", &section));
+    expect(found.at("version") == 1 && found.at("room") == "123" && found.at("text") == section,
+           "the page's store holds the section");
+    const json none = json::parse(ap::playthrough_page("123", "", "C:/out", nullptr));
+    expect(none.at("text").is_null() && none.at("looked") == "C:/out" && none.at("file") == "",
+           "no spoiler: where it was looked for");
+}
+
 int main() {
     int animation_item=-1;
     expect(ap_acquisition_kind(AP_BASE+AP_GOLD_BOLT_OFFSET,1,&animation_item)==AP_ACQUIRE_GOLD,
@@ -622,6 +647,7 @@ int main() {
     test_inflate();
     test_ids();
     test_session();
+    test_playthrough();
     test_save();
     test_starting_planet();
     test_new_game_plus();

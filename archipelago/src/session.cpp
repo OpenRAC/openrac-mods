@@ -720,4 +720,60 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
     }
 }
 
+std::string playthrough_section(const std::string& spoiler, std::size_t max_bytes) {
+    std::string out;
+    std::size_t at = 0;
+    bool inside = false;
+
+    while (at < spoiler.size()) {
+        std::size_t end = spoiler.find('\n', at);
+        if (end == std::string::npos) {
+            end = spoiler.size();
+        }
+        std::string line = spoiler.substr(at, end - at);
+        at = end + 1;
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
+        if (!inside) {
+            inside = line == "Playthrough:";
+            continue;
+        }
+
+        // The section ends at the next heading: a line at the margin that is not a step's "N: {"
+        // or its closing "}".
+        const bool step = !line.empty() && line.back() == '{'
+                          && line.find_first_not_of("0123456789") == line.find(':')
+                          && line.find(':') > 0;
+        if (!line.empty() && line[0] != ' ' && line[0] != '\t' && !step && line != "}") {
+            break;
+        }
+        if (out.size() + line.size() + 1 > max_bytes) {
+            break;
+        }
+        out += line;
+        out += '\n';
+    }
+
+    // No blank lines at either end.
+    const std::size_t first = out.find_first_not_of('\n');
+    if (first == std::string::npos) {
+        return "";
+    }
+    out.erase(0, first);
+    while (out.size() >= 2 && out[out.size() - 1] == '\n' && out[out.size() - 2] == '\n') {
+        out.pop_back();
+    }
+    return out;
+}
+
+std::string playthrough_page(const std::string& room, const std::string& file,
+                             const std::string& looked, const std::string* section) {
+    json page = {{"version", 1}, {"room", room}, {"file", file}, {"looked", looked}};
+    page["text"] = section != nullptr ? json(*section) : json(nullptr);
+    // A spoiler in another encoding is not refused: bad bytes are replaced.
+    return page.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
 }  // namespace ap

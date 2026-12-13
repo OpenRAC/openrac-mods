@@ -1755,6 +1755,7 @@ OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod
                 && api->data_dir != NULL
             ? api->data_dir(mod)
             : NULL,
+        api->setting_string(mod, "spoiler_folder"),
     };
     char line[256];
     snprintf(

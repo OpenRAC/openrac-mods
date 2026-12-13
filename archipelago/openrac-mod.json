@@ -103,6 +103,14 @@
       "description": "The room's password, blank for none."
     },
     {
+      "key": "spoiler_folder",
+      "name": "Spoiler folder",
+      "type": "string",
+      "default": "",
+      "max_length": 260,
+      "description": "Where Archipelago puts the games it makes (its output folder), so the mod's page can show the room's playthrough from its spoiler. Blank: C:\\ProgramData\\Archipelago\\output, where an installed Archipelago puts them. A room hosted elsewhere: load its spoiler on the page."
+    },
+    {
       "key": "reward_models",
       "name": "Reward models",
       "type": "bool",
