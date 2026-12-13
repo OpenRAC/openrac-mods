@@ -9,6 +9,7 @@
 #include <string>
 
 #include "rac1/game.h"
+#include "rac2/game.h"
 
 namespace {
 
@@ -20,9 +21,15 @@ void load(openrac::Mod& mod) {
         return;
     }
 
-    throw openrac::Error("cheats is for Ratchet & Clank (rac1), not " + std::string(mod.game()));
+    // Going Commando.
+    if (mod.game() == "rac2") {
+        rac2_load(mod);
+        return;
+    }
+
+    throw openrac::Error("cheats is for Ratchet & Clank (rac1) and Going Commando (rac2), not " + std::string(mod.game()));
 }
 
 }  // namespace
 
-OPENRAC_MOD_CPP("cheats", "0.4.1", load)
+OPENRAC_MOD_CPP("cheats", "0.5.5", load)
