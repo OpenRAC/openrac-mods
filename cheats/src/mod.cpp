@@ -32,4 +32,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("cheats", "0.5.2", load)
+OPENRAC_MOD_CPP("cheats", "0.5.3", load)

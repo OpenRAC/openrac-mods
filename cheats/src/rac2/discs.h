@@ -58,5 +58,11 @@ inline constexpr std::uint32_t kItems = 56u;
 inline constexpr std::uint32_t kRows = 119u;
 inline constexpr std::uint32_t kRowSize = 0xE0u;
 inline constexpr std::uint32_t kRowMaxAmmo = 0x8Eu;
+// A row's next version, s16, 0 at the last (ng-plus-plus's kRowNext): followed until 0 reaches a
+// weapon's last row, a Mega weapon's own, regardless of how many rows that takes.
+inline constexpr std::uint32_t kRowNext = 0x4Au;
+
+// A hit request's damage, f32 (Moby_PostHit's; ng-plus-plus's kHitDamage).
+inline constexpr std::uint32_t kHitDamage = 0x1Cu;
 
 }  // namespace cheats::rac2

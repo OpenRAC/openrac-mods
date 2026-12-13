@@ -8,6 +8,7 @@
 //
 //   invincibility     rac2.player.take_damage: a hit is not passed on to the game
 //   infinite ammo     rac2.weapon.take_ammo: the shot is allowed and takes no rounds
+//   free vendor       rac2.vendor.price: the price under the cursor is always 0
 //   bolt multiplier   rac2.bolt.collect: after the game counts a bolt coin, the rest of the
 //                     multiple is added (openrac_api.bolts)
 //   weapon exp        no hook point (the game adds it directly, not through a call): each frame,
@@ -15,12 +16,16 @@
 //                     a gain has the rest of the multiple added the same way the bolt multiplier
 //                     does, so the game's own level-up check (which reads the same value) steps a
 //                     weapon up sooner
+//   damage multiplier rac2.combat.post_hit: a hit's damage is scaled up before the game takes it,
+//                     then put back (the same request may be posted to another victim after)
 //
 // Buttons: refill every owned weapon's ammo to its max (the weapon table's, so it follows the
-// difficulty mod), fill Ratchet's health to his max, a gift of bolts, and a gift of platinum
-// bolts (Going Commando, and this mod, have no platinum bolts of their own; the button adds
-// regular bolts, as the bolts gift does). Going Commando has no oxygen to run out of, so that
-// cheat is Ratchet & Clank's only.
+// difficulty mod), fill Ratchet's health to his max, a gift of bolts, a gift of platinum bolts
+// (rac2.collectibles.platinum_count, a total this mod keeps and adds to; regular bolts on a port
+// without that hook), give every weapon and gadget (rac2.item.give, taken only to call it
+// directly), Mega-upgrade every owned weapon (the weapon table's rows, as a real Mega purchase
+// moves them), and unlock every planet (rac2.planet.unlock, taken only to call it directly).
+// Going Commando has no oxygen to run out of, so that cheat is Ratchet & Clank's only.
 #include "game.h"
 
 #include <array>
@@ -46,12 +51,17 @@ constexpr uint32_t kWord = 4u;
 enum Row : int {
     ROW_INVINCIBLE = 0,
     ROW_AMMO = 1,
-    ROW_BOLTS = 2,
-    ROW_EXP = 3,
-    ROW_REFILL = 4,
-    ROW_HEALTH = 5,
-    ROW_GIFT = 6,
-    ROW_PLATINUM = 7,
+    ROW_FREE_VENDOR = 2,
+    ROW_BOLTS = 3,
+    ROW_EXP = 4,
+    ROW_DAMAGE = 5,
+    ROW_REFILL = 6,
+    ROW_HEALTH = 7,
+    ROW_GIFT = 8,
+    ROW_PLATINUM = 9,
+    ROW_GIVE_ALL = 10,
+    ROW_MEGA = 11,
+    ROW_UNLOCK = 12,
 };
 
 // Where the HUD's line sits: the bottom of the game's 4:3 screen, centred, in the small font.
@@ -65,15 +75,24 @@ cheats::State s_state;
 bool s_show_status;
 bool s_trace;
 
-// The weapon experience multiplier (one of cheats::k_multipliers): Going Commando only, so kept
-// here rather than in the shared cheats::State.
+// The weapon experience and damage multipliers (each one of cheats::k_multipliers), and free
+// vendor: Going Commando only, so kept here rather than in the shared cheats::State.
 int s_weapon_exp_multiplier = 1;
+int s_damage_multiplier = 1;
+bool s_free_vendor = false;
 
 // Each item's raw experience at the tick before, so a gain can be multiplied; s_exp_seen is false
 // until the first tick an item is read, so the weapon's experience from before the mod loaded, or
 // from a multiplier switched on, is never itself multiplied.
 std::array<int32_t, kItems> s_last_exp{};
 std::array<bool, kItems> s_exp_seen{};
+
+// The platinum bolts this mod has given, added to PlatinumBolts_CountTotal's own (whatever Going
+// Commando's save already counts there, never anything on an unmodified save); s_platinum_hooked
+// says whether that hook took, so a port without it (older than this hook's SDK) falls back to
+// giving regular bolts instead of doing nothing.
+int32_t s_platinum_bolts = 0;
+bool s_platinum_hooked = false;
 
 openrac::UiPage s_page;
 bool s_has_page;
@@ -90,7 +109,8 @@ void trace(const std::string& text) {
     }
 }
 
-// Whether a level is loaded and playing: the refills and the gift need one.
+// Whether a level is loaded and playing: the refills, the gifts and the give/unlock buttons need
+// one.
 bool in_level() {
     if (s_mod->loaded_level() < 0) {
         return false;
@@ -187,18 +207,133 @@ void give_bolts() {
     trace("gave " + std::to_string(add) + " bolts");
 }
 
-// Going Commando (and this mod) has no platinum bolts of its own: the button adds this many
-// regular bolts, the same way the bolts gift does.
+// Going Commando has no platinum bolts save field of its own; this is how many this mod's button
+// gives at a press, onto PlatinumBolts_CountTotal's own total.
 constexpr int32_t kPlatinumBoltGift = 50;
 
 void give_platinum_bolts() {
+    if (s_platinum_hooked) {
+        s_platinum_bolts += kPlatinumBoltGift;
+        trace(
+            "gave " + std::to_string(kPlatinumBoltGift) + " platinum bolts (now "
+            + std::to_string(s_platinum_bolts) + ")"
+        );
+        return;
+    }
+
+    // No PlatinumBolts_CountTotal on this port: regular bolts, so the button still does something.
     const int32_t add = cheats::gift_bolts(kPlatinumBoltGift, s_mod->bolts(0));
 
     if (add > 0) {
         s_mod->bolts(add);
     }
 
-    trace("gave " + std::to_string(add) + " platinum bolts");
+    trace("gave " + std::to_string(add) + " bolts (no platinum bolts total on this OpenRAC)");
+}
+
+// Gives every weapon and gadget (Item_Give, taken only to call it directly): nothing for one
+// already owned, as the game's own givers rely on.
+void give_all_items() {
+    if (!in_level()) {
+        return;
+    }
+
+    const auto give = s_mod->original<openrac::rac2::Item_Give>();
+
+    if (give == nullptr) {
+        return;
+    }
+
+    for (int32_t id = 0; id < static_cast<int32_t>(kItems); ++id) {
+        give(id);
+    }
+
+    trace("gave every weapon and gadget");
+}
+
+// The levels item-randomizer's own table knows (src/rac2/rando2.h's R2_LEVEL_COUNT): every planet
+// Going Commando has, numbered 0 to one less than this.
+constexpr int32_t kPlanetCount = 31;
+
+// Unlocks every planet (Planet_Unlock, taken only to call it directly): puts each on the ship's
+// map, as reaching it normally would.
+void unlock_all_planets() {
+    if (!in_level()) {
+        return;
+    }
+
+    const auto unlock = s_mod->original<openrac::rac2::Planet_Unlock>();
+
+    if (unlock == nullptr) {
+        return;
+    }
+
+    for (int32_t level = 0; level < kPlanetCount; ++level) {
+        unlock(level);
+    }
+
+    trace("unlocked every planet");
+}
+
+// Mega-upgrades every owned weapon: each one's row follows the weapon table's next version
+// (discs.h's kRowNext) to its last, a Mega weapon's own row, however many steps that takes (most
+// weapons one, the five two-version weapons none further), its experience cleared as a real Mega
+// purchase's is.
+void mega_upgrade_all() {
+    if (!in_level()) {
+        return;
+    }
+
+    const openrac::Memory memory = s_mod->memory();
+    const gaddr owned = s_mod->relocate(s_disc->owned);
+    const gaddr slots = s_mod->relocate(s_disc->slot);
+    const gaddr table = s_mod->relocate_level(0, s_disc->weapon_table);
+    const gaddr exp = s_mod->relocate(s_disc->exp);
+
+    if (owned == 0 || slots == 0 || table == 0 || exp == 0) {
+        return;
+    }
+
+    int upgraded = 0;
+
+    for (uint32_t id = 0; id < kItems; ++id) {
+        // Not owned.
+        if (memory.read<uint8_t>(owned + id) == 0) {
+            continue;
+        }
+
+        uint32_t row = memory.read<uint8_t>(slots + id);
+
+        // No record (a gadget or an item with no version).
+        if (row >= kRows) {
+            continue;
+        }
+
+        bool moved = false;
+
+        // A weapon table has far fewer rows than this; the guard is only against bad data.
+        for (int step = 0; step < 8; ++step) {
+            const int16_t next = memory.read<int16_t>(table + row * kRowSize + kRowNext);
+
+            if (next <= 0) {
+                break;
+            }
+
+            row = static_cast<uint32_t>(next);
+            moved = true;
+        }
+
+        // Already at its last row.
+        if (!moved) {
+            continue;
+        }
+
+        memory.write<uint8_t>(slots + id, static_cast<uint8_t>(row));
+        memory.write<int32_t>(exp + id * kWord, 0);
+        ++upgraded;
+    }
+
+    trace("Mega-upgraded " + std::to_string(upgraded) + " weapons");
 }
 
 // Returns the extra to add to a gain of `gained` so it counts `multiplier` times, without taking
@@ -270,20 +405,50 @@ void apply_exp_multiplier() {
 }
 
 // The line naming the cheats that are on, as cheats::status_line (shared with rac1) does, with the
-// weapon exp multiplier (not part of the shared cheats::State) after it when it is not x1.
+// weapon exp and damage multipliers and free vendor (none part of the shared cheats::State) after
+// it, each only when it is on.
 std::string full_status() {
     std::string line = cheats::status_line(s_state);
 
-    if (s_weapon_exp_multiplier > 1) {
-        const std::string part = "weapon exp x" + std::to_string(s_weapon_exp_multiplier);
+    const auto add = [&line](const std::string& part) {
         line += line.empty() ? "Cheats: " + part : ", " + part;
+    };
+
+    if (s_weapon_exp_multiplier > 1) {
+        add("weapon exp x" + std::to_string(s_weapon_exp_multiplier));
+    }
+
+    if (s_damage_multiplier > 1) {
+        add("damage x" + std::to_string(s_damage_multiplier));
+    }
+
+    if (s_free_vendor) {
+        add("free vendor");
     }
 
     return line;
 }
 
+// `line`, cut back to the last whole cheat it names when it would not fit the HUD's fixed 64-byte
+// buffer (openrac_hud_text.text), marked with three dots rather than a word cut in half. Three
+// dots, not an ellipsis: only characters the game's HUD font draws (cheats::status_line's words).
+// With more cheats to name than rac1 (free vendor, two more multipliers), this mod can reach the
+// limit where rac1's status_line alone could not (cheats_test.cpp's own check that it stays under
+// 64 is rac1's four cheats, not every one of rac2's six).
+std::string fit_status(const std::string& line) {
+    constexpr std::size_t kMax = 63;  // one less than the buffer, for the port's own terminator
+    constexpr std::size_t kMark = 3;  // "..."
+
+    if (line.size() <= kMax) {
+        return line;
+    }
+
+    const std::size_t cut = line.rfind(", ", kMax - kMark);
+    return line.substr(0, cut == std::string::npos ? kMax - kMark : cut) + "...";
+}
+
 void show_status() {
-    const std::string line = s_show_status ? full_status() : std::string();
+    const std::string line = s_show_status ? fit_status(full_status()) : std::string();
     const uint32_t loads = s_mod->has_play() ? s_mod->play_status().loads : 0u;
 
     if (s_shown_once && line == s_shown && loads == s_shown_loads) {
@@ -327,6 +492,7 @@ void show_page() {
     content.items = {
         openrac::UiItem::choice_of("Invincibility", off_on, s_state.invincible ? 1u : 0u),
         openrac::UiItem::choice_of("Infinite ammo", off_on, s_state.infinite_ammo ? 1u : 0u),
+        openrac::UiItem::choice_of("Free vendor", off_on, s_free_vendor ? 1u : 0u),
         openrac::UiItem::choice_of(
             "Bolt multiplier",
             cheats::multiplier_names(),
@@ -337,10 +503,18 @@ void show_page() {
             cheats::multiplier_names(),
             static_cast<uint32_t>(cheats::multiplier_index(s_weapon_exp_multiplier))
         ),
+        openrac::UiItem::choice_of(
+            "Damage multiplier",
+            cheats::multiplier_names(),
+            static_cast<uint32_t>(cheats::multiplier_index(s_damage_multiplier))
+        ),
         openrac::UiItem::button("Refill ammo"),
         openrac::UiItem::button("Refill health"),
         openrac::UiItem::button("Give " + std::to_string(cheats::k_bolt_gift) + " bolts"),
         openrac::UiItem::button("Give " + std::to_string(kPlatinumBoltGift) + " platinum bolts"),
+        openrac::UiItem::button("Give every weapon and gadget"),
+        openrac::UiItem::button("Mega-upgrade every weapon"),
+        openrac::UiItem::button("Unlock every planet"),
     };
     s_page.set(content);
 }
@@ -353,12 +527,17 @@ int row_choice(int row, int& count) {
             return s_state.invincible ? 1 : 0;
         case ROW_AMMO:
             return s_state.infinite_ammo ? 1 : 0;
+        case ROW_FREE_VENDOR:
+            return s_free_vendor ? 1 : 0;
         case ROW_BOLTS:
             count = static_cast<int>(cheats::k_multipliers.size());
             return cheats::multiplier_index(s_state.multiplier);
         case ROW_EXP:
             count = static_cast<int>(cheats::k_multipliers.size());
             return cheats::multiplier_index(s_weapon_exp_multiplier);
+        case ROW_DAMAGE:
+            count = static_cast<int>(cheats::k_multipliers.size());
+            return cheats::multiplier_index(s_damage_multiplier);
         default:
             return -1;
     }
@@ -396,6 +575,10 @@ void on_page(const openrac::UiPage&, const openrac::UiEvent& event) {
                 }
 
                 break;
+            case ROW_FREE_VENDOR:
+                s_free_vendor = *next != 0;
+                trace(std::string("free vendor ") + (s_free_vendor ? "on" : "off"));
+                break;
             case ROW_BOLTS:
                 s_state.multiplier = cheats::multiplier_at(*next);
                 trace("bolt multiplier x" + std::to_string(s_state.multiplier));
@@ -403,6 +586,10 @@ void on_page(const openrac::UiPage&, const openrac::UiEvent& event) {
             case ROW_EXP:
                 s_weapon_exp_multiplier = cheats::multiplier_at(*next);
                 trace("weapon exp multiplier x" + std::to_string(s_weapon_exp_multiplier));
+                break;
+            case ROW_DAMAGE:
+                s_damage_multiplier = cheats::multiplier_at(*next);
+                trace("damage multiplier x" + std::to_string(s_damage_multiplier));
                 break;
             default:
                 break;
@@ -428,6 +615,18 @@ void on_page(const openrac::UiPage&, const openrac::UiEvent& event) {
 
         if (event.item() == ROW_PLATINUM) {
             give_platinum_bolts();
+        }
+
+        if (event.item() == ROW_GIVE_ALL) {
+            give_all_items();
+        }
+
+        if (event.item() == ROW_MEGA) {
+            mega_upgrade_all();
+        }
+
+        if (event.item() == ROW_UNLOCK) {
+            unlock_all_planets();
         }
 
         s_page.sound(OPENRAC_UI_SOUND_SELECT);
@@ -479,18 +678,23 @@ void add_page(openrac::Mod& mod) {
 enum Action : uint32_t {
     ACTION_INVINCIBLE = 1,
     ACTION_AMMO = 2,
-    ACTION_BOLTS = 3,
-    ACTION_EXP = 4,
-    ACTION_REFILL = 5,
-    ACTION_HEALTH = 6,
-    ACTION_GIFT = 7,
-    ACTION_PLATINUM = 8,
+    ACTION_FREE_VENDOR = 3,
+    ACTION_BOLTS = 4,
+    ACTION_EXP = 5,
+    ACTION_DAMAGE = 6,
+    ACTION_REFILL = 7,
+    ACTION_HEALTH = 8,
+    ACTION_GIFT = 9,
+    ACTION_PLATINUM = 10,
+    ACTION_GIVE_ALL = 11,
+    ACTION_MEGA = 12,
+    ACTION_UNLOCK = 13,
 };
 
 bool s_has_menu;
 bool s_has_switches;
-std::array<std::string, ACTION_EXP> s_labels;
-std::array<int, ACTION_EXP> s_values;
+std::array<std::string, ACTION_DAMAGE> s_labels;
+std::array<int, ACTION_DAMAGE> s_values;
 
 std::string action_label(uint32_t action) {
     const auto on_off = [](const char* name, bool on) {
@@ -502,6 +706,8 @@ std::string action_label(uint32_t action) {
             return on_off("Invincibility", s_state.invincible);
         case ACTION_AMMO:
             return on_off("Infinite ammo", s_state.infinite_ammo);
+        case ACTION_FREE_VENDOR:
+            return on_off("Free vendor", s_free_vendor);
         case ACTION_BOLTS:
             return s_has_switches ? std::string("Bolt multiplier")
                                   : "Bolt multiplier: x" + std::to_string(s_state.multiplier);
@@ -509,6 +715,9 @@ std::string action_label(uint32_t action) {
             return s_has_switches
                        ? std::string("Weapon experience multiplier")
                        : "Weapon experience multiplier: x" + std::to_string(s_weapon_exp_multiplier);
+        case ACTION_DAMAGE:
+            return s_has_switches ? std::string("Damage multiplier")
+                                  : "Damage multiplier: x" + std::to_string(s_damage_multiplier);
         case ACTION_REFILL:
             return "Refill ammo";
         case ACTION_HEALTH:
@@ -517,6 +726,12 @@ std::string action_label(uint32_t action) {
             return "Give " + std::to_string(cheats::k_bolt_gift) + " bolts";
         case ACTION_PLATINUM:
             return "Give " + std::to_string(kPlatinumBoltGift) + " platinum bolts";
+        case ACTION_GIVE_ALL:
+            return "Give every weapon and gadget";
+        case ACTION_MEGA:
+            return "Mega-upgrade every weapon";
+        case ACTION_UNLOCK:
+            return "Unlock every planet";
         default:
             return std::string();
     }
@@ -528,17 +743,21 @@ int action_value(uint32_t action) {
             return s_state.invincible ? 1 : 0;
         case ACTION_AMMO:
             return s_state.infinite_ammo ? 1 : 0;
+        case ACTION_FREE_VENDOR:
+            return s_free_vendor ? 1 : 0;
         case ACTION_BOLTS:
             return cheats::multiplier_index(s_state.multiplier);
         case ACTION_EXP:
             return cheats::multiplier_index(s_weapon_exp_multiplier);
+        case ACTION_DAMAGE:
+            return cheats::multiplier_index(s_damage_multiplier);
         default:
             return -1;
     }
 }
 
 bool set_switch(uint32_t action, int value) {
-    if (action == ACTION_BOLTS || action == ACTION_EXP) {
+    if (action == ACTION_BOLTS || action == ACTION_EXP || action == ACTION_DAMAGE) {
         const std::vector<std::string> names = cheats::multiplier_names();
         std::vector<const char*> values;
 
@@ -563,7 +782,7 @@ void show_menu() {
     }
 
     if (s_has_switches) {
-        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_EXP; ++action) {
+        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_DAMAGE; ++action) {
             const int value = action_value(action);
             int& shown = s_values[action - 1];
 
@@ -580,7 +799,7 @@ void show_menu() {
 
     const openrac_api& api = s_mod->api();
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_EXP; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_DAMAGE; ++action) {
         std::string label = action_label(action);
         std::string& shown = s_labels[action - 1];
 
@@ -598,7 +817,7 @@ void take_menu() {
     bool changed = false;
 
     while (const uint32_t action = api.take_developer_menu_action(s_mod->handle())) {
-        if (s_has_switches && action <= ACTION_EXP) {
+        if (s_has_switches && action <= ACTION_DAMAGE) {
             const int value = s_mod->menu_value(action);
             s_values[action - 1] = value;
 
@@ -623,6 +842,10 @@ void take_menu() {
                 }
 
                 break;
+            case ACTION_FREE_VENDOR:
+                s_free_vendor = !s_free_vendor;
+                trace(std::string("overlay: free vendor ") + (s_free_vendor ? "on" : "off"));
+                break;
             case ACTION_BOLTS: {
                 const int next = s_has_switches
                                      ? s_values[ACTION_BOLTS - 1]
@@ -639,6 +862,15 @@ void take_menu() {
                                            % static_cast<int>(cheats::k_multipliers.size());
                 s_weapon_exp_multiplier = cheats::multiplier_at(next);
                 trace("overlay: weapon exp multiplier x" + std::to_string(s_weapon_exp_multiplier));
+                break;
+            }
+            case ACTION_DAMAGE: {
+                const int next = s_has_switches
+                                     ? s_values[ACTION_DAMAGE - 1]
+                                     : (cheats::multiplier_index(s_damage_multiplier) + 1)
+                                           % static_cast<int>(cheats::k_multipliers.size());
+                s_damage_multiplier = cheats::multiplier_at(next);
+                trace("overlay: damage multiplier x" + std::to_string(s_damage_multiplier));
                 break;
             }
             case ACTION_REFILL:
@@ -659,11 +891,20 @@ void take_menu() {
                 }
 
                 break;
+            case ACTION_GIVE_ALL:
+                give_all_items();
+                break;
+            case ACTION_MEGA:
+                mega_upgrade_all();
+                break;
+            case ACTION_UNLOCK:
+                unlock_all_planets();
+                break;
             default:
                 break;
         }
 
-        changed = changed || action <= ACTION_EXP;
+        changed = changed || action <= ACTION_DAMAGE;
     }
 
     if (changed) {
@@ -684,11 +925,11 @@ void add_menu(openrac::Mod& mod) {
     std::vector<std::string> labels;
     std::vector<openrac_developer_menu_item> items;
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_PLATINUM; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_UNLOCK; ++action) {
         labels.push_back(action_label(action));
     }
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_PLATINUM; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_UNLOCK; ++action) {
         items.push_back({labels[action - 1].c_str(), nullptr, action, nullptr});
     }
 
@@ -702,7 +943,7 @@ void add_menu(openrac::Mod& mod) {
 
     s_has_menu = true;
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_EXP; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_DAMAGE; ++action) {
         s_labels[action - 1] = labels[action - 1];
         s_values[action - 1] = -1;
 
@@ -730,6 +971,8 @@ void rac2_load(openrac::Mod& mod) {
     s_state.multiplier = cheats::parse_multiplier(mod.setting<std::string>("bolt_multiplier"));
     s_weapon_exp_multiplier =
         cheats::parse_multiplier(mod.setting<std::string>("weapon_exp_multiplier"));
+    s_damage_multiplier = cheats::parse_multiplier(mod.setting<std::string>("damage_multiplier"));
+    s_free_vendor = mod.setting<bool>("free_vendor");
     s_show_status = mod.setting<bool>("show_status");
     s_trace = mod.setting<bool>("trace");
     s_shown.clear();
@@ -737,6 +980,8 @@ void rac2_load(openrac::Mod& mod) {
     s_shown_once = false;
     s_last_exp.fill(0);
     s_exp_seen.fill(false);
+    s_platinum_bolts = 0;
+    s_platinum_hooked = false;
 
     // Invincibility: a hit with health to take is not passed on.
     mod.hook<openrac::rac2::Hero_TakeDamage>([](auto original, int32_t amount) {
@@ -758,6 +1003,12 @@ void rac2_load(openrac::Mod& mod) {
         }
     );
 
+    // Free vendor: every entry's price is 0 on top of the vendor's own (a Mega upgrade's, a
+    // weapon's, an ammo round's).
+    mod.hook<openrac::rac2::Vendor_Price>([](auto original) -> int32_t {
+        return s_free_vendor ? 0 : original();
+    });
+
     // The bolt multiplier: the game counts the coin, then the rest of the multiple is added.
     mod.hook<openrac::rac2::Bolt_Collect>([](auto original, uint32_t coin) {
         if (s_state.multiplier <= 1) {
@@ -774,6 +1025,43 @@ void rac2_load(openrac::Mod& mod) {
             s_mod->bolts(extra);
         }
     });
+
+    // The damage multiplier: the hit's request scaled up before the game takes it, put back after
+    // (the same request may be posted to another victim once this call returns).
+    mod.hook<openrac::rac2::Moby_PostHit>([](auto original, uint32_t victim, uint32_t request) {
+        if (s_damage_multiplier <= 1 || request == 0) {
+            original(victim, request);
+            return;
+        }
+
+        const openrac::Memory memory = s_mod->memory();
+        const float damage = memory.read<float>(request + kHitDamage);
+        memory.write<float>(request + kHitDamage, damage * static_cast<float>(s_damage_multiplier));
+        original(victim, request);
+        memory.write<float>(request + kHitDamage, damage);
+    });
+
+    // Taken only so the give-every-weapon button can call the game's own giver directly; never
+    // changes what it does.
+    mod.hook<openrac::rac2::Item_Give>([](auto original, int32_t id) { original(id); });
+
+    // Taken only so the unlock-every-planet button can call the game's own unlocker directly;
+    // never changes what it does.
+    mod.hook<openrac::rac2::Planet_Unlock>([](auto original, int32_t level) { original(level); });
+
+    // The platinum bolts gift: a newer hook point (OpenRAC's catalogue entry rather than the
+    // original rac2 header), so a port without it still gives regular bolts (give_platinum_bolts).
+    try {
+        mod.hook<openrac::rac2::PlatinumBolts_CountTotal>([](auto original) -> int32_t {
+            return original() + s_platinum_bolts;
+        });
+        s_platinum_hooked = true;
+    } catch (const openrac::Error& e) {
+        mod.warn(
+            std::string("no platinum bolts total on this OpenRAC (") + e.what()
+            + "): the button gives regular bolts instead"
+        );
+    }
 
     add_page(mod);
     add_menu(mod);
