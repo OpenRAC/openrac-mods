@@ -31,6 +31,7 @@
 #include "discs.h"
 #include "hooks.h"
 #include "openrac/openrac_mod.h"
+#include "galaxy_list.h"
 #include "rando.h"
 
 /* ---- constants ---- */
@@ -393,6 +394,19 @@ static void save_scope_enter(void) {
 static void save_scope_leave(void) {
     if (--s_save_depth == 0) { swaps_resume(); menu_resume(); }
 }
+
+/* UnlockPlanet writes the planet in the ship's list at the count of planet flags set
+ * (galaxy_list.h): it runs with the real flags, never a swap's, or the list gets a hole. Inside a
+ * save the swaps are real already. */
+static void unlock_planet_real(int32_t planet) {
+    if (s_save_depth != 0 || s_swap_count == 0) {
+        s_planet_unlock(planet);
+        return;
+    }
+    swaps_suspend();
+    s_planet_unlock(planet);
+    swaps_resume();
+}
 static void save_prepare(int32_t buffer, int32_t slot) {
     save_scope_enter();
     s_save_prepare(buffer, slot);
@@ -528,7 +542,9 @@ static void give_received(void) {
         }
     }
 
-    // Each planet sent and not unlocked.
+    // Each planet sent and not unlocked, by the real flags (unlock_planet_real).
+    const int suspend = s_swap_count != 0 && s_save_depth == 0;
+    if (suspend) swaps_suspend();
     for (int planet = 0; planet < LEVEL_COUNT; ++planet) {
         if (s_received_planet[planet] && !*planet_flag(planet)) {
             kept_banner banner;
@@ -537,6 +553,45 @@ static void give_received(void) {
             banner_put_back(&banner);
         }
     }
+    if (suspend) swaps_resume();
+}
+
+/* Each tick in control, with no swap showing: the ship's list holds exactly the planets unlocked
+ * (galaxy_list.h). A list a hole cut short, in a save from before unlocks ran on the real flags,
+ * is mended, and every planet unlocked is on the ship again. */
+static void keep_galaxy_list(int phase) {
+    if (phase != OPENRAC_PLAY_PLAYING || s_swap_count != 0 || s_save_depth != 0) {
+        return;
+    }
+
+    uint8_t* const at = byte_at(strcmp(s_disc->version, "pal") == 0 ? 0x0013D618u : 0x0013D510u);
+    int32_t list[GALAXY_LIST_SIZE];
+    uint8_t flags[LEVEL_COUNT];
+    uint8_t lacked[LEVEL_COUNT] = {0};
+
+    for (int i = 0; i < GALAXY_LIST_SIZE; ++i) {
+        list[i] = get32(at + 4u * (uint32_t)i);
+    }
+    for (int planet = 0; planet < LEVEL_COUNT; ++planet) {
+        flags[planet] = *planet_flag(planet);
+    }
+    if (!galaxy_list_repair(flags, LEVEL_COUNT, list, lacked)) {
+        return;
+    }
+    for (int i = 0; i < GALAXY_LIST_SIZE; ++i) {
+        set32(at + 4u * (uint32_t)i, list[i]);
+    }
+
+    char line[256];
+    int used = snprintf(line, sizeof line, "the ship's planet list had a hole; mended");
+    const char* lead = ", put back:";
+    for (int planet = 1; planet < LEVEL_COUNT && used > 0 && used < (int)sizeof line; ++planet) {
+        if (lacked[planet]) {
+            used += snprintf(line + used, sizeof line - (size_t)used, "%s %s", lead, rando_planet_name(planet));
+            lead = ",";
+        }
+    }
+    log_line(OPENRAC_LOG_INFO, line);
 }
 
 static int menu_mode(void) { return ap_client_shuffle_items(); }
@@ -609,7 +664,7 @@ static void planet_unlock(int32_t planet) {
         ap_client_check(ap_npc_id(s_npc_running));
         return;
     }
-    s_planet_unlock(planet);
+    unlock_planet_real(planet);
 }
 
 /* Hook for an infobot's update: its planet's flag shows its location's had state; its banner the
@@ -1658,6 +1713,7 @@ static void each_tick(void* user) {
     if (phase == OPENRAC_PLAY_PLAYING) {
         give_received();
     }
+    keep_galaxy_list(phase);
 
     guard_unowned_bomb_glove();
     // Coordinates just received: their planet's new weapon is for sale here already.
