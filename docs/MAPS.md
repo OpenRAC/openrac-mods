@@ -38,7 +38,7 @@ launcher builds the level from the player's own disc. Players install it from
    GitHub keeps a SHA-256 of each upload. Older uploads need a `SHA256SUMS`
    file in the release.
 
-Then fill in [Submit a mod](https://github.com/OpenRAC/openrac-mods/issues/new?template=submit-mod.yml)
+Then fill in [Submit a mod](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new?template=.forgejo%2FISSUE_TEMPLATE%2Fsubmit-mod.yml)
 with **Kind: Map**.
 
 ## What the index checks
