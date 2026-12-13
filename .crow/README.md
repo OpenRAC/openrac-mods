@@ -119,9 +119,9 @@ those with admin rights on the repository on Forgejo count as maintainers for la
   `OpenRAC/openrac-mods` in the matrix of its `.crow/tick.yaml`.
 - The `index` tag and the `<id>-v*` tags not protected against `openrac-ci`.
 
-- The server admin should set `[ui] FEED_MAX_COMMIT_NUM = 20` in `app.ini` (anything from 10 up): a push event lists
-  only that many commits, and Crow's `path` filters on `master` (the index, release requests) read
-  them. The merge queue lands up to 10 commits at once; the default is 5.
+- The merge queue lands at most 5 pull requests at once here (`MQ_BATCH_MAX` in its
+  `.crow/tick.yaml`): Forgejo's push event lists only 5 commits, and Crow's `path` filters on
+  `master` (the index, release requests) read that list.
 
 The OpenRAC organization is for signed-in users only, so every step that reads Forgejo after the
 clone uses `forgejo_repo_token` (in an HTTP header, never in a URL or the git config). A batch
