@@ -1210,6 +1210,10 @@ static void bob_update(openrac_gaddr moby) {
 }
 
 static void edwina_update(openrac_gaddr moby) {
+    const int row = s_by_item[ITEM_HYDRO_PACK];
+    if (current_level() == LEVEL_HOVEN && rando_on() && row >= 0) {
+        sync_pack_purchase_dialog(moby, ITEM_HYDRO_PACK, had(row));
+    }
     run_shown(s_edwina_update, moby, ITEM_HYDRO_PACK);
 }
 

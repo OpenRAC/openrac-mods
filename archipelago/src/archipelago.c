@@ -783,6 +783,10 @@ static void bob_update(openrac_gaddr moby) {
 }
 
 static void edwina_update(openrac_gaddr moby) {
+    const int row = s_by_item[ITEM_HYDRO_PACK];
+    if (current_level() == LEVEL_HOVEN && kerwan_randomizer_active() && row >= 0) {
+        sync_pack_purchase_dialog(moby, ITEM_HYDRO_PACK, had(row));
+    }
     run_shown(s_edwina_update, moby, ITEM_HYDRO_PACK);
 }
 
@@ -1837,7 +1841,10 @@ static void index_locations(void) {
         const int mission = rando_infobot_mission(l);
         if (mission >= 0) {
             s_by_infobot[l->level][mission] = (int)i;
-        } else if (ap_is_location(l) && l->kind != LOC_GOLD) {
+        } else if (ap_is_location(l)
+                   && (l->kind == LOC_GIVE || l->kind == LOC_VENDOR || l->kind == LOC_START)) {
+            /* Only these are keyed by an item id; a special's or fixed reward's key is not one,
+             * and would take an item's row (the CodeBot's key 2 took Big Al's Heli-Pack). */
             s_by_item[l->key] = (int)i;
         }
     }
