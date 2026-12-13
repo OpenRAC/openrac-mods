@@ -302,8 +302,11 @@ jobs:
           --ref "$GITHUB_REF" --sha "$GITHUB_SHA" --dist dist
       # A release made with this token starts no workflow, so index.yml's release event never comes:
       # start it from here. A dispatch is an event this token may start a workflow with.
+      # index.yml publishes OpenRAC's own org-wide mod catalog, signed with secrets (a GitHub App
+      # token, a minisign key) that belong to the real OpenRAC/openrac-mods repo and are never
+      # copied to a fork; dispatching it there only leaves a failed run with nothing to show for it.
       - name: Build the index with the new release
-        if: steps.publish.outputs.released == 'true'
+        if: steps.publish.outputs.released == 'true' && github.repository == 'OpenRAC/openrac-mods'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
