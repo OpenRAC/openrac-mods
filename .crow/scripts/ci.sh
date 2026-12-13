@@ -110,18 +110,12 @@ job_tools() {
     python3 -m unittest discover -s tools/tests
     say "the fixture index, offline"
     python3 tools/build_index.py --check --offline tools/tests/fixtures/github
-    # No network check here: a batch runs code that is not merged yet, so it gets no token. The bot
-    # checks a mod's releases before its pull request, and the hourly index checks them all.
-    say "the entries and lists"
-    python3 tools/build_index.py --static
-}
-
-# A GitHub token from OpenRAC's GitHub App, for reading the mods' repositories and releases (a
-# listed mod lives on its author's GitHub). Only master's code gets it.
-github_token() {
-    : "${GITHUB_APP_ID:?the secret github_app_id is missing}"
-    GITHUB_TOKEN=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import github_release; print(github_release.token())')
-    export GITHUB_TOKEN
+    # The live check reads every listed mod's releases on GitHub: only when the index or its
+    # tools change. A token (a read-only one: it may reach a batch's code) lifts GitHub's limit.
+    if touches 'index/*' 'tools/*' 'trust/*'; then
+        say "the index, live"
+        GITHUB_TOKEN=${GITHUB_READ_TOKEN:-} python3 tools/build_index.py --check
+    fi
 }
 
 # The SDK of sdk.lock (or its dev_ref), for -DOPENRAC_SDK.
@@ -409,8 +403,7 @@ job_index_build() {
     python3 -m unittest discover -s tools/tests
     say "build the index"
     rm -rf out
-    github_token
-    python3 tools/build_index.py --out out
+    GITHUB_TOKEN=${GITHUB_READ_TOKEN:-} python3 tools/build_index.py --out out
 }
 
 # The pictures, with no network while vips reads them: unshare where the machine allows it.
@@ -437,7 +430,6 @@ job_index_issues() {
     setup_pixi index
     : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     export BOT_FORGE=1
-    github_token
     python3 tools/submit_bot.py review --file out/review.json
     python3 tools/submit_bot.py held --file out/held.json
 }
@@ -467,7 +459,6 @@ job_index_fixed() {
 job_bot() {
     setup_pixi index
     : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
-    github_token
     python3 tools/forge_issues.py bot ${ISSUE:+--issue "$ISSUE"}
 }
 

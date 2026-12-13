@@ -18,7 +18,7 @@ DIR/picks.json, DIR/maps.json (the shared maps, read only by launchers that inst
 with index/policy.json community on, DIR/community.json. Each map file is checked before it is
 listed (tools/map_check.py).
 
---static checks the entries and lists with no network (merge queue CI). --check only validates. A broken release skips only that version (the last good one stays);
+--check only validates (PR CI). A broken release skips only that version (the last good one stays);
 a broken entry fails. An external mod whose openrac-mod.json at its default branch breaks, or a
 dependency cycle, fails --check; the hourly build keeps that mod's last listing (or drops the
 versions that close the cycle) so the other mods still update. --offline reads recorded responses (FIXTURE_DIR/routes.json) instead of the
@@ -1682,31 +1682,6 @@ def previous(http: Http, name: str):
         return None
 
 
-def static_check(root: Path) -> list[str]:
-    """The checks that need no network: entries, revoked, approved, discussions and trust lists."""
-    entries, errors = load_entries(root)
-    for check in (lambda: load_revoked(root), lambda: load_map(root / "index" / "approved.json", list),
-                  lambda: load_map(root / "index" / "discussions.json", int)):
-        try:
-            check()
-        except EntryError as e:
-            errors.append(str(e))
-    try:
-        trust.load_lists(root)
-    except trust.ListError as e:
-        errors.append(str(e))
-    ids = {e["id"] for e in entries}
-    for e in entries:
-        if e["local"] is None and trust.reserved_name(e["id"], e.get("entry", {}).get("name", "")):
-            errors.append(f"{e['where']}: ids and names with \"openrac\" are for the mods of {SOURCE}")
-        for key in ("recommends", "suggests"):
-            if e["id"] in e["listing"].get(key, []):
-                errors.append(f"{e['where']}: {key} itself")
-    if len(ids) != len(entries):
-        errors.append("two entries have the same id")
-    return errors
-
-
 def build(root: Path, http: Http, now: float, out: Path | None, check: bool, extra: Path | None = None,
           log=None, review: list | None = None, listed: set | None = None) -> tuple[dict | None, list[str], list[str]]:
     """Builds the index. Returns (index, errors, warnings); index is None when there are errors.
@@ -1941,7 +1916,6 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=ROOT / "out", help="where index.json goes (default out/)")
     ap.add_argument("--check", action="store_true", help="validate only, write nothing")
-    ap.add_argument("--static", action="store_true", help="check entries and lists only, no network")
     ap.add_argument("--offline", type=Path, metavar="FIXTURE_DIR", help="recorded responses, no network")
     ap.add_argument("--root", type=Path, help="the repository to list (default this one, or FIXTURE_DIR/repo)")
     ap.add_argument("--check-entry", type=Path, metavar="FILE", help="check one index entry file as if added")
@@ -1957,12 +1931,6 @@ def main(argv: list[str] | None = None) -> int:
         for e in errs:
             print(f"error: {e}", file=sys.stderr)
         print(f"{args.validate}: {'ok' if not errs else f'{len(errs)} error(s)'}")
-        return 1 if errs else 0
-    if args.static:
-        errs = static_check(args.root or ROOT)
-        for e in errs:
-            print(f"error: {e}", file=sys.stderr)
-        print(f"entries: {'ok' if not errs else f'{len(errs)} error(s)'}")
         return 1 if errs else 0
     if args.offline:
         http: Http = Offline(args.offline)
