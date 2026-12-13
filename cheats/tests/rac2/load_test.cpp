@@ -1,0 +1,698 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The cheats mod's library as the port loads it in Going Commando (rac2), adapted from
+// tests/rac1/load_test.cpp's host. Originally: the cheats mod's library as the port loads it in Ratchet & Clank, against a host table and game
+// memory made here (openrac_mod.h): it reports its id and interface, refuses another game and an
+// unknown disc, takes its three hook points with their signatures on both discs and adds the pause
+// menu's Cheats page; with every cheat off each hook calls the game's function as it was called;
+// with them on (from the settings or the page) hits take nothing, shots take nothing and bolts count
+// many times; the page's buttons refill the owned weapons to their max and give bolts; the HUD's
+// line follows the cheats and the level loads; and with no room in the pause menu it still loads.
+//
+// Run with the library's path: cheats_rac1_load_test <cheats.dylib|.so|.dll>.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "discs.h"
+#include "openrac/openrac_mod.h"
+
+#if defined(_WIN32)
+#include <windows.h>
+
+static void* open_library(const char* path) {
+    return (void*)LoadLibraryA(path);
+}
+
+static void* symbol(void* lib, const char* name) {
+    return (void*)GetProcAddress((HMODULE)lib, name);
+}
+#else
+#include <dlfcn.h>
+
+static void* open_library(const char* path) {
+    return dlopen(path, RTLD_NOW | RTLD_LOCAL);
+}
+
+static void* symbol(void* lib, const char* name) {
+    return dlsym(lib, name);
+}
+#endif
+
+#define CHECK(c)                                                                                   \
+    do {                                                                                           \
+        if (!(c)) {                                                                                \
+            std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c);                           \
+            std::exit(1);                                                                          \
+        }                                                                                          \
+    } while (0)
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr std::uint32_t kMemory = 0x00400000u;
+std::uint8_t* g_mem;
+std::string g_failed;
+std::vector<std::string> g_warnings;
+const char* g_disc = "ntsc2";
+std::map<std::string, int> g_bools;
+std::map<std::string, std::string> g_strings;
+
+const cheats::rac2::Disc& disc() {
+    for (const auto& d : cheats::rac2::kDiscs) {
+        if (std::strcmp(g_disc, d.version) == 0) {
+            return d;
+        }
+    }
+    return cheats::rac2::kDiscs[0];
+}
+
+template <class T>
+T get(std::uint32_t at) {
+    T v;
+    std::memcpy(&v, g_mem + at, sizeof v);
+    return v;
+}
+
+template <class T>
+void put(std::uint32_t at, T v) {
+    std::memcpy(g_mem + at, &v, sizeof v);
+}
+
+// ---- The game's side: the hook points' originals, recording their calls ----
+
+int g_bolts;
+int g_bolt_value = 5;
+std::vector<int> g_damage_calls;
+std::vector<std::pair<int, int>> g_ammo_calls;
+int g_bolt_calls;
+
+void game_take_damage(int32_t n) {
+    g_damage_calls.push_back(n);
+}
+
+int32_t game_take_ammo(int32_t item, int32_t amount) {
+    g_ammo_calls.push_back({item, amount});
+    return amount == 0 ? 1 : 0;  // a shot of 0 rounds goes; any other is too much here
+}
+
+void game_collect_bolt(std::uint32_t) {
+    ++g_bolt_calls;
+    g_bolts += g_bolt_value;
+}
+
+// ---- The host ----
+
+struct Taken {
+    std::string name;
+    std::string signature;
+    void* replacement;
+};
+
+std::vector<Taken> g_hooks;
+openrac_frame_fn g_frame;
+void* g_frame_user;
+
+struct Page {
+    openrac_ui_fn fn;
+    void* user;
+};
+
+std::vector<Page> g_pages;
+std::vector<std::string> g_pause_items;
+bool g_refuse_pause;
+int g_sounds;
+
+// What the last ui_set put on a page.
+struct Shown {
+    std::string title;
+    std::vector<std::string> labels;
+    std::vector<std::uint32_t> choices;
+};
+
+Shown g_shown;
+openrac_play_status g_play;
+int g_hud_calls;
+std::string g_hud_text;
+
+void host_log(openrac_mod*, int level, const char* text) {
+    std::printf("[%d] cheats: %s\n", level, text);
+
+    // A warning, kept for the checks.
+    if (level == OPENRAC_LOG_WARN) {
+        g_warnings.push_back(text);
+    }
+}
+
+void host_fail(openrac_mod*, const char* reason) {
+    g_failed = reason;
+}
+
+int setting_bool(openrac_mod*, const char* key) {
+    const auto it = g_bools.find(key);
+    return it == g_bools.end() ? 0 : it->second;
+}
+
+int64_t setting_int(openrac_mod*, const char*) {
+    return 0;
+}
+
+double setting_float(openrac_mod*, const char*) {
+    return 0.0;
+}
+
+const char* setting_string(openrac_mod*, const char* key) {
+    const auto it = g_strings.find(key);
+    return it == g_strings.end() ? "" : it->second.c_str();
+}
+
+// The pad callback the mod gave, and a report of the first pad sent to it as the port does.
+openrac_pad_fn g_pad;
+void* g_pad_user;
+
+int host_on_pad(openrac_mod*, openrac_pad_fn fn, void* user) {
+    g_pad = fn;
+    g_pad_user = user;
+    return 0;
+}
+
+// Sends the mod a report of pad 0: `held` the buttons held (the report's word has them clear) and
+// the left stick at (x, y), 0x7F at rest.
+void pad_report(unsigned held, int x = 0x7F, int y = 0x7F) {
+    std::uint8_t report[18];
+    std::memset(report, 0x7F, sizeof report);
+    const unsigned word = ~held & 0xFFFFu;
+    report[0] = static_cast<std::uint8_t>(word & 0xFF);
+    report[1] = static_cast<std::uint8_t>(word >> 8);
+    report[4] = static_cast<std::uint8_t>(x);
+    report[5] = static_cast<std::uint8_t>(y);
+    g_pad(g_pad_user, 0, report, static_cast<int>(sizeof report));
+}
+
+constexpr unsigned kRight = 1u << 5;
+constexpr unsigned kLeft = 1u << 7;
+constexpr unsigned kCross = 1u << 14;
+
+int host_hook(
+    openrac_mod*, const char* name, const char* signature, void* replacement, void** original
+) {
+    g_hooks.push_back({name, signature, replacement});
+    const std::string n = name;
+
+    // Each hook point the mod may take: the game's function behind it.
+    if (n == "rac2.player.take_damage") {
+        *original = reinterpret_cast<void*>(&game_take_damage);
+    } else if (n == "rac2.weapon.take_ammo") {
+        *original = reinterpret_cast<void*>(&game_take_ammo);
+    } else if (n == "rac2.bolt.collect") {
+        *original = reinterpret_cast<void*>(&game_collect_bolt);
+    } else {
+        return OPENRAC_HOOK_UNKNOWN;
+    }
+
+    return OPENRAC_HOOK_OK;
+}
+
+int host_on_frame(openrac_mod*, openrac_frame_fn fn, void* user) {
+    g_frame = fn;
+    g_frame_user = user;
+    return OPENRAC_HOOK_OK;
+}
+
+openrac_gaddr identity(openrac_gaddr a) {
+    return a;
+}
+
+int g_level = 3;
+
+int host_loaded_level() {
+    return g_level;
+}
+
+openrac_gaddr identity_level(int, openrac_gaddr a) {
+    return a;
+}
+
+int host_ui_page(openrac_mod*, uint32_t, openrac_ui_fn fn, void* user) {
+    g_pages.push_back({fn, user});
+    return static_cast<int>(g_pages.size()) - 1;
+}
+
+int host_ui_main_item(openrac_mod*, const char*, const char*, int) {
+    return OPENRAC_HOOK_OK;
+}
+
+int host_ui_set(openrac_mod*, int, const openrac_ui_content* content) {
+    g_shown = {};
+    g_shown.title = content->title;
+
+    // Each item: its label and the choice it shows.
+    for (std::uint32_t i = 0; i < content->item_count; ++i) {
+        g_shown.labels.push_back(content->items[i].label);
+        g_shown.choices.push_back(content->items[i].choice);
+    }
+
+    return OPENRAC_HOOK_OK;
+}
+
+int host_ui_open(openrac_mod*, int) {
+    return OPENRAC_HOOK_OK;
+}
+
+int host_ui_confirm(openrac_mod*, int, const char*, uint32_t) {
+    return OPENRAC_HOOK_OK;
+}
+
+int host_ui_cursor(openrac_mod*, int, int) {
+    return 0;
+}
+
+int host_ui_sound(openrac_mod*, int) {
+    ++g_sounds;
+    return OPENRAC_HOOK_OK;
+}
+
+int host_ui_pause_item(openrac_mod*, const char* label, int) {
+    // A host whose pause menu other mods filled.
+    if (g_refuse_pause) {
+        return OPENRAC_HOOK_UNKNOWN;
+    }
+
+    g_pause_items.push_back(label);
+    return OPENRAC_HOOK_OK;
+}
+
+int host_play_status(openrac_play_status* out) {
+    const std::uint32_t size = out->size;
+    *out = g_play;
+    out->size = size;
+    return OPENRAC_HOOK_OK;
+}
+
+int host_bolts(int add) {
+    g_bolts += add;
+    return g_bolts;
+}
+
+// The folder the port says the mods are in (interface 1.14), "" for none.
+std::string g_plugins_dir;
+
+int host_plugins_folder(char* out, uint32_t size) {
+    // No folder, or one that does not fit.
+    if (g_plugins_dir.empty() || g_plugins_dir.size() + 1 > size) {
+        return 0;
+    }
+
+    std::memcpy(out, g_plugins_dir.c_str(), g_plugins_dir.size() + 1);
+    return static_cast<int>(g_plugins_dir.size());
+}
+
+int host_hud_text_set(openrac_mod*, const openrac_hud_text* lines, int count) {
+    // Outside a level the port refuses.
+    if (g_play.level < 0) {
+        return OPENRAC_HOOK_UNKNOWN;
+    }
+
+    ++g_hud_calls;
+    g_hud_text = count > 0 ? lines[0].text : "";
+    return OPENRAC_HOOK_OK;
+}
+
+// OpenRAC's overlay menu (interface 1.10): the menu the mod made, its labels as set since, the
+// presses queued for it, and the tick-boundary callback that takes them.
+struct Menu {
+    std::string title;
+    std::vector<std::uint32_t> actions;
+    std::map<std::uint32_t, std::string> labels;
+    // Since 1.19: the switches' and choices' states, and the choices' values.
+    std::map<std::uint32_t, int> values;
+    std::map<std::uint32_t, std::vector<std::string>> choices;
+};
+
+Menu g_menu;
+bool g_refuse_menu;
+// The interface the fake port has: 18 for one whose menu has no switches.
+std::uint32_t g_port_minor = OPENRAC_MOD_API_MINOR;
+std::vector<std::uint32_t> g_presses;
+openrac_tick_boundary_fn g_boundary;
+void* g_boundary_user;
+
+int host_developer_menu(
+    openrac_mod*, const char* title, const openrac_developer_menu_item* items, uint32_t count
+) {
+    // Another mod's menu has the title.
+    if (g_refuse_menu) {
+        return OPENRAC_HOOK_TAKEN;
+    }
+
+    g_menu = {};
+    g_menu.title = title;
+
+    // Each item: its action and label.
+    for (uint32_t i = 0; i < count; ++i) {
+        g_menu.actions.push_back(items[i].action);
+        g_menu.labels[items[i].action] = items[i].label;
+    }
+
+    return OPENRAC_HOOK_OK;
+}
+
+uint32_t host_take_developer_menu_action(openrac_mod*) {
+    // Nothing pressed.
+    if (g_presses.empty()) {
+        return 0;
+    }
+
+    const uint32_t action = g_presses.front();
+    g_presses.erase(g_presses.begin());
+    return action;
+}
+
+int host_developer_menu_set_label(openrac_mod*, uint32_t action, const char* label) {
+    g_menu.labels[action] = label;
+    return OPENRAC_HOOK_OK;
+}
+
+// Whether the mod made the item.
+bool menu_has(std::uint32_t action) {
+    return std::find(g_menu.actions.begin(), g_menu.actions.end(), action) != g_menu.actions.end();
+}
+
+int host_developer_menu_switch(openrac_mod*, uint32_t action, int on) {
+    // Not an item of the mod's.
+    if (!menu_has(action)) {
+        return OPENRAC_HOOK_UNKNOWN;
+    }
+
+    g_menu.values[action] = on != 0 ? 1 : 0;
+    return OPENRAC_HOOK_OK;
+}
+
+int host_developer_menu_choice(
+    openrac_mod*, uint32_t action, const char* const* values, uint32_t count, uint32_t index
+) {
+    // Not an item of the mod's, or not a value of its.
+    if (!menu_has(action) || values == nullptr || index >= count) {
+        return OPENRAC_HOOK_UNKNOWN;
+    }
+
+    g_menu.choices[action].assign(values, values + count);
+    g_menu.values[action] = static_cast<int>(index);
+    return OPENRAC_HOOK_OK;
+}
+
+int host_developer_menu_value(openrac_mod*, uint32_t action) {
+    const auto value = g_menu.values.find(action);
+    return value != g_menu.values.end() ? value->second : -1;
+}
+
+int host_on_tick_boundary(openrac_mod*, openrac_tick_boundary_fn fn, void* user) {
+    g_boundary = fn;
+    g_boundary_user = user;
+    return OPENRAC_HOOK_OK;
+}
+
+// Presses an item of the overlay's menu, then runs a tick's boundary, as the port does.
+void press(std::uint32_t action) {
+    CHECK(g_boundary != nullptr);
+    g_presses.push_back(action);
+    g_boundary(g_boundary_user, 0);
+}
+
+// Turns a switch over or moves a choice as the port's menu does at once (1.19), queuing its action.
+void flip(std::uint32_t action, int value) {
+    g_menu.values[action] = value;
+    g_presses.push_back(action);
+}
+
+openrac_api make_api(const char* game, const char* version) {
+    openrac_api api;
+    std::memset(&api, 0, sizeof api);
+    api.size = sizeof api;
+    api.api_major = OPENRAC_MOD_API_MAJOR;
+    api.api_minor = g_port_minor;
+    api.game = game;
+    api.version = version;
+    api.openrac_version = "test";
+    api.platform = "test";
+    api.memory = g_mem;
+    api.log = host_log;
+    api.fail = host_fail;
+    api.setting_bool = setting_bool;
+    api.setting_int = setting_int;
+    api.setting_float = setting_float;
+    api.setting_string = setting_string;
+    api.hook = host_hook;
+    api.on_frame = host_on_frame;
+    api.relocate_data = identity;
+    api.relocate_level_data = identity_level;
+    api.loaded_level = host_loaded_level;
+    api.ui_page = host_ui_page;
+    api.ui_main_item = host_ui_main_item;
+    api.ui_set = host_ui_set;
+    api.ui_open = host_ui_open;
+    api.ui_confirm = host_ui_confirm;
+    api.ui_cursor = host_ui_cursor;
+    api.ui_sound = host_ui_sound;
+    api.ui_pause_item = host_ui_pause_item;
+    api.play_status = host_play_status;
+    api.bolts = host_bolts;
+    api.hud_text_set = host_hud_text_set;
+    api.on_pad = host_on_pad;
+    api.plugins_folder = host_plugins_folder;
+    api.developer_menu = host_developer_menu;
+    api.take_developer_menu_action = host_take_developer_menu_action;
+    api.developer_menu_set_label = host_developer_menu_set_label;
+    api.on_tick_boundary = host_on_tick_boundary;
+    api.developer_menu_switch = host_developer_menu_switch;
+    api.developer_menu_choice = host_developer_menu_choice;
+    api.developer_menu_value = host_developer_menu_value;
+    return api;
+}
+
+void* hook(const std::string& name) {
+    // The replacement the mod gave for `name`.
+    for (const Taken& t : g_hooks) {
+        // This one.
+        if (t.name == name) {
+            return t.replacement;
+        }
+    }
+
+    return nullptr;
+}
+
+openrac_mod_load_fn g_load;
+openrac_mod* g_handle;
+
+// Loads the mod on a disc with the settings given; true when it loaded.
+bool load_with(const char* game, const char* version) {
+    g_hooks.clear();
+    g_pages.clear();
+    g_pause_items.clear();
+    g_warnings.clear();
+    g_failed.clear();
+    g_frame = nullptr;
+    g_shown = {};
+    g_menu = {};
+    g_presses.clear();
+    g_boundary = nullptr;
+    g_disc = version;
+    static openrac_api kept;
+    kept = make_api(game, version);
+    return g_load(&kept, g_handle) == 0;
+}
+
+// Sends the pause page an event.
+void page_event(std::uint32_t kind, int item, int value) {
+    CHECK(!g_pages.empty());
+    openrac_ui_event e{};
+    e.size = sizeof e;
+    e.kind = kind;
+    e.item = item;
+    e.value = value;
+    g_pages[0].fn(g_pages[0].user, 0, &e);
+}
+
+using DamageFn = void (*)(int32_t);
+using AmmoFn = int32_t (*)(int32_t, int32_t);
+using BoltFn = void (*)(std::uint32_t);
+
+using namespace cheats::rac2;
+
+// Item 2 owned, version record 10, 3 of 40. Item 5 owned, record 20, a gadget (no max). Item 7
+// not owned, record 11, 0 of 30. Ratchet at 4 of 8 health.
+void lay_world() {
+    const Disc& d = disc();
+    std::memset(g_mem, 0, kMemory);
+    g_mem[d.owned + 2] = 1;
+    g_mem[d.owned + 5] = 1;
+    g_mem[d.slot + 2] = 10;
+    g_mem[d.slot + 5] = 20;
+    g_mem[d.slot + 7] = 11;
+    put<std::uint16_t>(d.weapon_table + 10 * kRowSize + kRowMaxAmmo, 40);
+    put<std::uint16_t>(d.weapon_table + 11 * kRowSize + kRowMaxAmmo, 30);
+    put<int32_t>(d.ammo + 2 * 4, 3);
+    put<int32_t>(d.max_health, 8);
+    put<int32_t>(d.hero + kHeroHealth, 4);
+}
+
+int ammo(int id) {
+    return get<int32_t>(disc().ammo + 4u * static_cast<std::uint32_t>(id));
+}
+
+int health() {
+    return get<int32_t>(disc().hero + kHeroHealth);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    CHECK(argc == 2);
+    void* lib = open_library(argv[1]);
+    CHECK(lib != nullptr);
+    auto query = (openrac_mod_query_fn)symbol(lib, OPENRAC_MOD_QUERY);
+    g_load = (openrac_mod_load_fn)symbol(lib, OPENRAC_MOD_LOAD);
+    CHECK(query != nullptr && g_load != nullptr);
+    openrac_mod_info info;
+    std::memset(&info, 0, sizeof info);
+    info.size = sizeof info;
+    query(&info);
+    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.0") == 0);
+    g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
+    CHECK(g_mem != nullptr);
+    g_handle = reinterpret_cast<openrac_mod*>(&info);
+    g_play.size = sizeof g_play;
+    g_play.phase = OPENRAC_PLAY_PLAYING;
+    g_play.level = 3;
+    g_play.loads = 1;
+
+    // An unknown Going Commando disc: refused, naming it, before any hook.
+    CHECK(!load_with("rac2", "jp") && g_failed.find("jp") != std::string::npos && g_hooks.empty());
+
+    for (const char* version : {"ntsc", "pal", "ntsc2"}) {
+        std::printf("--- disc %s\n", version);
+        g_bools = {{"show_status", 1}};
+        g_strings.clear();
+        g_bolts = 0;
+        g_damage_calls.clear();
+        g_ammo_calls.clear();
+        g_bolt_calls = 0;
+        g_disc = version;
+        lay_world();
+        CHECK(load_with("rac2", version) && g_failed.empty());
+        CHECK(g_hooks.size() == 3);
+        CHECK(hook("rac2.player.take_damage") && hook("rac2.weapon.take_ammo")
+              && hook("rac2.bolt.collect"));
+        CHECK(g_pause_items.size() == 1 && g_pause_items[0] == "Cheats");
+        CHECK(g_shown.labels.size() == 6 && g_shown.labels[4] == "Refill health");
+        CHECK(g_menu.title == "Cheats" && g_menu.actions.size() == 6);
+
+        auto damage = reinterpret_cast<DamageFn>(hook("rac2.player.take_damage"));
+        auto take = reinterpret_cast<AmmoFn>(hook("rac2.weapon.take_ammo"));
+        auto bolt = reinterpret_cast<BoltFn>(hook("rac2.bolt.collect"));
+
+        // Every cheat off: the game's own calls.
+        damage(2);
+        CHECK(g_damage_calls.size() == 1 && g_damage_calls[0] == 2);
+        CHECK(take(-1, 1) == 0 && g_ammo_calls.back() == std::make_pair(-1, 1));
+        bolt(0x100);
+        CHECK(g_bolts == 5);
+
+        // Cross held: page events are the player's choices.
+        pad_report(0);  // nothing held: the port's word holds, and buttons choose
+
+        // Invincibility on from the page: a hit is not passed on, a heal still is.
+        page_event(OPENRAC_UI_CHANGE, 0, 1);
+        CHECK(g_shown.choices[0] == 1);
+        damage(3);
+        CHECK(g_damage_calls.size() == 1);
+        damage(-1);
+        CHECK(g_damage_calls.size() == 2);
+
+        // Infinite ammo on: owned weapons filled to their version's max, shots take nothing.
+        page_event(OPENRAC_UI_CHANGE, 1, 1);
+        CHECK(ammo(2) == 40 && ammo(5) == 0 && ammo(7) == 0);
+        CHECK(take(-1, 2) == 1 && g_ammo_calls.back() == std::make_pair(-1, 0));
+
+        // Bolts x10: a 5-bolt coin gives 50.
+        page_event(OPENRAC_UI_CHANGE, 2, 4);
+        CHECK(g_shown.choices[2] == 4);
+        g_bolts = 0;
+        bolt(0x100);
+        CHECK(g_bolts == 50);
+
+        // Refill ammo button.
+        put<int32_t>(disc().ammo + 2 * 4, 1);
+        page_event(OPENRAC_UI_CHOOSE, 3, 0);
+        CHECK(ammo(2) == 40);
+
+        // Refill health button; not in a vehicle; not when dead.
+        page_event(OPENRAC_UI_CHOOSE, 4, 0);
+        CHECK(health() == 8);
+        put<int32_t>(disc().hero + kHeroHealth, 2);
+        g_mem[disc().hero + kHeroVehicleMode] = 1;
+        page_event(OPENRAC_UI_CHOOSE, 4, 0);
+        CHECK(health() == 2);
+        g_mem[disc().hero + kHeroVehicleMode] = 0;
+        put<int32_t>(disc().hero + kHeroHealth, 0);
+        page_event(OPENRAC_UI_CHOOSE, 4, 0);
+        CHECK(health() == 0);
+
+        // Give bolts button.
+        g_bolts = 7;
+        page_event(OPENRAC_UI_CHOOSE, 5, 0);
+        CHECK(g_bolts == 10007);
+
+        // Outside a level the buttons do nothing.
+        g_level = -1;
+        page_event(OPENRAC_UI_CHOOSE, 3, 0);
+        put<int32_t>(disc().ammo + 2 * 4, 1);
+        page_event(OPENRAC_UI_CHOOSE, 3, 0);
+        CHECK(ammo(2) == 1);
+        g_level = 3;
+
+        // The HUD line after a frame.
+        g_frame(g_frame_user);
+        CHECK(g_hud_text.find("x10") != std::string::npos);
+        std::printf("HUD: %s\n", g_hud_text.c_str());
+
+        // The overlay menu switches invincibility back off; refill health from it.
+        flip(1, 0);
+        g_boundary(g_boundary_user, 0);
+        damage(3);
+        CHECK(g_damage_calls.back() == 3);
+        put<int32_t>(disc().hero + kHeroHealth, 3);
+        press(5);
+        CHECK(health() == 8);
+    }
+
+    // From the launcher's settings: on from the start.
+    g_bools = {{"invincible", 1}, {"infinite_ammo", 1}};
+    g_strings = {{"bolt_multiplier", "3"}};
+    g_damage_calls.clear();
+    lay_world();
+    CHECK(load_with("rac2", "ntsc2"));
+    reinterpret_cast<DamageFn>(hook("rac2.player.take_damage"))(4);
+    CHECK(g_damage_calls.empty());
+    g_bolts = 0;
+    reinterpret_cast<BoltFn>(hook("rac2.bolt.collect"))(0x100);
+    CHECK(g_bolts == 15);
+
+    // No room in the pause menu: still loads.
+    g_refuse_pause = true;
+    CHECK(load_with("rac2", "ntsc2") && g_failed.empty() && g_pages.size() == 1);
+    g_refuse_pause = false;
+
+    std::printf("cheats rac2 load test: ok\n");
+    return 0;
+}

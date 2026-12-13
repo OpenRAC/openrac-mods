@@ -1,5 +1,8 @@
 # Cheats
 
+**Ratchet & Clank and Going Commando.** Going Commando (USA v1.01, PAL and USA v2.00 Greatest
+Hits) has its own part: see [Going Commando](#going-commando) below.
+
 Cheats for Ratchet & Clank on OpenRAC's native port (PAL and NTSC-U discs), switched on and off
 while you play: invincibility, infinite ammo, infinite oxygen under water and a bolt multiplier,
 with buttons that refill your ammo and give you bolts.
@@ -120,3 +123,21 @@ One library for every game it will support ([docs/MULTI_GAME.md](../docs/MULTI_G
 `src/mod.cpp` hands the load to `src/rac1`, over `src/common`. Going Commando has the same
 `take_damage` and `take_ammo` hook points (`rac2.player.take_damage`, `rac2.weapon.take_ammo`),
 so its part is a `src/rac2` of its own.
+
+## Going Commando
+
+The same Cheats page and OpenRAC menu, on Going Commando's three discs (USA v1.01 `ntsc`, PAL
+`pal`, USA v2.00 `ntsc2`):
+
+| Row | What it does |
+|---|---|
+| Invincibility | Off / On: hits take no health (`rac2.player.take_damage`) |
+| Infinite ammo | Off / On: shots take no rounds (`rac2.weapon.take_ammo`); switched on, every weapon you own is filled first |
+| Bolt multiplier | x1 ... x100: each bolt coin counts that many times (`rac2.bolt.collect`) |
+| Refill ammo | Fills every weapon you own to its current version's max (a Mega weapon's own max) |
+| Refill health | Fills Ratchet's health to his max nanotech (not while in a vehicle, nor once he is dead) |
+| Give 10000 bolts | Adds 10,000 bolts |
+
+Going Commando has no oxygen to run out of, so *Infinite oxygen* is Ratchet & Clank's only (its
+setting says `"games": ["rac1"]`). The addresses (src/rac2/discs.h) are the ones the difficulty
+mod, ammo-max and the item randomizer already use on each disc.

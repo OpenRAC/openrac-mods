@@ -2,9 +2,9 @@
   "format": 2,
   "id": "cheats",
   "name": "Cheats",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "author": "farfeduc",
-  "description": "Cheats you switch on and off while you play, from Cheats in the pause menu's Options or the Cheats menu of OpenRAC's own menu (Alt, Start+Select, or the drawer on a touch screen): invincibility, infinite ammo, infinite oxygen under water, a bolt multiplier (x2 to x100), and buttons that refill every weapon's ammo and give 10,000 bolts. The settings here say what is on at the start. A line in the HUD says which cheats are on.",
+  "description": "Cheats you switch on and off while you play, from Cheats in the pause menu's Options or the Cheats menu of OpenRAC's own menu (Alt, Start+Select, or the drawer on a touch screen). Ratchet & Clank: invincibility, infinite ammo, infinite oxygen under water, a bolt multiplier (x2 to x100), and buttons that refill every weapon's ammo and give 10,000 bolts. Going Commando (USA v1.01, PAL, USA v2.00): invincibility, infinite ammo, the bolt multiplier, and buttons that refill ammo, refill health and give 10,000 bolts. The settings here say what is on at the start. A line in the HUD says which cheats are on.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/OpenRAC/openrac-mods/tree/master/cheats",
   "api": "1.12",
@@ -13,12 +13,20 @@
     "rac1": [
       "pal",
       "ntsc"
+    ],
+    "rac2": [
+      "ntsc",
+      "pal",
+      "ntsc2"
     ]
   },
   "hooks": [
     "rac1.player.take_damage",
     "rac1.weapon.take_ammo",
-    "rac1.moby.collect_bolt"
+    "rac1.moby.collect_bolt",
+    "rac2.player.take_damage",
+    "rac2.weapon.take_ammo",
+    "rac2.bolt.collect"
   ],
   "settings": [
     {
@@ -40,7 +48,10 @@
       "name": "Infinite oxygen",
       "type": "bool",
       "default": false,
-      "description": "Ratchet never runs out of air under water, as with the O2 Mask."
+      "description": "Ratchet never runs out of air under water, as with the O2 Mask.",
+      "games": [
+        "rac1"
+      ]
     },
     {
       "key": "bolt_multiplier",
@@ -48,12 +59,30 @@
       "type": "choice",
       "default": "1",
       "choices": [
-        { "value": "1", "name": "x1 (as the game)" },
-        { "value": "2", "name": "x2" },
-        { "value": "3", "name": "x3" },
-        { "value": "5", "name": "x5" },
-        { "value": "10", "name": "x10" },
-        { "value": "100", "name": "x100" }
+        {
+          "value": "1",
+          "name": "x1 (as the game)"
+        },
+        {
+          "value": "2",
+          "name": "x2"
+        },
+        {
+          "value": "3",
+          "name": "x3"
+        },
+        {
+          "value": "5",
+          "name": "x5"
+        },
+        {
+          "value": "10",
+          "name": "x10"
+        },
+        {
+          "value": "100",
+          "name": "x100"
+        }
       ],
       "description": "Each bolt you pick up counts this many times."
     },

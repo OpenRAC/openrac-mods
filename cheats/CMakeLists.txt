@@ -9,7 +9,7 @@ set(cheats_core src/common/cheats.cpp src/common/pad_intent.cpp)
 
 # The mod's library and the manifest it is packaged with.
 openrac_add_mod(cheats MANIFEST openrac-mod.json
-                SOURCES src/mod.cpp src/rac1/game.cpp ${cheats_core})
+                SOURCES src/mod.cpp src/rac1/game.cpp src/rac2/game.cpp ${cheats_core})
 # Each game's sources find their own folder's headers by their place; these give the shared ones.
 target_include_directories(cheats PRIVATE src src/common)
 # Warnings on, for compilers that take these flags.
@@ -36,5 +36,14 @@ if(BUILD_TESTING)
   target_compile_features(cheats_rac1_load_test PRIVATE cxx_std_17)
   add_dependencies(cheats_rac1_load_test cheats)
   add_test(NAME cheats_rac1_load COMMAND cheats_rac1_load_test $<TARGET_FILE:cheats>
+           WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+  # The same in Going Commando, on its three discs.
+  add_executable(cheats_rac2_load_test tests/rac2/load_test.cpp)
+  target_include_directories(cheats_rac2_load_test PRIVATE src/rac2)
+  target_link_libraries(cheats_rac2_load_test PRIVATE OpenRAC::mod ${CMAKE_DL_LIBS})
+  target_compile_features(cheats_rac2_load_test PRIVATE cxx_std_17)
+  add_dependencies(cheats_rac2_load_test cheats)
+  add_test(NAME cheats_rac2_load COMMAND cheats_rac2_load_test $<TARGET_FILE:cheats>
            WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endif()

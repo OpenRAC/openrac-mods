@@ -561,7 +561,7 @@ int main(int argc, char** argv) {
     query(&info);
     // The interface its manifest names (1.12), whatever the SDK it was built with.
     CHECK(info.api_major == OPENRAC_MOD_API_MAJOR && info.api_minor == 12);
-    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.4.1") == 0);
+    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.0") == 0);
     g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
     CHECK(g_mem != nullptr);
     g_handle = reinterpret_cast<openrac_mod*>(&info);
@@ -572,7 +572,7 @@ int main(int argc, char** argv) {
 
     // Another game, an unknown disc: refused with a reason, before any hook.
     CHECK(
-        !load_with("rac2", "ntsc") && g_failed.find("rac2") != std::string::npos && g_hooks.empty()
+        !load_with("rac3", "ntsc") && g_failed.find("rac3") != std::string::npos && g_hooks.empty()
     );
     CHECK(!load_with("rac1", "jp") && g_failed.find("jp") != std::string::npos && g_hooks.empty());
 
