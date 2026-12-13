@@ -139,6 +139,20 @@ function renderReceived() {
   }
 }
 
+/** The planets in the game's level order (apworld/rac1/data.py, PLANETS): the Locations tab
+ *  lists them so, and any other group (the gold weapon case, ...) after them. */
+const PLANETS = [
+  "Veldin", "Novalis", "Aridia", "Kerwan", "Eudora", "Rilgar", "Blarg", "Umbris", "Batalia",
+  "Gaspar", "Orxon", "Pokitaru", "Hoven", "Gemlik", "Oltanis", "Quartu", "Kalebo III",
+  "Drek's Fleet", "Veldin (return)",
+];
+
+/** Where a group goes: a planet by its place in the game, the rest after the planets. */
+function groupRank(name) {
+  const i = PLANETS.indexOf(name);
+  return i >= 0 ? i : PLANETS.length;
+}
+
 /** "Novalis: gold bolt 1" belongs under "Novalis"; a name with no colon under "Other". */
 function group(where) {
   const i = where.indexOf(": ");
@@ -179,15 +193,17 @@ function renderLocations() {
   if (box.dataset.signature === state.text) return;
   box.dataset.signature = state.text;
 
-  // Grouped by planet, in the server's order.
+  // Grouped by planet, the planets in the game's order and the other groups after them; each
+  // group's places in the server's order.
   const groups = new Map();
   for (const l of p.locations) {
     const g = group(l.where);
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(l);
   }
+  const ordered = [...groups].sort((a, b) => groupRank(a[0]) - groupRank(b[0]));
   const rows = [];
-  for (const [name, places] of groups) {
+  for (const [name, places] of ordered) {
     const head = document.createElement("div");
     head.className = "head";
     head.textContent = name;
