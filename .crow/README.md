@@ -71,7 +71,11 @@ What happens:
    into `<id>-<version>.zip`, adds `SHA256SUMS`, pushes the tag to Forgejo, waits for the mirror
    to bring it to GitHub, and publishes the release. Then `index` runs.
 
-A failed build publishes nothing; run the pipeline again. A published release is never changed:
+A version with a suffix (`1.2.0-beta.1`) is published as a pre-release. A draft belongs to the
+run that last took it: a newer run (a restart, or a second `RELEASE` run) takes it over and the
+older one stops, so two runs never mix their files.
+
+A failed build publishes nothing; restart the pipeline. A published release is never changed:
 a second run finds it published and stops. CI deletes no release and no file. A file left on a
 draft by hand stops the release until it is removed.
 

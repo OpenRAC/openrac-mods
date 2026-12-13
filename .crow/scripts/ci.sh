@@ -90,6 +90,10 @@ for r in plan["releases"]:
 PY
 }
 
+# The run that owns a release's draft (github_release.py --owner): this commit and pipeline. A
+# newer run takes the draft over, so two runs never mix their files.
+owner() { echo "$(git rev-parse HEAD)/${CI_PIPELINE_NUMBER:-0}"; }
+
 releasing() { [ -s "$out/release.json" ] && [ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["releases"]))' "$out/release.json")" -gt 0 ]; }
 dry_run() { [ "${DRY_RUN:-false}" = true ]; }
 release_pipeline() { [ "$event" = tag ] || [ -n "${RELEASE:-}" ]; }
@@ -193,8 +197,8 @@ upload_system() {
             continue
         fi
         [ "$(gh_release state "$tag")" != published ] || { echo "$tag is published already: not changed"; continue; }
-        gh_release draft "$tag" --title "$tag"
-        gh_release upload "$tag" dist/"$id-$version"-*.zip
+        gh_release draft "$tag" --title "$tag" --owner "$(owner)"
+        gh_release upload "$tag" dist/"$id-$version"-*.zip --owner "$(owner)"
         : "$folder"
     done < <(releases_of "$1")
 }
@@ -318,8 +322,8 @@ job_apworld() {
         if dry_run; then
             echo "dry run: $tag would get rac1.apworld"
         elif [ "$(gh_release state "$tag")" != published ]; then
-            gh_release draft "$tag" --title "$tag"
-            gh_release upload "$tag" dist/rac1.apworld
+            gh_release draft "$tag" --title "$tag" --owner "$(owner)"
+            gh_release upload "$tag" dist/rac1.apworld --owner "$(owner)"
         fi
     fi
 }
@@ -349,7 +353,7 @@ job_release_publish() {
     releasing || { say "no release in this run"; return 0; }
     dry_run || : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}" "${GITHUB_APP_ID:?the secret github_app_id is missing}"
     SDK=$(sdk_dir)
-    local id folder version tag kind sha state name want have dir
+    local id folder version tag kind sha state name want have dir latest
     sha=$(git rev-parse HEAD)
     while read -r id folder version tag kind; do
         say "$tag"
@@ -364,6 +368,8 @@ job_release_publish() {
             continue
         fi
         [ "$state" = draft ] || { echo "$tag has no draft: its builds uploaded nothing" >&2; exit 1; }
+        # Stops here when a newer run took the draft over.
+        gh_release draft "$tag" --owner "$(owner)"
         dir=$out/release/$id && rm -rf "$dir" && mkdir -p "$dir"
         gh_release assets "$tag" > "$dir/assets.txt"
         mapfile -t want < <(python3 tools/mod_release.py expect "$id")
@@ -385,14 +391,16 @@ job_release_publish() {
         done
         if [ "$kind" = native ]; then
             python3 "$SDK/tools/package_mod.py" --merge "$dir/$id-$version"-*.zip -o "$dir/$id-$version.zip"
-            gh_release upload "$tag" "$dir/$id-$version.zip"
+            gh_release upload "$tag" "$dir/$id-$version.zip" --owner "$(owner)"
         fi
         (cd "$dir" && for name in "${want[@]}"; do [ "$name" = SHA256SUMS ] || sha256_of "$name" | sed "s|\$|  $name|"; done) > "$dir/SHA256SUMS"
         cat "$dir/SHA256SUMS"
-        gh_release upload "$tag" "$dir/SHA256SUMS"
+        gh_release upload "$tag" "$dir/SHA256SUMS" --owner "$(owner)"
         python3 tools/mod_release.py notes "$id" "$version" "$sha" > "$dir/notes.md"
         tag_both "$tag" "$sha"
-        gh_release publish "$tag" --latest --title "$tag" --notes-file "$dir/notes.md"
+        # A pre-release version (X.Y.Z-beta.1) never becomes the repository's latest release.
+        if [[ $version == *-* ]]; then latest=--prerelease; else latest=--latest; fi
+        gh_release publish "$tag" "$latest" --title "$tag" --notes-file "$dir/notes.md" --owner "$(owner)"
         say "published https://github.com/OpenRAC/openrac-mods/releases/tag/$tag"
         : "$folder"
     done < <(python3 -c '

@@ -6,9 +6,9 @@ The mods' releases on GitHub, for CI (.crow/): signed in as OpenRAC's GitHub App
 lasts one job. The files live on GitHub; Forgejo keeps none of them. A copy of OpenRAC's
 tools/github_release.py: keep the two alike.
 
-  github_release.py draft TAG [--title T] [--notes-file F]
-  github_release.py upload TAG FILE...
-  github_release.py publish TAG [--latest | --prerelease] [--title T] [--notes-file F]
+  github_release.py draft TAG [--title T] [--notes-file F] [--owner SHA]
+  github_release.py upload TAG FILE... [--owner SHA]
+  github_release.py publish TAG [--latest | --prerelease] [--title T] [--notes-file F] [--owner SHA]
   github_release.py state TAG
   github_release.py list PATTERN
   github_release.py notes TAG
@@ -24,6 +24,10 @@ matches PATTERN (shell-style). notes prints a release's text. file downloads one
 missing). channel puts FILE (latest.json) on the release TAG that a channel's launchers read,
 made public as a prerelease when it is new. wait-tag waits until GitHub has TAG on SHA (the
 push mirror brings it from Forgejo).
+
+--owner SHA/RUN ties a draft to the run (commit and Crow pipeline number) that builds its files.
+draft takes the draft over when RUN is newer than its owner's, and refuses an older run; upload
+and publish refuse a draft that another run owns. So two runs never mix their files.
 
 The App comes from GITHUB_APP_ID and GITHUB_APP_KEY (its private key, PEM); the repository from
 GITHUB_RELEASE_REPO, else OpenRAC/openrac-mods. The App needs Contents: write on it. A draft has no
@@ -139,10 +143,42 @@ def drafts(tag, auth):
         page += 1
 
 
+OWNER = "<!-- openrac-ci owner: {} -->"
+
+
+def owner_of(release):
+    """The commit a draft is tied to (draft --owner), or None."""
+    body = release.get("body") or ""
+    start = body.find(OWNER.split("{}")[0])
+    return body[start:].split(": ", 1)[1].split(" ", 1)[0] if start >= 0 else None
+
+
+def run_number(owner):
+    try:
+        return int((owner or "").rsplit("/", 1)[1])
+    except (IndexError, ValueError):
+        return -1
+
+
+def check_owner(release, args):
+    sha = getattr(args, "owner", None)
+    if sha and owner_of(release) != sha:
+        sys.exit(f"{args.tag}: the draft belongs to the run {owner_of(release) or '(none)'}, not {sha}: "
+                 "a newer release run took it over")
+
+
 def draft(args, auth):
-    if find(args.tag, auth) is not None:
+    found = find(args.tag, auth)
+    if found is not None:
+        if args.owner and found["draft"] and owner_of(found) != args.owner:
+            if run_number(args.owner) < run_number(owner_of(found)):
+                check_owner(found, args)
+            print(f"{args.tag}: the draft was for {owner_of(found) or '(none)'}, now for {args.owner}")
+            call("PATCH", f"repos/{REPO}/releases/{found['id']}", auth,
+                 body={"body": OWNER.format(args.owner)})
         return
-    body = {"tag_name": args.tag, "name": args.title or args.tag, "body": notes(args) or "", "draft": True}
+    text = (notes(args) or "") + (("\n" + OWNER.format(args.owner)) if args.owner else "")
+    body = {"tag_name": args.tag, "name": args.title or args.tag, "body": text, "draft": True}
     made = call("POST", f"repos/{REPO}/releases", auth, body=body)
     # Another build made one at the same moment: the oldest stays, this empty one goes.
     first = drafts(args.tag, auth)[0]
@@ -176,6 +212,7 @@ def upload(args, auth):
     # Players may have its files already: a published release is never changed.
     if not release["draft"]:
         sys.exit(f"{args.tag} is published: its files are not changed")
+    check_owner(release, args)
     for name in args.files:
         put(release, Path(name), auth)
         release = find(args.tag, auth)
@@ -183,6 +220,7 @@ def upload(args, auth):
 
 def publish(args, auth):
     release = find(args.tag, auth) or sys.exit(f"no release {args.tag}")
+    check_owner(release, args)
     edit = {"draft": False, "prerelease": bool(args.prerelease),
             "make_latest": "true" if args.latest else "false"}
     if args.title:
@@ -253,10 +291,13 @@ def main() -> int:
     p.add_argument("tag")
     p.add_argument("--title")
     p.add_argument("--notes-file")
+    p.add_argument("--owner")
     p = commands.add_parser("upload")
     p.add_argument("tag")
     p.add_argument("files", nargs="+")
+    p.add_argument("--owner")
     p = commands.add_parser("publish")
+    p.add_argument("--owner")
     p.add_argument("tag")
     p.add_argument("--latest", action="store_true")
     p.add_argument("--prerelease", action="store_true")
