@@ -18,6 +18,11 @@
 //                     weapon up sooner
 //   damage multiplier rac2.combat.post_hit: a hit's damage is scaled up before the game takes it,
 //                     then put back (the same request may be posted to another victim after)
+//   movement speed    rac2.player.approach_speed: the hero's target ground speed (discs.h's
+//   multiplier        kHeroTargetSpeed), freshly set from the stick each tick before this hook
+//                     sees it, is scaled up before the game eases his actual speed toward it (the
+//                     easing's own rates scaled the same way, so the ramp to the new speed takes
+//                     as long relatively as it always does)
 //
 // Buttons: refill every owned weapon's ammo to its max (the weapon table's, so it follows the
 // difficulty mod), fill Ratchet's health to his max, a gift of bolts, a gift of platinum bolts
@@ -32,6 +37,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -55,13 +61,14 @@ enum Row : int {
     ROW_BOLTS = 3,
     ROW_EXP = 4,
     ROW_DAMAGE = 5,
-    ROW_REFILL = 6,
-    ROW_HEALTH = 7,
-    ROW_GIFT = 8,
-    ROW_PLATINUM = 9,
-    ROW_GIVE_ALL = 10,
-    ROW_MEGA = 11,
-    ROW_UNLOCK = 12,
+    ROW_SPEED = 6,
+    ROW_REFILL = 7,
+    ROW_HEALTH = 8,
+    ROW_GIFT = 9,
+    ROW_PLATINUM = 10,
+    ROW_GIVE_ALL = 11,
+    ROW_MEGA = 12,
+    ROW_UNLOCK = 13,
 };
 
 // Where the HUD's line sits: the bottom of the game's 4:3 screen, centred, in the small font.
@@ -80,6 +87,58 @@ bool s_trace;
 int s_weapon_exp_multiplier = 1;
 int s_damage_multiplier = 1;
 bool s_free_vendor = false;
+
+// The movement speed multiplier's steps: too fast a multiplier breaks control (unlike the bolt,
+// experience and damage multipliers, where more is only ever a bigger cheat), so its own, smaller
+// steps rather than cheats::k_multipliers, half speed included for careful platforming.
+constexpr std::array<float, 6> kSpeedSteps = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 5.0f};
+float s_speed_multiplier = 1.0f;
+
+int speed_index(float value) {
+    for (std::size_t i = 0; i < kSpeedSteps.size(); ++i) {
+        if (kSpeedSteps[i] == value) {
+            return static_cast<int>(i);
+        }
+    }
+
+    return 1;  // x1
+}
+
+float speed_at(int index) {
+    if (index < 0 || index >= static_cast<int>(kSpeedSteps.size())) {
+        return 1.0f;
+    }
+
+    return kSpeedSteps[static_cast<std::size_t>(index)];
+}
+
+// Returns the step whose manifest value (the launcher's choice, "0.5" ... "5") is `text`, x1 for
+// any other text.
+float parse_speed(const std::string& text) {
+    for (float step : kSpeedSteps) {
+        std::ostringstream out;
+        out << step;
+
+        if (text == out.str()) {
+            return step;
+        }
+    }
+
+    return 1.0f;
+}
+
+// Returns the steps as the pause page and the overlay show them: "x0.5", "x1", ...
+std::vector<std::string> speed_names() {
+    std::vector<std::string> names;
+
+    for (float step : kSpeedSteps) {
+        std::ostringstream out;
+        out << "x" << step;
+        names.push_back(out.str());
+    }
+
+    return names;
+}
 
 // Each item's raw experience at the tick before, so a gain can be multiplied; s_exp_seen is false
 // until the first tick an item is read, so the weapon's experience from before the mod loaded, or
@@ -426,6 +485,12 @@ std::string full_status() {
         add("free vendor");
     }
 
+    if (s_speed_multiplier != 1.0f) {
+        std::ostringstream out;
+        out << "speed x" << s_speed_multiplier;
+        add(out.str());
+    }
+
     return line;
 }
 
@@ -508,6 +573,11 @@ void show_page() {
             cheats::multiplier_names(),
             static_cast<uint32_t>(cheats::multiplier_index(s_damage_multiplier))
         ),
+        openrac::UiItem::choice_of(
+            "Movement speed multiplier",
+            speed_names(),
+            static_cast<uint32_t>(speed_index(s_speed_multiplier))
+        ),
         openrac::UiItem::button("Refill ammo"),
         openrac::UiItem::button("Refill health"),
         openrac::UiItem::button("Give " + std::to_string(cheats::k_bolt_gift) + " bolts"),
@@ -538,6 +608,9 @@ int row_choice(int row, int& count) {
         case ROW_DAMAGE:
             count = static_cast<int>(cheats::k_multipliers.size());
             return cheats::multiplier_index(s_damage_multiplier);
+        case ROW_SPEED:
+            count = static_cast<int>(kSpeedSteps.size());
+            return speed_index(s_speed_multiplier);
         default:
             return -1;
     }
@@ -590,6 +663,10 @@ void on_page(const openrac::UiPage&, const openrac::UiEvent& event) {
             case ROW_DAMAGE:
                 s_damage_multiplier = cheats::multiplier_at(*next);
                 trace("damage multiplier x" + std::to_string(s_damage_multiplier));
+                break;
+            case ROW_SPEED:
+                s_speed_multiplier = speed_at(*next);
+                trace("movement speed multiplier x" + std::to_string(s_speed_multiplier));
                 break;
             default:
                 break;
@@ -682,19 +759,20 @@ enum Action : uint32_t {
     ACTION_BOLTS = 4,
     ACTION_EXP = 5,
     ACTION_DAMAGE = 6,
-    ACTION_REFILL = 7,
-    ACTION_HEALTH = 8,
-    ACTION_GIFT = 9,
-    ACTION_PLATINUM = 10,
-    ACTION_GIVE_ALL = 11,
-    ACTION_MEGA = 12,
-    ACTION_UNLOCK = 13,
+    ACTION_SPEED = 7,
+    ACTION_REFILL = 8,
+    ACTION_HEALTH = 9,
+    ACTION_GIFT = 10,
+    ACTION_PLATINUM = 11,
+    ACTION_GIVE_ALL = 12,
+    ACTION_MEGA = 13,
+    ACTION_UNLOCK = 14,
 };
 
 bool s_has_menu;
 bool s_has_switches;
-std::array<std::string, ACTION_DAMAGE> s_labels;
-std::array<int, ACTION_DAMAGE> s_values;
+std::array<std::string, ACTION_SPEED> s_labels;
+std::array<int, ACTION_SPEED> s_values;
 
 std::string action_label(uint32_t action) {
     const auto on_off = [](const char* name, bool on) {
@@ -718,6 +796,15 @@ std::string action_label(uint32_t action) {
         case ACTION_DAMAGE:
             return s_has_switches ? std::string("Damage multiplier")
                                   : "Damage multiplier: x" + std::to_string(s_damage_multiplier);
+        case ACTION_SPEED: {
+            if (s_has_switches) {
+                return "Movement speed multiplier";
+            }
+
+            std::ostringstream out;
+            out << "Movement speed multiplier: x" << s_speed_multiplier;
+            return out.str();
+        }
         case ACTION_REFILL:
             return "Refill ammo";
         case ACTION_HEALTH:
@@ -751,12 +838,30 @@ int action_value(uint32_t action) {
             return cheats::multiplier_index(s_weapon_exp_multiplier);
         case ACTION_DAMAGE:
             return cheats::multiplier_index(s_damage_multiplier);
+        case ACTION_SPEED:
+            return speed_index(s_speed_multiplier);
         default:
             return -1;
     }
 }
 
 bool set_switch(uint32_t action, int value) {
+    if (action == ACTION_SPEED) {
+        const std::vector<std::string> names = speed_names();
+        std::vector<const char*> values;
+
+        for (const std::string& name : names) {
+            values.push_back(name.c_str());
+        }
+
+        return s_mod->menu_choice(
+            action,
+            values.data(),
+            static_cast<uint32_t>(values.size()),
+            static_cast<uint32_t>(value)
+        );
+    }
+
     if (action == ACTION_BOLTS || action == ACTION_EXP || action == ACTION_DAMAGE) {
         const std::vector<std::string> names = cheats::multiplier_names();
         std::vector<const char*> values;
@@ -782,7 +887,7 @@ void show_menu() {
     }
 
     if (s_has_switches) {
-        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_DAMAGE; ++action) {
+        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_SPEED; ++action) {
             const int value = action_value(action);
             int& shown = s_values[action - 1];
 
@@ -799,7 +904,7 @@ void show_menu() {
 
     const openrac_api& api = s_mod->api();
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_DAMAGE; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_SPEED; ++action) {
         std::string label = action_label(action);
         std::string& shown = s_labels[action - 1];
 
@@ -817,7 +922,7 @@ void take_menu() {
     bool changed = false;
 
     while (const uint32_t action = api.take_developer_menu_action(s_mod->handle())) {
-        if (s_has_switches && action <= ACTION_DAMAGE) {
+        if (s_has_switches && action <= ACTION_SPEED) {
             const int value = s_mod->menu_value(action);
             s_values[action - 1] = value;
 
@@ -873,6 +978,15 @@ void take_menu() {
                 trace("overlay: damage multiplier x" + std::to_string(s_damage_multiplier));
                 break;
             }
+            case ACTION_SPEED: {
+                const int next = s_has_switches
+                                     ? s_values[ACTION_SPEED - 1]
+                                     : (speed_index(s_speed_multiplier) + 1)
+                                           % static_cast<int>(kSpeedSteps.size());
+                s_speed_multiplier = speed_at(next);
+                trace("overlay: movement speed multiplier x" + std::to_string(s_speed_multiplier));
+                break;
+            }
             case ACTION_REFILL:
                 refill_ammo();
                 break;
@@ -904,7 +1018,7 @@ void take_menu() {
                 break;
         }
 
-        changed = changed || action <= ACTION_DAMAGE;
+        changed = changed || action <= ACTION_SPEED;
     }
 
     if (changed) {
@@ -943,7 +1057,7 @@ void add_menu(openrac::Mod& mod) {
 
     s_has_menu = true;
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_DAMAGE; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_SPEED; ++action) {
         s_labels[action - 1] = labels[action - 1];
         s_values[action - 1] = -1;
 
@@ -972,6 +1086,7 @@ void rac2_load(openrac::Mod& mod) {
     s_weapon_exp_multiplier =
         cheats::parse_multiplier(mod.setting<std::string>("weapon_exp_multiplier"));
     s_damage_multiplier = cheats::parse_multiplier(mod.setting<std::string>("damage_multiplier"));
+    s_speed_multiplier = parse_speed(mod.setting<std::string>("move_speed_multiplier"));
     s_free_vendor = mod.setting<bool>("free_vendor");
     s_show_status = mod.setting<bool>("show_status");
     s_trace = mod.setting<bool>("trace");
@@ -1039,6 +1154,27 @@ void rac2_load(openrac::Mod& mod) {
         memory.write<float>(request + kHitDamage, damage * static_cast<float>(s_damage_multiplier));
         original(victim, request);
         memory.write<float>(request + kHitDamage, damage);
+    });
+
+    // The movement speed multiplier: his target ground speed (freshly set from the stick each
+    // tick before this is called) scaled up before the game eases his actual speed toward it; the
+    // easing's own rates scaled the same way, so reaching the new speed takes as long relatively
+    // as it always does.
+    mod.hook<openrac::rac2::Hero_ApproachSpeed>([](auto original, float up, float down) {
+        if (s_speed_multiplier == 1.0f) {
+            original(up, down);
+            return;
+        }
+
+        const openrac::Memory memory = s_mod->memory();
+        const gaddr hero = s_mod->relocate(s_disc->hero);
+
+        if (hero != 0) {
+            const float target = memory.read<float>(hero + kHeroTargetSpeed);
+            memory.write<float>(hero + kHeroTargetSpeed, target * s_speed_multiplier);
+        }
+
+        original(up * s_speed_multiplier, down * s_speed_multiplier);
     });
 
     // Taken only so the give-every-weapon button can call the game's own giver directly; never

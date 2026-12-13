@@ -47,6 +47,7 @@ game closes; it is not written back to the launcher. The settings:
 | Bolt multiplier | x1 | The multiplier at the start |
 | Weapon experience multiplier | x1 | The multiplier at the start (Going Commando only) |
 | Damage multiplier | x1 | The multiplier at the start (Going Commando only) |
+| Movement speed multiplier | x1 | The multiplier at the start (Going Commando only) |
 | Show the cheats in the HUD | on | A small line at the bottom of the screen names the cheats that are on |
 | Detailed log | off | For bug reports: a line in the game's log for each cheat switched and each refill |
 
@@ -123,11 +124,12 @@ As every native mod here (the repository's [README](../README.md#building)). The
   the test's own, on both discs (the hooks, the page's rows and buttons, the overlay's menu with its labels before 1.19 and its switches from 1.19, the air, the HUD's
   line);
 - `cheats_rac2_load`: the same, on Going Commando's three discs, and its own cheats: free vendor,
-  the weapon experience and damage multipliers, and the give-every-item, Mega-upgrade and
-  unlock-every-planet buttons (each against a fake game function behind its hook point, or, for
-  the weapon experience multiplier, a frame's gain on an owned item's raw experience read against
-  the tick before, read but not multiplied outside a level); and the HUD line cut back, not a word
-  cut in half, when more cheats are on at once than its fixed buffer holds.
+  the weapon experience, damage and movement speed multipliers, and the give-every-item,
+  Mega-upgrade and unlock-every-planet buttons (each against a fake game function behind its hook
+  point, or, for the weapon experience multiplier, a frame's gain on an owned item's raw
+  experience read against the tick before, read but not multiplied outside a level); and the HUD
+  line cut back, not a word cut in half, when more cheats are on at once than its fixed buffer
+  holds.
 
 ## Layout
 
@@ -149,6 +151,7 @@ The same Cheats page and OpenRAC menu, on Going Commando's three discs (USA v1.0
 | Bolt multiplier | x1 ... x100: each bolt coin counts that many times (`rac2.bolt.collect`) |
 | Weapon experience multiplier | x1 ... x100: each point of a weapon's experience counts that many times, so it reaches its next version sooner |
 | Damage multiplier | x1 ... x100: each hit you deal counts that many times (`rac2.combat.post_hit`) |
+| Movement speed multiplier | x0.5 ... x5: Ratchet's ground speed counts that many times (`rac2.player.approach_speed`) |
 | Refill ammo | Fills every weapon you own to its current version's max (a Mega weapon's own max) |
 | Refill health | Fills Ratchet's health to his max nanotech (not while in a vehicle, nor once he is dead) |
 | Give 10000 bolts | Adds 10,000 bolts |
@@ -158,12 +161,13 @@ The same Cheats page and OpenRAC menu, on Going Commando's three discs (USA v1.0
 | Unlock every planet | Puts every planet on the ship's map (`rac2.planet.unlock`) |
 
 Going Commando has no oxygen to run out of, so *Infinite oxygen* is Ratchet & Clank's only (its
-setting says `"games": ["rac1"]`), and no vendor, weapon experience or combat damage of Ratchet &
-Clank's to speed up or scale, so *Free vendor*, the weapon experience multiplier and the damage
-multiplier are Going Commando's only (their settings say `"games": ["rac2"]`). The addresses
-(src/rac2/discs.h) are the ones the difficulty mod, ammo-max and the item randomizer already use
-on each disc; the experience table (`exp`) and a row's next version (`kRowNext`) are ones
-ng-plus-plus already uses, and a hit's damage (`kHitDamage`) is ng-plus-plus's offset too.
+setting says `"games": ["rac1"]`), and no vendor, weapon experience, combat damage or movement
+speed of Ratchet & Clank's own to speed up or scale, so *Free vendor* and the weapon experience,
+damage and movement speed multipliers are Going Commando's only (their settings say `"games":
+["rac2"]`). The addresses (src/rac2/discs.h) are the ones the difficulty mod, ammo-max and the
+item randomizer already use on each disc; the experience table (`exp`), a row's next version
+(`kRowNext`) and his target ground speed (`kHeroTargetSpeed`) are ones ng-plus-plus and the
+difficulty mod already use, and a hit's damage (`kHitDamage`) is ng-plus-plus's offset too.
 
 The weapon experience multiplier has no hook point to work from: the game adds a weapon's
 experience directly, not through a call OpenRAC exposes. Each frame it reads every owned weapon's
@@ -176,6 +180,14 @@ back.
 The damage multiplier scales up a hit's request (`Moby_PostHit`'s, its damage at a fixed offset)
 before the game takes it, then puts the original value back: the same request may be posted to
 another victim once this call returns, and a request left scaled would be scaled again there.
+
+The movement speed multiplier scales up his target ground speed (`Hero_ApproachSpeed`'s own
+comment names it, freshly set from the stick each tick before this hook is called, so there is no
+"put back" to do: the game sets its own fresh, unscaled value again next tick regardless of what
+this mod leaves it at) and the easing rates (`up` and `down`) the same way, so reaching the new
+speed takes as long relatively as it always does. Its own, smaller steps (x0.5 to x5, half speed
+included) rather than the other multipliers' x1 to x100: too fast breaks control, where more of a
+bolt, experience point or hit is only ever a bigger cheat.
 
 Give every weapon and gadget, and unlock every planet, take no cheat of their own: each is taken
 transparently (`mod.hook`, never changing what the hook point does) only so the button can call

@@ -5,12 +5,13 @@
 // menu's Cheats page; with every cheat off each hook calls the game's function as it was called;
 // with them on (from the settings, the page or the overlay) hits take nothing, shots take
 // nothing, every vendor price is 0, bolts and weapon experience count many times, hits deal many
-// times their damage, and the buttons refill, give, give every weapon and gadget, Mega-upgrade
-// every weapon and unlock every planet; the HUD's line follows the cheats and the level loads; and
-// with no room in the pause menu it still loads.
+// times their damage, movement is many times as fast, and the buttons refill, give, give every
+// weapon and gadget, Mega-upgrade every weapon and unlock every planet; the HUD's line follows the
+// cheats and the level loads; and with no room in the pause menu it still loads.
 //
 // Run with the library's path: cheats_rac2_load_test <cheats.dylib|.so|.dll>.
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -149,6 +150,15 @@ int32_t game_platinum_count() {
     return g_platinum_base;
 }
 
+// Each call the movement speed multiplier's hook let through: up, down, and the hero's target
+// ground speed as the call saw it (scaled, if the multiplier was on, since the mod scales it
+// before the call).
+std::vector<std::array<float, 3>> g_speed_calls;
+
+void game_approach_speed(float up, float down) {
+    g_speed_calls.push_back({up, down, get<float>(disc().hero + cheats::rac2::kHeroTargetSpeed)});
+}
+
 // ---- The host ----
 
 struct Taken {
@@ -264,6 +274,8 @@ int host_hook(
         *original = reinterpret_cast<void*>(&game_planet_unlock);
     } else if (n == "rac2.collectibles.platinum_count") {
         *original = reinterpret_cast<void*>(&game_platinum_count);
+    } else if (n == "rac2.player.approach_speed") {
+        *original = reinterpret_cast<void*>(&game_approach_speed);
     } else {
         return OPENRAC_HOOK_UNKNOWN;
     }
@@ -580,6 +592,7 @@ using PostHitFn = void (*)(std::uint32_t, std::uint32_t);
 using ItemGiveFn = void (*)(int32_t);
 using PlanetUnlockFn = void (*)(int32_t);
 using PlatinumFn = int32_t (*)();
+using ApproachSpeedFn = void (*)(float, float);
 
 using namespace cheats::rac2;
 
@@ -626,7 +639,7 @@ int main(int argc, char** argv) {
     std::memset(&info, 0, sizeof info);
     info.size = sizeof info;
     query(&info);
-    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.3") == 0);
+    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.4") == 0);
     g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
     CHECK(g_mem != nullptr);
     g_handle = reinterpret_cast<openrac_mod*>(&info);
@@ -652,24 +665,28 @@ int main(int argc, char** argv) {
         g_given.clear();
         g_unlocked.clear();
         g_platinum_base = 7;
+        g_speed_calls.clear();
         g_disc = version;
         lay_world();
         CHECK(load_with("rac2", version) && g_failed.empty());
-        CHECK(g_hooks.size() == 8);
+        CHECK(g_hooks.size() == 9);
         CHECK(hook("rac2.player.take_damage") && hook("rac2.weapon.take_ammo")
               && hook("rac2.vendor.price") && hook("rac2.bolt.collect")
               && hook("rac2.combat.post_hit") && hook("rac2.item.give")
-              && hook("rac2.planet.unlock") && hook("rac2.collectibles.platinum_count"));
+              && hook("rac2.planet.unlock") && hook("rac2.collectibles.platinum_count")
+              && hook("rac2.player.approach_speed"));
         CHECK(g_pause_items.size() == 1 && g_pause_items[0] == "Cheats");
         CHECK(
-            g_shown.labels.size() == 13 && g_shown.labels[2] == "Free vendor"
+            g_shown.labels.size() == 14 && g_shown.labels[2] == "Free vendor"
             && g_shown.labels[4] == "Weapon experience multiplier"
-            && g_shown.labels[5] == "Damage multiplier" && g_shown.labels[7] == "Refill health"
-            && g_shown.labels[9] == "Give 50 platinum bolts"
-            && g_shown.labels[10] == "Give every weapon and gadget"
-            && g_shown.labels[12] == "Unlock every planet"
+            && g_shown.labels[5] == "Damage multiplier"
+            && g_shown.labels[6] == "Movement speed multiplier"
+            && g_shown.labels[8] == "Refill health"
+            && g_shown.labels[10] == "Give 50 platinum bolts"
+            && g_shown.labels[11] == "Give every weapon and gadget"
+            && g_shown.labels[13] == "Unlock every planet"
         );
-        CHECK(g_menu.title == "Cheats" && g_menu.actions.size() == 13);
+        CHECK(g_menu.title == "Cheats" && g_menu.actions.size() == 14);
 
         auto damage = reinterpret_cast<DamageFn>(hook("rac2.player.take_damage"));
         auto take = reinterpret_cast<AmmoFn>(hook("rac2.weapon.take_ammo"));
@@ -679,6 +696,7 @@ int main(int argc, char** argv) {
         auto give = reinterpret_cast<ItemGiveFn>(hook("rac2.item.give"));
         auto unlock = reinterpret_cast<PlanetUnlockFn>(hook("rac2.planet.unlock"));
         auto platinumTotal = reinterpret_cast<PlatinumFn>(hook("rac2.collectibles.platinum_count"));
+        auto approachSpeed = reinterpret_cast<ApproachSpeedFn>(hook("rac2.player.approach_speed"));
 
         // Every cheat off: the game's own calls.
         damage(2);
@@ -692,6 +710,9 @@ int main(int argc, char** argv) {
         CHECK(g_hits.back() == std::make_pair(static_cast<std::uint32_t>(99), 4.0f));
         CHECK(get<float>(kRequestAddr + kHitDamage) == 4.0f);
         CHECK(platinumTotal() == 7);
+        put<float>(disc().hero + kHeroTargetSpeed, 4.0f);
+        approachSpeed(1.0f, 2.0f);
+        CHECK((g_speed_calls.back() == std::array<float, 3>{1.0f, 2.0f, 4.0f}));
 
         // Cross held: page events are the player's choices.
         pad_report(0);  // nothing held: the port's word holds, and buttons choose
@@ -744,62 +765,71 @@ int main(int argc, char** argv) {
         CHECK(g_hits.back() == std::make_pair(static_cast<std::uint32_t>(7), 40.0f));
         CHECK(get<float>(kRequestAddr + kHitDamage) == 4.0f);
 
+        // Movement speed x2 from the page: the target ground speed (freshly set here, as player
+        // input would set it) is doubled before the game eases toward it, the easing's own rates
+        // doubled too, so the ramp to the new speed takes as long relatively as it always does.
+        page_event(OPENRAC_UI_CHANGE, 6, 3);
+        CHECK(g_shown.choices[6] == 3);
+        put<float>(disc().hero + kHeroTargetSpeed, 4.0f);
+        approachSpeed(1.0f, 2.0f);
+        CHECK((g_speed_calls.back() == std::array<float, 3>{2.0f, 4.0f, 8.0f}));
+
         // Refill ammo button.
         put<int32_t>(disc().ammo + 2 * 4, 1);
-        page_event(OPENRAC_UI_CHOOSE, 6, 0);
+        page_event(OPENRAC_UI_CHOOSE, 7, 0);
         CHECK(ammo(2) == 40);
 
         // Refill health button; not in a vehicle; not when dead.
-        page_event(OPENRAC_UI_CHOOSE, 7, 0);
+        page_event(OPENRAC_UI_CHOOSE, 8, 0);
         CHECK(health() == 8);
         put<int32_t>(disc().hero + kHeroHealth, 2);
         g_mem[disc().hero + kHeroVehicleMode] = 1;
-        page_event(OPENRAC_UI_CHOOSE, 7, 0);
+        page_event(OPENRAC_UI_CHOOSE, 8, 0);
         CHECK(health() == 2);
         g_mem[disc().hero + kHeroVehicleMode] = 0;
         put<int32_t>(disc().hero + kHeroHealth, 0);
-        page_event(OPENRAC_UI_CHOOSE, 7, 0);
+        page_event(OPENRAC_UI_CHOOSE, 8, 0);
         CHECK(health() == 0);
 
         // Give bolts button.
         g_bolts = 7;
-        page_event(OPENRAC_UI_CHOOSE, 8, 0);
+        page_event(OPENRAC_UI_CHOOSE, 9, 0);
         CHECK(g_bolts == 10007);
 
         // Give platinum bolts button: added to PlatinumBolts_CountTotal's own total, not to the
         // regular bolts (this OpenRAC has the hook, so the fallback is not used).
         g_bolts = 3;
-        page_event(OPENRAC_UI_CHOOSE, 9, 0);
+        page_event(OPENRAC_UI_CHOOSE, 10, 0);
         CHECK(g_bolts == 3 && platinumTotal() == 57);
 
         // Give every weapon and gadget button: the game's own giver, called for every item.
-        page_event(OPENRAC_UI_CHOOSE, 10, 0);
+        page_event(OPENRAC_UI_CHOOSE, 11, 0);
         CHECK(g_given.size() == kItems);
         CHECK(g_given.front() == 0 && g_given.back() == static_cast<int32_t>(kItems) - 1);
 
         // Mega-upgrade every weapon button: item 2's row follows to its next (a Mega's), its
         // experience cleared; item 5 (a gadget, no next) and item 7 (not owned) untouched.
         put<int32_t>(disc().exp + 2 * 4, 999);
-        page_event(OPENRAC_UI_CHOOSE, 11, 0);
+        page_event(OPENRAC_UI_CHOOSE, 12, 0);
         CHECK(get<std::uint8_t>(disc().slot + 2) == 12 && get<int32_t>(disc().exp + 2 * 4) == 0);
         CHECK(get<std::uint8_t>(disc().slot + 5) == 20 && get<std::uint8_t>(disc().slot + 7) == 11);
 
         // Unlock every planet button: item-randomizer's own level count (src/rac2/rando2.h's
         // R2_LEVEL_COUNT), 0 to one less.
-        page_event(OPENRAC_UI_CHOOSE, 12, 0);
+        page_event(OPENRAC_UI_CHOOSE, 13, 0);
         CHECK(g_unlocked.size() == 31 && g_unlocked.front() == 0 && g_unlocked.back() == 30);
 
         // Outside a level the buttons, and the weapon exp multiplier, do nothing.
         g_level = -1;
-        page_event(OPENRAC_UI_CHOOSE, 6, 0);
+        page_event(OPENRAC_UI_CHOOSE, 7, 0);
         put<int32_t>(disc().ammo + 2 * 4, 1);
-        page_event(OPENRAC_UI_CHOOSE, 6, 0);
+        page_event(OPENRAC_UI_CHOOSE, 7, 0);
         CHECK(ammo(2) == 1);
         put<int32_t>(disc().exp + 2 * 4, 60);
         g_frame(g_frame_user);
         CHECK(get<int32_t>(disc().exp + 2 * 4) == 60);
         g_given.clear();
-        page_event(OPENRAC_UI_CHOOSE, 10, 0);
+        page_event(OPENRAC_UI_CHOOSE, 11, 0);
         CHECK(g_given.empty());
         g_level = 3;
 
@@ -817,14 +847,14 @@ int main(int argc, char** argv) {
         damage(3);
         CHECK(g_damage_calls.back() == 3);
         put<int32_t>(disc().hero + kHeroHealth, 3);
-        press(8);
+        press(9);
         CHECK(health() == 8);
 
         // Give platinum bolts from the overlay; nothing outside a level.
-        press(10);
+        press(11);
         CHECK(platinumTotal() == 107);
         g_level = -1;
-        press(10);
+        press(11);
         CHECK(platinumTotal() == 107);
         g_level = 3;
     }
@@ -832,7 +862,10 @@ int main(int argc, char** argv) {
     // From the launcher's settings: on from the start.
     g_bools = {{"invincible", 1}, {"infinite_ammo", 1}, {"free_vendor", 1}};
     g_strings = {
-        {"bolt_multiplier", "3"}, {"weapon_exp_multiplier", "2"}, {"damage_multiplier", "2"}
+        {"bolt_multiplier", "3"},
+        {"weapon_exp_multiplier", "2"},
+        {"damage_multiplier", "2"},
+        {"move_speed_multiplier", "1.5"},
     };
     g_damage_calls.clear();
     g_vendor_price_base = 42;
@@ -853,6 +886,12 @@ int main(int argc, char** argv) {
     put<float>(kRequestAddr + kHitDamage, 4.0f);
     reinterpret_cast<PostHitFn>(hook("rac2.combat.post_hit"))(1, kRequestAddr);
     CHECK(g_hits.back() == std::make_pair(static_cast<std::uint32_t>(1), 8.0f));
+
+    // The movement speed multiplier is on from the start too.
+    put<float>(disc().hero + kHeroTargetSpeed, 4.0f);
+    g_speed_calls.clear();
+    reinterpret_cast<ApproachSpeedFn>(hook("rac2.player.approach_speed"))(1.0f, 2.0f);
+    CHECK((g_speed_calls.back() == std::array<float, 3>{1.5f, 3.0f, 6.0f}));
 
     // No room in the pause menu: still loads.
     g_refuse_pause = true;

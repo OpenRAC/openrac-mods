@@ -52,6 +52,9 @@ inline constexpr Disc kDiscs[] = {
 // The hero record's fields.
 inline constexpr std::uint32_t kHeroHealth = 0x24CCu;
 inline constexpr std::uint32_t kHeroVehicleMode = 0x22B4u;
+// His target ground speed, f32 (rac2.player.approach_speed's own comment; difficulty-mod's
+// src/rac2/discs.h names it too): what Hero_ApproachSpeed eases his actual speed toward each tick.
+inline constexpr std::uint32_t kHeroTargetSpeed = 0x1B0u;
 
 // Item ids with an owned byte (0..55), and the weapon table's records (119).
 inline constexpr std::uint32_t kItems = 56u;
