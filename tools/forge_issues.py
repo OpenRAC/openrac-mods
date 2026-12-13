@@ -134,7 +134,7 @@ def answer_form(issue: dict, run_id: str) -> None:
     out = ROOT / ".crow-out" / "bot" / str(issue["number"])
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    http = bot.b.Http(os.environ.get("GITHUB_READ_TOKEN") or None)
+    http = bot.b.Http(os.environ.get("GITHUB_TOKEN") or None)
     vips = bot.media.run_vips if bot.media.have_vips() else None
     try:
         result = bot.check(as_event(issue), ROOT, http, bot.time.time(), out, vips)

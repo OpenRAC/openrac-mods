@@ -787,7 +787,7 @@ class Schema(unittest.TestCase):
 class Workflow(unittest.TestCase):
     """The Crow workflows (.crow/*.yaml), read as text: no YAML parser in the standard library."""
 
-    SECRETS = {"github_read_token", "forgejo_repo_token", "github_app_id", "github_app_key",
+    SECRETS = {"forgejo_repo_token", "github_app_id", "github_app_key",
                "mod_index_minisign_key", "mod_index_minisign_password", "discord_webhook_maintainers"}
 
     def workflows(self):
@@ -801,14 +801,14 @@ class Workflow(unittest.TestCase):
                 self.assertTrue("@sha256:" in image or image == "bash", (name, image))
 
     def test_merge_queue_steps_have_no_write_secret(self):
-        # A batch runs code that is not merged yet: only the read-only token may reach it.
+        # A batch runs code that is not merged yet: no secret may reach it.
         for name, text in self.workflows().items():
             head, _, steps = text.partition("\nsteps:\n")
             batch_workflow = "branch: queue/master" in head
             for block in re.split(r"\n  - name: ", steps)[1:]:
                 secrets = set(re.findall(r"from_secret: (\S+)", block))
                 self.assertLessEqual(secrets, self.SECRETS, (name, block.split()[0]))
-                if secrets - {"github_read_token"} and batch_workflow:
+                if secrets and batch_workflow:
                     self.assertIn("when:", block, (name, block.split()[0]))
                     self.assertNotIn("queue/master", block, (name, block.split()[0]))
 

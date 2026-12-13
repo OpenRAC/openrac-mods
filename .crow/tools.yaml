@@ -1,5 +1,5 @@
-# The index tools: unit tests, the fixture index offline, and the live index when index/, tools/ or
-# trust/ change. No secret but a read-only GitHub token. .crow/scripts/ci.sh tools.
+# The index tools: unit tests, the fixture index offline, and the entries and lists. No network
+# check and no secret. .crow/scripts/ci.sh tools.
 labels:
   platform: linux/amd64
 
@@ -18,8 +18,5 @@ when:
 steps:
   - name: tools
     image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
-    environment:
-      GITHUB_READ_TOKEN:
-        from_secret: github_read_token
     commands:
       - bash .crow/scripts/ci.sh tools

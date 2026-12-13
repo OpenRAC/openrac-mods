@@ -25,7 +25,9 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      GITHUB_READ_TOKEN:
-        from_secret: github_read_token
+      GITHUB_APP_ID:
+        from_secret: github_app_id
+      GITHUB_APP_KEY:
+        from_secret: github_app_key
     commands:
       - bash .crow/scripts/ci.sh bot
