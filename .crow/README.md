@@ -128,7 +128,7 @@ those with admin rights on the repository on Forgejo count as maintainers for la
 |---|---|---|
 | `forgejo_repo_token` (organization) | push, tag, cron, manual | `release`, `index`, `bot`: the `openrac-ci` bot's token (repository and issue read and write, user read) |
 | `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents and Discussions read and write |
-| `github_read_token` | push, tag, cron, manual | `tools`, `index`, `bot`: a GitHub token with no rights (public read only). It lifts the API limit. It may reach a batch's code, so give it nothing else |
+| `github_read_token` | push, tag, cron, manual | `tools`, `index`, `bot`: a GitHub token with no rights: a classic token with no scope ticked and no expiry, or a fine-grained one with "Public repositories (read-only)". It lifts the API limit. It may reach a batch's code, so give it nothing else |
 | `mod_index_minisign_key`, `mod_index_minisign_password` | push, tag, cron, manual | `index`: the minisign secret key file's text and its password |
 | `discord_webhook_maintainers` | push, tag, cron, manual | `index`: alerts. Any text that is not a Discord webhook turns them off |
 
