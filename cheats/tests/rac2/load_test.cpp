@@ -567,7 +567,7 @@ int main(int argc, char** argv) {
     std::memset(&info, 0, sizeof info);
     info.size = sizeof info;
     query(&info);
-    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.6.0") == 0);
+    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.1") == 0);
     g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
     CHECK(g_mem != nullptr);
     g_handle = reinterpret_cast<openrac_mod*>(&info);
