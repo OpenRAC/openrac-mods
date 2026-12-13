@@ -111,12 +111,20 @@ uint32_t g_menu_data[3];
 openrac_frame_fn g_menu_restore;
 int g_menu_source;
 uint32_t special_base() { return std::strcmp(D->version,"pal")==0 ? 0x13D490u : 0x13D388u; }
+// The mod's save record: the Items menu's three words, then the room the game belongs to.
+std::string g_menu_room;
 int menu_save_set(openrac_mod*,const void* bytes,uint32_t n) {
-    CHECK(n==sizeof g_menu_data); std::memcpy(g_menu_data,bytes,n); return OPENRAC_HOOK_OK;
+    CHECK(n>=sizeof g_menu_data); std::memcpy(g_menu_data,bytes,sizeof g_menu_data);
+    g_menu_room.assign(static_cast<const char*>(bytes)+sizeof g_menu_data,n-sizeof g_menu_data);
+    return OPENRAC_HOOK_OK;
 }
 uint32_t menu_save_get(openrac_mod*,void* bytes,uint32_t n) {
-    if(n>=sizeof g_menu_data) std::memcpy(bytes,g_menu_data,sizeof g_menu_data);
-    return sizeof g_menu_data;
+    const uint32_t total=uint32_t(sizeof g_menu_data+g_menu_room.size());
+    if(bytes!=nullptr && n>=total) {
+        std::memcpy(bytes,g_menu_data,sizeof g_menu_data);
+        std::memcpy(static_cast<char*>(bytes)+sizeof g_menu_data,g_menu_room.data(),g_menu_room.size());
+    }
+    return total;
 }
 int menu_save_watch(openrac_mod*,openrac_frame_fn fn,void*) { g_menu_restore=fn; return OPENRAC_HOOK_OK; }
 
@@ -1066,6 +1074,9 @@ int main(int argc, char** argv) {
             if(i==3) CHECK(get(D->level+0x1C)==8); /* remote Ultra survives a shuffled Premium purchase */
         }
         CHECK(*at(special_base()+5)==1 && *at(special_base()+2)==0);
+        // The record names the room too, so the save says its own seed wherever it goes.
+        CHECK(frames_until([] { return g_menu_room.find("\"seed\":\"test-seed\"")!=std::string::npos; }));
+        CHECK(g_menu_data[0]==0x4D495431u && (g_menu_data[1] & 0x3Fu)!=0);
     }
 
     // Same-slot overwrite: a new game may replace an old seed only after a successful close.

@@ -468,6 +468,68 @@ void test_save() {
         expect(!s.foreign_save() && s.book().slots[4].first == "seed-b", "offline new game binds after connecting");
     }
 
+    // The save's own data names its room, and outranks the book: a save of this room's is this
+    // room's in a slot the book gives another room (copied in, or written unseen), and another
+    // room's save is foreign in a slot the book gives this room.
+    {
+        std::string seed, slot;
+        expect(ap::Session::parse_room_text(ap::Session::room_text("seed-b", "Rat\tchet\""), seed, slot)
+                   && seed == "seed-b" && slot == "Rat\tchet\"",
+            "a room's text reads back");
+        expect(!ap::Session::parse_room_text("", seed, slot) && !ap::Session::parse_room_text("{}", seed, slot)
+                   && !ap::Session::parse_room_text("not json", seed, slot)
+                   && !ap::Session::parse_room_text(R"({"seed":"","slot":"x"})", seed, slot),
+            "text naming no room is none");
+
+        ap::Session s({AP_GAME, "Ratchet", "", "uuid"});
+        s.book().slots[0] = {"old-seed", "Ratchet"};
+        s.book().slots[1] = {"seed-b", "Ratchet"};
+        connect(s, "[1]", out);
+        out.clear();
+
+        s.start_game(false, out);
+        s.save_room("seed-b", "Ratchet");
+        s.save_loaded({1, 2}, 0, out);
+        expect(!s.foreign_save() && commands(out) == std::vector<std::string>{"LocationChecks"},
+            "this room's save in a slot the book gives another room");
+        expect(s.book().slots[0].first == "seed-b", "the book follows the save's word");
+        out.clear();
+
+        s.start_game(false, out);
+        s.save_room("old-seed", "Ratchet");
+        s.save_loaded({1}, 1, out);
+        expect(s.foreign_save() && out.empty(), "another room's save in a slot the book gives this room");
+        expect(!s.game_room(seed, slot), "another room's game is not marked this room's");
+
+        s.start_game(false, out);
+        s.save_room("seed-b", "Clank");
+        s.save_loaded({1}, 1, out);
+        expect(s.foreign_save(), "another player's save of the same seed");
+
+        // start_game forgets the last save's room: the book decides again.
+        s.start_game(false, out);
+        s.save_loaded({1}, 1, out);
+        expect(!s.foreign_save(), "a save without data is judged by the book");
+    }
+
+    // The game's room for its saves: known once connected and judged this room's, or new.
+    {
+        std::string seed, slot;
+        ap::Session s({AP_GAME, "Ratchet", "", "uuid"});
+        s.start_game(true, out);
+        expect(!s.game_room(seed, slot), "not before the room is known");
+        connect(s, "[]", out);
+        expect(s.game_room(seed, slot) && seed == "seed-b" && slot == "Ratchet", "a new game is this room's");
+
+        s.start_game(false, out);
+        expect(!s.game_room(seed, slot), "a loaded save not judged yet");
+        s.save_room("seed-b", "Ratchet");
+        s.save_loaded({}, 3, out);
+        expect(s.game_room(seed, slot) && seed == "seed-b", "a loaded save judged this room's");
+        s.on_close();
+        expect(!s.game_room(seed, slot), "not while disconnected");
+    }
+
     // A known data package is not asked for again.
     {
         ap::Session s({AP_GAME, "Ratchet", "", "uuid"});

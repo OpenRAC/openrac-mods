@@ -136,6 +136,35 @@ public:
         write_book();
     }
 
+    void save_room(const char* data, std::size_t n) {
+        std::string seed, slot;
+
+        if (ap::Session::parse_room_text(std::string(data, n), seed, slot)) {
+            std::lock_guard<std::mutex> lock(mutex_);
+            session_.save_room(seed, slot);
+        }
+    }
+
+    std::size_t game_room(char* out, std::size_t size) {
+        std::string seed, slot;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+
+            if (!session_.game_room(seed, slot)) {
+                return 0;
+            }
+        }
+
+        const std::string text = ap::Session::room_text(seed, slot);
+
+        if (out == nullptr || text.size() > size) {
+            return 0;
+        }
+
+        std::memcpy(out, text.data(), text.size());
+        return text.size();
+    }
+
     std::size_t items(std::int64_t* out, std::size_t max, std::uint32_t* generation) {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto& list = session_.items();
@@ -390,6 +419,16 @@ void ap_client_save_written(int card_slot) {
     if (g_client != nullptr) {
         g_client->save_written(card_slot);
     }
+}
+
+void ap_client_save_room(const void* data, size_t n) {
+    if (g_client != nullptr && data != nullptr && n > 0) {
+        g_client->save_room(static_cast<const char*>(data), n);
+    }
+}
+
+size_t ap_client_game_room(char* out, size_t size) {
+    return g_client != nullptr ? g_client->game_room(out, size) : 0;
 }
 
 size_t ap_client_items(int64_t* out, size_t max, uint32_t* generation) {

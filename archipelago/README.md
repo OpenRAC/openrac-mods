@@ -115,11 +115,13 @@ original NPC rewards. NPC purchase prompts retain the game's original text.
 - The game's own save keeps which locations you have had, and every item is one you keep. So the
   mod keeps no file of its own. At each level start it tells the server every location you have
   had, and each tick it gives you what the server sent and you lack.
-- A save from another seed is caught, and its checks are not sent (a line says so). The mod keeps
-  which room's game each memory card slot holds, in its own folder (`save-slots.tsv`; needs an
-  OpenRAC with mod interface 1.11). With an older OpenRAC, or a slot it has not seen yet, it
-  guesses from the checks: a save with checks the server never saw from your slot that lacks some
-  it saw.
+- A save from another seed is caught, and its checks are not sent (a line says so). Each save
+  names its own room (the seed and your slot name), in the mod's data the port keeps beside it
+  (mod interface 1.16), so a save copied to another computer, imported, or moved to another slot
+  is still known. For a save without that (made with an older version of this mod, or an older OpenRAC), the mod
+  falls back to which room's game each memory card slot held on this computer, in its own folder
+  (`save-slots.tsv`; interface 1.11); and for a slot it has not seen either, it guesses from the
+  checks: a save with checks the server never saw from your slot that lacks some it saw.
 - Items arrive only while you are in control in a level, not in a cutscene or a menu.
 - Until Bomb Glove is owned, the game's starting equipment and Circle/Triangle shortcuts cannot
   bring it out. Stale Bomb Glove selections switch back to the wrench; other weapons and a Bomb

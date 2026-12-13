@@ -162,6 +162,13 @@ static int s_judge_wait;
 static int s_judge_ticks;
 static int s_slot_known = -1;
 
+/* A loaded save names its own room in the mod's save record (menu_store, below), which the port
+ * hands over after the first tick in control: the save is judged then, or SAVE_DATA_WAIT_TICKS
+ * ticks in control later without it. */
+#define SAVE_DATA_WAIT_TICKS 30
+static int s_save_data_told;
+static int s_save_data_ticks;
+
 /* The goal: told once a start; Drek's slot as last seen, the level load it was in. */
 static int s_goal;
 static int s_drek_slot = -1;
@@ -278,6 +285,7 @@ static uint8_t* gold_owned(int base) {
     return byte_at(strcmp(s_disc->version, "pal") == 0 ? 0x0013E620u + base : 0x0013E520u + base);
 }
 
+#define MENU_ITEMS_EXTERNAL_STATE /* the record keeps the room too: menu_store, below */
 #include "menu_items_runtime.inc"
 
 /* ---- locations ---- */
@@ -807,6 +815,77 @@ static int save_slot_now(void) {
     return has_save_slot() ? s_api->save_slot_current() : -1;
 }
 
+/* The mod's one save record (interface 1.16; s_menu_save, menu_items_runtime.inc): the Items
+ * menu's checks and the consumed Raritanium, then the room the game belongs to, as
+ * ap_client_game_room gives its text. The room goes wherever the save goes, which the book (this
+ * machine's memory card slots) cannot. A save from before the room was kept has the first
+ * RECORD_HEAD bytes only. */
+#define RECORD_MAGIC 0x4D495431u
+#define RECORD_HEAD 12u
+static char s_record_room[512];
+static uint32_t s_record_room_size;
+
+static void menu_store(void) {
+    if (!s_menu_save) {
+        return;
+    }
+
+    uint8_t data[RECORD_HEAD + sizeof s_record_room];
+    const uint32_t head[3] = {RECORD_MAGIC, s_menu_checks, s_menu_consumed};
+    memcpy(data, head, sizeof head);
+    memcpy(data + RECORD_HEAD, s_record_room, s_record_room_size);
+    s_menu_save->save_data_set(s_mod, data, RECORD_HEAD + s_record_room_size);
+}
+
+/* The record read again: at each level load (menu_refresh, user null), and by the port after the
+ * tick the game in progress changed (MENU_SAVE_CHANGED: a save loaded, or a new game). Only the
+ * port's call is sure to see the loaded save's own record: its room then goes to the client, to
+ * judge the save by. */
+static void menu_restore(void* user) {
+    uint8_t data[RECORD_HEAD + sizeof s_record_room];
+    uint32_t head[3] = {0};
+    s_menu_checks = s_menu_consumed = 0;
+    s_record_room_size = 0;
+    const uint32_t n = s_menu_save ? s_menu_save->save_data_get(s_mod, NULL, 0) : 0;
+
+    if (n >= RECORD_HEAD && n <= sizeof data && s_menu_save->save_data_get(s_mod, data, n) == n) {
+        memcpy(head, data, sizeof head);
+    }
+
+    if (head[0] == RECORD_MAGIC) {
+        if (!(head[1] & ~0x3Fu) && !(head[2] & ~1u)) {
+            s_menu_checks = head[1];
+            s_menu_consumed = head[2];
+        }
+        s_record_room_size = n - RECORD_HEAD;
+        memcpy(s_record_room, data + RECORD_HEAD, s_record_room_size);
+    }
+
+    if (user == MENU_SAVE_CHANGED && save_slot_now() >= 0) {
+        ap_client_save_room(s_record_room, s_record_room_size);
+        s_save_data_told = 1;
+    }
+}
+
+/* Each tick out of the title: the game in progress, once known to be this room's, carries the
+ * room in its record. Another seed's game keeps the room its save named. */
+static void keep_game_room(void) {
+    if (!s_menu_save || s_from_title || s_judge_wait) {
+        return;
+    }
+
+    char text[sizeof s_record_room];
+    const size_t n = ap_client_game_room(text, sizeof text);
+
+    if (n == 0 || (n == s_record_room_size && memcmp(text, s_record_room, n) == 0)) {
+        return;
+    }
+
+    memcpy(s_record_room, text, n);
+    s_record_room_size = (uint32_t)n;
+    menu_store();
+}
+
 /* The locations the game has had, sent to the client with the save's memory card slot. */
 static void send_save(int card_slot) {
     static int64_t ids[RANDO_MAX_LOCATIONS + AP_SKILL_POINT_COUNT + AP_GOLD_WEAPON_COUNT + AP_NPC_COUNT];
@@ -872,6 +951,13 @@ static void watch_save_slot(int phase) {
     const int slot = save_slot_now();
 
     if (s_judge_wait) {
+        /* A loaded save's own data names its room: the port hands it over after the first tick
+         * in control (its slot is known sooner, in the level's opening scene). */
+        if (slot >= 0 && s_menu_save && !s_save_data_told
+            && (phase != OPENRAC_PLAY_PLAYING || ++s_save_data_ticks <= SAVE_DATA_WAIT_TICKS)) {
+            return;
+        }
+
         if (slot >= 0 || (phase == OPENRAC_PLAY_PLAYING && ++s_judge_ticks > JUDGE_WAIT_TICKS)) {
             s_judge_wait = 0;
             s_slot_known = slot;
@@ -1353,6 +1439,8 @@ static void begin_game(int fresh) {
     s_slot_known = -1;
     s_from_title = 1;
     s_judge_wait = 0;
+    s_save_data_told = 0;
+    s_save_data_ticks = 0;
     s_generation = UINT32_MAX;
     s_goal = 0;
 }
@@ -1485,6 +1573,7 @@ static void each_tick(void* user) {
     s_menu_notice_warned = unsupported_items;
     read_received();
     watch_save_slot(phase);
+    keep_game_room();
     presentation_tick(phase);
     novalis_ship_tick(phase, loads);
     return_ship_tick(phase, loads);
