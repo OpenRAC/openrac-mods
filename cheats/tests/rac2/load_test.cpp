@@ -567,7 +567,7 @@ int main(int argc, char** argv) {
     std::memset(&info, 0, sizeof info);
     info.size = sizeof info;
     query(&info);
-    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.0") == 0);
+    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.6.0") == 0);
     g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
     CHECK(g_mem != nullptr);
     g_handle = reinterpret_cast<openrac_mod*>(&info);
@@ -594,8 +594,9 @@ int main(int argc, char** argv) {
         CHECK(hook("rac2.player.take_damage") && hook("rac2.weapon.take_ammo")
               && hook("rac2.bolt.collect"));
         CHECK(g_pause_items.size() == 1 && g_pause_items[0] == "Cheats");
-        CHECK(g_shown.labels.size() == 6 && g_shown.labels[4] == "Refill health");
-        CHECK(g_menu.title == "Cheats" && g_menu.actions.size() == 6);
+        CHECK(g_shown.labels.size() == 7 && g_shown.labels[3] == "Weapon experience multiplier"
+              && g_shown.labels[5] == "Refill health");
+        CHECK(g_menu.title == "Cheats" && g_menu.actions.size() == 7);
 
         auto damage = reinterpret_cast<DamageFn>(hook("rac2.player.take_damage"));
         auto take = reinterpret_cast<AmmoFn>(hook("rac2.weapon.take_ammo"));
@@ -631,34 +632,50 @@ int main(int argc, char** argv) {
         bolt(0x100);
         CHECK(g_bolts == 50);
 
+        // Weapon experience x5: a frame establishes item 2's baseline (its first tick seen, so
+        // nothing to multiply yet), then a gain the game's own code would have made (here written
+        // directly, as the game has no hook point for it) has the rest of the multiple added at
+        // the next frame. Item 7, not owned, is left alone.
+        page_event(OPENRAC_UI_CHANGE, 3, 3);
+        CHECK(g_shown.choices[3] == 3);
+        g_frame(g_frame_user);
+        put<int32_t>(disc().exp + 2 * 4, 10);
+        put<int32_t>(disc().exp + 7 * 4, 10);
+        g_frame(g_frame_user);
+        CHECK(get<int32_t>(disc().exp + 2 * 4) == 50);
+        CHECK(get<int32_t>(disc().exp + 7 * 4) == 10);
+
         // Refill ammo button.
         put<int32_t>(disc().ammo + 2 * 4, 1);
-        page_event(OPENRAC_UI_CHOOSE, 3, 0);
+        page_event(OPENRAC_UI_CHOOSE, 4, 0);
         CHECK(ammo(2) == 40);
 
         // Refill health button; not in a vehicle; not when dead.
-        page_event(OPENRAC_UI_CHOOSE, 4, 0);
+        page_event(OPENRAC_UI_CHOOSE, 5, 0);
         CHECK(health() == 8);
         put<int32_t>(disc().hero + kHeroHealth, 2);
         g_mem[disc().hero + kHeroVehicleMode] = 1;
-        page_event(OPENRAC_UI_CHOOSE, 4, 0);
+        page_event(OPENRAC_UI_CHOOSE, 5, 0);
         CHECK(health() == 2);
         g_mem[disc().hero + kHeroVehicleMode] = 0;
         put<int32_t>(disc().hero + kHeroHealth, 0);
-        page_event(OPENRAC_UI_CHOOSE, 4, 0);
+        page_event(OPENRAC_UI_CHOOSE, 5, 0);
         CHECK(health() == 0);
 
         // Give bolts button.
         g_bolts = 7;
-        page_event(OPENRAC_UI_CHOOSE, 5, 0);
+        page_event(OPENRAC_UI_CHOOSE, 6, 0);
         CHECK(g_bolts == 10007);
 
-        // Outside a level the buttons do nothing.
+        // Outside a level the buttons, and the weapon exp multiplier, do nothing.
         g_level = -1;
-        page_event(OPENRAC_UI_CHOOSE, 3, 0);
+        page_event(OPENRAC_UI_CHOOSE, 4, 0);
         put<int32_t>(disc().ammo + 2 * 4, 1);
-        page_event(OPENRAC_UI_CHOOSE, 3, 0);
+        page_event(OPENRAC_UI_CHOOSE, 4, 0);
         CHECK(ammo(2) == 1);
+        put<int32_t>(disc().exp + 2 * 4, 60);
+        g_frame(g_frame_user);
+        CHECK(get<int32_t>(disc().exp + 2 * 4) == 60);
         g_level = 3;
 
         // The HUD line after a frame.
@@ -672,13 +689,13 @@ int main(int argc, char** argv) {
         damage(3);
         CHECK(g_damage_calls.back() == 3);
         put<int32_t>(disc().hero + kHeroHealth, 3);
-        press(5);
+        press(6);
         CHECK(health() == 8);
     }
 
     // From the launcher's settings: on from the start.
     g_bools = {{"invincible", 1}, {"infinite_ammo", 1}};
-    g_strings = {{"bolt_multiplier", "3"}};
+    g_strings = {{"bolt_multiplier", "3"}, {"weapon_exp_multiplier", "2"}};
     g_damage_calls.clear();
     lay_world();
     CHECK(load_with("rac2", "ntsc2"));
@@ -687,6 +704,12 @@ int main(int argc, char** argv) {
     g_bolts = 0;
     reinterpret_cast<BoltFn>(hook("rac2.bolt.collect"))(0x100);
     CHECK(g_bolts == 15);
+
+    // The weapon experience multiplier is on from the start too.
+    g_frame(g_frame_user);
+    put<int32_t>(disc().exp + 2 * 4, 10);
+    g_frame(g_frame_user);
+    CHECK(get<int32_t>(disc().exp + 2 * 4) == 20);
 
     // No room in the pause menu: still loads.
     g_refuse_pause = true;

@@ -7,6 +7,7 @@
 // from rac2-decomp and OpenRAC's per-release address tables:
 //   hero, max_health, weapon_table   difficulty-mod/src/rac2/discs.h
 //   ammo, owned, slot                ammo-max/src/buy_all_rac2.cpp, item-randomizer/src/rac2/discs2.h
+//   exp                              ng-plus-plus/src/discs.h (g_weaponXp)
 // The fields of what they point at are the same on the three discs.
 #pragma once
 
@@ -24,6 +25,10 @@ struct Disc {
     std::uint32_t hero;
     // The ammo of each item id, s32 (g_weaponAmmo).
     std::uint32_t ammo;
+    // The experience of each item id, s32, << 5 (g_weaponXp): what the game's own level-up check
+    // compares (>> 5) against the weapon table row's experience goal (kRowExpGoal in the row ng++
+    // reads; this mod does not read the row, only the raw value, to multiply a tick's gain).
+    std::uint32_t exp;
     // A byte per item id, non-zero when owned (g_inventoryOwned).
     std::uint32_t owned;
     // A byte per item id: the weapon table's record its current version uses (a Mega weapon has
@@ -38,10 +43,10 @@ struct Disc {
 };
 
 inline constexpr Disc kDiscs[] = {
-    // version  hero         ammo         owned        slot         max_health   weapon_table
-    {"ntsc", 0x00189E20u, 0x00139688u, 0x001A7AF8u, 0x00139568u, 0x001A7A00u, 0x00262570u},
-    {"pal", 0x00189EA0u, 0x00139708u, 0x001A7B80u, 0x001395E8u, 0x001A7A88u, 0x00262570u},
-    {"ntsc2", 0x00189E20u, 0x00139688u, 0x001A7B00u, 0x00139568u, 0x001A7A08u, 0x002624F0u},
+    // version  hero         ammo         exp          owned        slot         max_health   weapon_table
+    {"ntsc", 0x00189E20u, 0x00139688u, 0x00139868u, 0x001A7AF8u, 0x00139568u, 0x001A7A00u, 0x00262570u},
+    {"pal", 0x00189EA0u, 0x00139708u, 0x001398E8u, 0x001A7B80u, 0x001395E8u, 0x001A7A88u, 0x00262570u},
+    {"ntsc2", 0x00189E20u, 0x00139688u, 0x00139868u, 0x001A7B00u, 0x00139568u, 0x001A7A08u, 0x002624F0u},
 };
 
 // The hero record's fields.

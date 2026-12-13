@@ -44,6 +44,7 @@ game closes; it is not written back to the launcher. The settings:
 | Infinite ammo | off | On at the start |
 | Infinite oxygen | off | On at the start |
 | Bolt multiplier | x1 | The multiplier at the start |
+| Weapon experience multiplier | x1 | The multiplier at the start (Going Commando only) |
 | Show the cheats in the HUD | on | A small line at the bottom of the screen names the cheats that are on |
 | Detailed log | off | For bug reports: a line in the game's log for each cheat switched and each refill |
 
@@ -115,7 +116,10 @@ As every native mod here (the repository's [README](../README.md#building)). The
 - `cheats_cheats`: the shared part alone (the multiplier's steps, the bolts added, the HUD's line);
 - `cheats_rac1_load`: the library as the port loads it, against a host table and game memory of
   the test's own, on both discs (the hooks, the page's rows and buttons, the overlay's menu with its labels before 1.19 and its switches from 1.19, the air, the HUD's
-  line).
+  line);
+- `cheats_rac2_load`: the same, on Going Commando's three discs, and the weapon experience
+  multiplier (no hook point of its own: a frame's gain on an owned item's raw experience, read
+  against the tick before, read but not multiplied outside a level).
 
 ## Layout
 
@@ -134,10 +138,21 @@ The same Cheats page and OpenRAC menu, on Going Commando's three discs (USA v1.0
 | Invincibility | Off / On: hits take no health (`rac2.player.take_damage`) |
 | Infinite ammo | Off / On: shots take no rounds (`rac2.weapon.take_ammo`); switched on, every weapon you own is filled first |
 | Bolt multiplier | x1 ... x100: each bolt coin counts that many times (`rac2.bolt.collect`) |
+| Weapon experience multiplier | x1 ... x100: each point of a weapon's experience counts that many times, so it reaches its next version sooner |
 | Refill ammo | Fills every weapon you own to its current version's max (a Mega weapon's own max) |
 | Refill health | Fills Ratchet's health to his max nanotech (not while in a vehicle, nor once he is dead) |
 | Give 10000 bolts | Adds 10,000 bolts |
 
 Going Commando has no oxygen to run out of, so *Infinite oxygen* is Ratchet & Clank's only (its
-setting says `"games": ["rac1"]`). The addresses (src/rac2/discs.h) are the ones the difficulty
-mod, ammo-max and the item randomizer already use on each disc.
+setting says `"games": ["rac1"]`), and no weapon experience to speed up, so the weapon experience
+multiplier is Going Commando's only (its setting says `"games": ["rac2"]`). The addresses
+(src/rac2/discs.h) are the ones the difficulty mod, ammo-max and the item randomizer already use
+on each disc; the experience table (`exp`) is the one ng-plus-plus already uses.
+
+The weapon experience multiplier has no hook point to work from: the game adds a weapon's
+experience directly, not through a call OpenRAC exposes. Each frame it reads every owned weapon's
+raw experience against the tick before and, for a gain, adds the rest of the multiple, the same
+way the bolt multiplier does; the game's own level-up check, which reads the same raw value, then
+steps the weapon up sooner. Outside a level (the pause menu, a vendor) the value is only read, not
+written, so a change there is never read back as a level's gain and multiplied once a level is
+back.

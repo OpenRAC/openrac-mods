@@ -10,6 +10,11 @@
 //   infinite ammo     rac2.weapon.take_ammo: the shot is allowed and takes no rounds
 //   bolt multiplier   rac2.bolt.collect: after the game counts a bolt coin, the rest of the
 //                     multiple is added (openrac_api.bolts)
+//   weapon exp        no hook point (the game adds it directly, not through a call): each frame,
+//   multiplier        a weapon's raw experience (discs.h's exp) is read against the tick before;
+//                     a gain has the rest of the multiple added the same way the bolt multiplier
+//                     does, so the game's own level-up check (which reads the same value) steps a
+//                     weapon up sooner
 //
 // Buttons: refill every owned weapon's ammo to its max (the weapon table's, so it follows the
 // difficulty mod), fill Ratchet's health to his max, and a gift of bolts. Going Commando has no
@@ -18,6 +23,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <vector>
@@ -39,9 +45,10 @@ enum Row : int {
     ROW_INVINCIBLE = 0,
     ROW_AMMO = 1,
     ROW_BOLTS = 2,
-    ROW_REFILL = 3,
-    ROW_HEALTH = 4,
-    ROW_GIFT = 5,
+    ROW_EXP = 3,
+    ROW_REFILL = 4,
+    ROW_HEALTH = 5,
+    ROW_GIFT = 6,
 };
 
 // Where the HUD's line sits: the bottom of the game's 4:3 screen, centred, in the small font.
@@ -54,6 +61,16 @@ const Disc* s_disc;
 cheats::State s_state;
 bool s_show_status;
 bool s_trace;
+
+// The weapon experience multiplier (one of cheats::k_multipliers): Going Commando only, so kept
+// here rather than in the shared cheats::State.
+int s_weapon_exp_multiplier = 1;
+
+// Each item's raw experience at the tick before, so a gain can be multiplied; s_exp_seen is false
+// until the first tick an item is read, so the weapon's experience from before the mod loaded, or
+// from a multiplier switched on, is never itself multiplied.
+std::array<int32_t, kItems> s_last_exp{};
+std::array<bool, kItems> s_exp_seen{};
 
 openrac::UiPage s_page;
 bool s_has_page;
@@ -167,8 +184,89 @@ void give_bolts() {
     trace("gave " + std::to_string(add) + " bolts");
 }
 
+// Returns the extra to add to a gain of `gained` so it counts `multiplier` times, without taking
+// `have` (the raw value after the gain) past INT32_MAX; 0 when there is nothing to add. The same
+// math as the bolt multiplier's (cheats::extra_bolts), for the experience table's raw units.
+int32_t extra_for_multiplier(int32_t gained, int multiplier, int32_t have) {
+    if (gained <= 0 || multiplier <= 1) {
+        return 0;
+    }
+
+    const int64_t extra = static_cast<int64_t>(gained) * (multiplier - 1);
+    const int64_t room = static_cast<int64_t>(std::numeric_limits<int32_t>::max()) - have;
+
+    if (room <= 0) {
+        return 0;
+    }
+
+    return static_cast<int32_t>(extra < room ? extra : room);
+}
+
+// Each owned weapon's experience that grew since the tick before has the rest of the multiple
+// added, so the game's own level-up check (which reads the same raw value) steps it up sooner. The
+// baseline follows every tick, in or out of a level, so a change outside one (the pause menu, a
+// vendor) is never read as a level's gain and multiplied once a level is back.
+void apply_exp_multiplier() {
+    if (s_weapon_exp_multiplier <= 1) {
+        return;
+    }
+
+    const openrac::Memory memory = s_mod->memory();
+    const gaddr exp = s_mod->relocate(s_disc->exp);
+    const gaddr owned = s_mod->relocate(s_disc->owned);
+
+    if (exp == 0 || owned == 0) {
+        return;
+    }
+
+    const bool live = in_level();
+
+    for (uint32_t id = 0; id < kItems; ++id) {
+        // Not owned: nothing of its experience to multiply.
+        if (memory.read<uint8_t>(owned + id) == 0) {
+            continue;
+        }
+
+        const gaddr at = exp + id * kWord;
+        const int32_t now = memory.read<int32_t>(at);
+
+        // The first tick this item is seen: only the baseline, nothing to multiply yet.
+        if (!s_exp_seen[id]) {
+            s_exp_seen[id] = true;
+            s_last_exp[id] = now;
+            continue;
+        }
+
+        if (live) {
+            const int32_t gained = now - s_last_exp[id];
+            const int32_t extra = extra_for_multiplier(gained, s_weapon_exp_multiplier, now);
+
+            if (extra > 0) {
+                memory.write<int32_t>(at, now + extra);
+                s_last_exp[id] = now + extra;
+                continue;
+            }
+        }
+
+        s_last_exp[id] = now;
+    }
+}
+
+// The line naming the cheats that are on, as cheats::status_line (shared with rac1) does, with the
+// weapon exp multiplier (not part of the shared cheats::State) after it when it is not x1.
+std::string full_status() {
+    std::string line = cheats::status_line(s_state);
+
+    if (s_weapon_exp_multiplier > 1) {
+        const std::string part = "weapon exp x" + std::to_string(s_weapon_exp_multiplier);
+        line += line.empty() ? "Cheats: " + part : ", " + part;
+    }
+
+    return line;
+}
+
 void show_status() {
-    const std::string line = s_show_status ? cheats::status_line(s_state) : std::string();
+    const std::string line = s_show_status ? full_status() : std::string();
     const uint32_t loads = s_mod->has_play() ? s_mod->play_status().loads : 0u;
 
     if (s_shown_once && line == s_shown && loads == s_shown_loads) {
@@ -217,6 +315,11 @@ void show_page() {
             cheats::multiplier_names(),
             static_cast<uint32_t>(cheats::multiplier_index(s_state.multiplier))
         ),
+        openrac::UiItem::choice_of(
+            "Weapon experience multiplier",
+            cheats::multiplier_names(),
+            static_cast<uint32_t>(cheats::multiplier_index(s_weapon_exp_multiplier))
+        ),
         openrac::UiItem::button("Refill ammo"),
         openrac::UiItem::button("Refill health"),
         openrac::UiItem::button("Give " + std::to_string(cheats::k_bolt_gift) + " bolts"),
@@ -235,6 +338,9 @@ int row_choice(int row, int& count) {
         case ROW_BOLTS:
             count = static_cast<int>(cheats::k_multipliers.size());
             return cheats::multiplier_index(s_state.multiplier);
+        case ROW_EXP:
+            count = static_cast<int>(cheats::k_multipliers.size());
+            return cheats::multiplier_index(s_weapon_exp_multiplier);
         default:
             return -1;
     }
@@ -275,6 +381,10 @@ void on_page(const openrac::UiPage&, const openrac::UiEvent& event) {
             case ROW_BOLTS:
                 s_state.multiplier = cheats::multiplier_at(*next);
                 trace("bolt multiplier x" + std::to_string(s_state.multiplier));
+                break;
+            case ROW_EXP:
+                s_weapon_exp_multiplier = cheats::multiplier_at(*next);
+                trace("weapon exp multiplier x" + std::to_string(s_weapon_exp_multiplier));
                 break;
             default:
                 break;
@@ -348,15 +458,16 @@ enum Action : uint32_t {
     ACTION_INVINCIBLE = 1,
     ACTION_AMMO = 2,
     ACTION_BOLTS = 3,
-    ACTION_REFILL = 4,
-    ACTION_HEALTH = 5,
-    ACTION_GIFT = 6,
+    ACTION_EXP = 4,
+    ACTION_REFILL = 5,
+    ACTION_HEALTH = 6,
+    ACTION_GIFT = 7,
 };
 
 bool s_has_menu;
 bool s_has_switches;
-std::array<std::string, ACTION_BOLTS> s_labels;
-std::array<int, ACTION_BOLTS> s_values;
+std::array<std::string, ACTION_EXP> s_labels;
+std::array<int, ACTION_EXP> s_values;
 
 std::string action_label(uint32_t action) {
     const auto on_off = [](const char* name, bool on) {
@@ -371,6 +482,10 @@ std::string action_label(uint32_t action) {
         case ACTION_BOLTS:
             return s_has_switches ? std::string("Bolt multiplier")
                                   : "Bolt multiplier: x" + std::to_string(s_state.multiplier);
+        case ACTION_EXP:
+            return s_has_switches
+                       ? std::string("Weapon experience multiplier")
+                       : "Weapon experience multiplier: x" + std::to_string(s_weapon_exp_multiplier);
         case ACTION_REFILL:
             return "Refill ammo";
         case ACTION_HEALTH:
@@ -390,13 +505,15 @@ int action_value(uint32_t action) {
             return s_state.infinite_ammo ? 1 : 0;
         case ACTION_BOLTS:
             return cheats::multiplier_index(s_state.multiplier);
+        case ACTION_EXP:
+            return cheats::multiplier_index(s_weapon_exp_multiplier);
         default:
             return -1;
     }
 }
 
 bool set_switch(uint32_t action, int value) {
-    if (action == ACTION_BOLTS) {
+    if (action == ACTION_BOLTS || action == ACTION_EXP) {
         const std::vector<std::string> names = cheats::multiplier_names();
         std::vector<const char*> values;
 
@@ -421,7 +538,7 @@ void show_menu() {
     }
 
     if (s_has_switches) {
-        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_BOLTS; ++action) {
+        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_EXP; ++action) {
             const int value = action_value(action);
             int& shown = s_values[action - 1];
 
@@ -438,7 +555,7 @@ void show_menu() {
 
     const openrac_api& api = s_mod->api();
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_BOLTS; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_EXP; ++action) {
         std::string label = action_label(action);
         std::string& shown = s_labels[action - 1];
 
@@ -456,7 +573,7 @@ void take_menu() {
     bool changed = false;
 
     while (const uint32_t action = api.take_developer_menu_action(s_mod->handle())) {
-        if (s_has_switches && action <= ACTION_BOLTS) {
+        if (s_has_switches && action <= ACTION_EXP) {
             const int value = s_mod->menu_value(action);
             s_values[action - 1] = value;
 
@@ -490,6 +607,15 @@ void take_menu() {
                 trace("overlay: bolt multiplier x" + std::to_string(s_state.multiplier));
                 break;
             }
+            case ACTION_EXP: {
+                const int next = s_has_switches
+                                     ? s_values[ACTION_EXP - 1]
+                                     : (cheats::multiplier_index(s_weapon_exp_multiplier) + 1)
+                                           % static_cast<int>(cheats::k_multipliers.size());
+                s_weapon_exp_multiplier = cheats::multiplier_at(next);
+                trace("overlay: weapon exp multiplier x" + std::to_string(s_weapon_exp_multiplier));
+                break;
+            }
             case ACTION_REFILL:
                 refill_ammo();
                 break;
@@ -506,7 +632,7 @@ void take_menu() {
                 break;
         }
 
-        changed = changed || action <= ACTION_BOLTS;
+        changed = changed || action <= ACTION_EXP;
     }
 
     if (changed) {
@@ -545,7 +671,7 @@ void add_menu(openrac::Mod& mod) {
 
     s_has_menu = true;
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_BOLTS; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_EXP; ++action) {
         s_labels[action - 1] = labels[action - 1];
         s_values[action - 1] = -1;
 
@@ -571,11 +697,15 @@ void rac2_load(openrac::Mod& mod) {
     s_state.infinite_ammo = mod.setting<bool>("infinite_ammo");
     s_state.infinite_air = false;  // no oxygen in Going Commando
     s_state.multiplier = cheats::parse_multiplier(mod.setting<std::string>("bolt_multiplier"));
+    s_weapon_exp_multiplier =
+        cheats::parse_multiplier(mod.setting<std::string>("weapon_exp_multiplier"));
     s_show_status = mod.setting<bool>("show_status");
     s_trace = mod.setting<bool>("trace");
     s_shown.clear();
     s_shown_loads = 0;
     s_shown_once = false;
+    s_last_exp.fill(0);
+    s_exp_seen.fill(false);
 
     // Invincibility: a hit with health to take is not passed on.
     mod.hook<openrac::rac2::Hero_TakeDamage>([](auto original, int32_t amount) {
@@ -624,12 +754,15 @@ void rac2_load(openrac::Mod& mod) {
         }
     });
 
-    mod.on_frame([] { show_status(); });
+    mod.on_frame([] {
+        apply_exp_multiplier();
+        show_status();
+    });
 
+    const std::string on = full_status();
     mod.info(
         std::string("cheats ready (Going Commando, ") + s_disc->version + "): "
         + (s_has_page ? "Cheats in the pause menu's Options" : "no pause page")
-        + (s_has_menu ? " and OpenRAC's overlay" : "")
-        + (cheats::status_line(s_state).empty() ? ", none on" : ", " + cheats::status_line(s_state))
+        + (s_has_menu ? " and OpenRAC's overlay" : "") + (on.empty() ? ", none on" : ", " + on)
     );
 }
