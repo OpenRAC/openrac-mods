@@ -23,6 +23,12 @@
 //                     sees it, is scaled up before the game eases his actual speed toward it (the
 //                     easing's own rates scaled the same way, so the ramp to the new speed takes
 //                     as long relatively as it always does)
+//   jump height       rac2.player.update: no jump hook point exists, so a jump is told from a
+//   multiplier        tick's own gravity by how much more it raises his own vertical velocity
+//                     (discs.h's kHeroVelocity) than gravity alone ever does in one tick; that
+//                     rise (not his whole new velocity, in case he was already moving some other
+//                     way) is scaled up, once, right as it happens, so gravity still pulls him
+//                     back down at its own rate afterward and the whole arc is higher, not faster
 //
 // Buttons: refill every owned weapon's ammo to its max (the weapon table's, so it follows the
 // difficulty mod), fill Ratchet's health to his max, a gift of bolts, a gift of platinum bolts
@@ -62,13 +68,14 @@ enum Row : int {
     ROW_EXP = 4,
     ROW_DAMAGE = 5,
     ROW_SPEED = 6,
-    ROW_REFILL = 7,
-    ROW_HEALTH = 8,
-    ROW_GIFT = 9,
-    ROW_PLATINUM = 10,
-    ROW_GIVE_ALL = 11,
-    ROW_MEGA = 12,
-    ROW_UNLOCK = 13,
+    ROW_JUMP = 7,
+    ROW_REFILL = 8,
+    ROW_HEALTH = 9,
+    ROW_GIFT = 10,
+    ROW_PLATINUM = 11,
+    ROW_GIVE_ALL = 12,
+    ROW_MEGA = 13,
+    ROW_UNLOCK = 14,
 };
 
 // Where the HUD's line sits: the bottom of the game's 4:3 screen, centred, in the small font.
@@ -88,15 +95,17 @@ int s_weapon_exp_multiplier = 1;
 int s_damage_multiplier = 1;
 bool s_free_vendor = false;
 
-// The movement speed multiplier's steps: too fast a multiplier breaks control (unlike the bolt,
-// experience and damage multipliers, where more is only ever a bigger cheat), so its own, smaller
-// steps rather than cheats::k_multipliers, half speed included for careful platforming.
-constexpr std::array<float, 6> kSpeedSteps = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 5.0f};
+// The movement speed and jump height multipliers' steps: too much breaks control (unlike the
+// bolt, experience and damage multipliers, where more is only ever a bigger cheat), so their own,
+// smaller steps rather than cheats::k_multipliers, half included for careful platforming. Shared
+// between the two: both are "how much more of a physics quantity", the same kind of step.
+constexpr std::array<float, 6> kPhysicsSteps = {0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 5.0f};
 float s_speed_multiplier = 1.0f;
+float s_jump_multiplier = 1.0f;
 
-int speed_index(float value) {
-    for (std::size_t i = 0; i < kSpeedSteps.size(); ++i) {
-        if (kSpeedSteps[i] == value) {
+int physics_index(float value) {
+    for (std::size_t i = 0; i < kPhysicsSteps.size(); ++i) {
+        if (kPhysicsSteps[i] == value) {
             return static_cast<int>(i);
         }
     }
@@ -104,18 +113,18 @@ int speed_index(float value) {
     return 1;  // x1
 }
 
-float speed_at(int index) {
-    if (index < 0 || index >= static_cast<int>(kSpeedSteps.size())) {
+float physics_at(int index) {
+    if (index < 0 || index >= static_cast<int>(kPhysicsSteps.size())) {
         return 1.0f;
     }
 
-    return kSpeedSteps[static_cast<std::size_t>(index)];
+    return kPhysicsSteps[static_cast<std::size_t>(index)];
 }
 
 // Returns the step whose manifest value (the launcher's choice, "0.5" ... "5") is `text`, x1 for
 // any other text.
-float parse_speed(const std::string& text) {
-    for (float step : kSpeedSteps) {
+float parse_physics(const std::string& text) {
+    for (float step : kPhysicsSteps) {
         std::ostringstream out;
         out << step;
 
@@ -128,10 +137,10 @@ float parse_speed(const std::string& text) {
 }
 
 // Returns the steps as the pause page and the overlay show them: "x0.5", "x1", ...
-std::vector<std::string> speed_names() {
+std::vector<std::string> physics_names() {
     std::vector<std::string> names;
 
-    for (float step : kSpeedSteps) {
+    for (float step : kPhysicsSteps) {
         std::ostringstream out;
         out << "x" << step;
         names.push_back(out.str());
@@ -464,8 +473,8 @@ void apply_exp_multiplier() {
 }
 
 // The line naming the cheats that are on, as cheats::status_line (shared with rac1) does, with the
-// weapon exp and damage multipliers and free vendor (none part of the shared cheats::State) after
-// it, each only when it is on.
+// weapon exp, damage and jump multipliers and free vendor (none part of the shared cheats::State)
+// after it, each only when it is on.
 std::string full_status() {
     std::string line = cheats::status_line(s_state);
 
@@ -491,15 +500,21 @@ std::string full_status() {
         add(out.str());
     }
 
+    if (s_jump_multiplier != 1.0f) {
+        std::ostringstream out;
+        out << "jump x" << s_jump_multiplier;
+        add(out.str());
+    }
+
     return line;
 }
 
 // `line`, cut back to the last whole cheat it names when it would not fit the HUD's fixed 64-byte
 // buffer (openrac_hud_text.text), marked with three dots rather than a word cut in half. Three
 // dots, not an ellipsis: only characters the game's HUD font draws (cheats::status_line's words).
-// With more cheats to name than rac1 (free vendor, two more multipliers), this mod can reach the
-// limit where rac1's status_line alone could not (cheats_test.cpp's own check that it stays under
-// 64 is rac1's four cheats, not every one of rac2's six).
+// With more cheats to name than rac1 (free vendor, more multipliers), this mod can reach the limit
+// where rac1's status_line alone could not (cheats_test.cpp's own check that it stays under 64 is
+// rac1's four cheats, not every one of rac2's seven).
 std::string fit_status(const std::string& line) {
     constexpr std::size_t kMax = 63;  // one less than the buffer, for the port's own terminator
     constexpr std::size_t kMark = 3;  // "..."
@@ -575,8 +590,13 @@ void show_page() {
         ),
         openrac::UiItem::choice_of(
             "Movement speed multiplier",
-            speed_names(),
-            static_cast<uint32_t>(speed_index(s_speed_multiplier))
+            physics_names(),
+            static_cast<uint32_t>(physics_index(s_speed_multiplier))
+        ),
+        openrac::UiItem::choice_of(
+            "Jump height multiplier",
+            physics_names(),
+            static_cast<uint32_t>(physics_index(s_jump_multiplier))
         ),
         openrac::UiItem::button("Refill ammo"),
         openrac::UiItem::button("Refill health"),
@@ -609,8 +629,11 @@ int row_choice(int row, int& count) {
             count = static_cast<int>(cheats::k_multipliers.size());
             return cheats::multiplier_index(s_damage_multiplier);
         case ROW_SPEED:
-            count = static_cast<int>(kSpeedSteps.size());
-            return speed_index(s_speed_multiplier);
+            count = static_cast<int>(kPhysicsSteps.size());
+            return physics_index(s_speed_multiplier);
+        case ROW_JUMP:
+            count = static_cast<int>(kPhysicsSteps.size());
+            return physics_index(s_jump_multiplier);
         default:
             return -1;
     }
@@ -665,8 +688,12 @@ void on_page(const openrac::UiPage&, const openrac::UiEvent& event) {
                 trace("damage multiplier x" + std::to_string(s_damage_multiplier));
                 break;
             case ROW_SPEED:
-                s_speed_multiplier = speed_at(*next);
+                s_speed_multiplier = physics_at(*next);
                 trace("movement speed multiplier x" + std::to_string(s_speed_multiplier));
+                break;
+            case ROW_JUMP:
+                s_jump_multiplier = physics_at(*next);
+                trace("jump height multiplier x" + std::to_string(s_jump_multiplier));
                 break;
             default:
                 break;
@@ -760,19 +787,20 @@ enum Action : uint32_t {
     ACTION_EXP = 5,
     ACTION_DAMAGE = 6,
     ACTION_SPEED = 7,
-    ACTION_REFILL = 8,
-    ACTION_HEALTH = 9,
-    ACTION_GIFT = 10,
-    ACTION_PLATINUM = 11,
-    ACTION_GIVE_ALL = 12,
-    ACTION_MEGA = 13,
-    ACTION_UNLOCK = 14,
+    ACTION_JUMP = 8,
+    ACTION_REFILL = 9,
+    ACTION_HEALTH = 10,
+    ACTION_GIFT = 11,
+    ACTION_PLATINUM = 12,
+    ACTION_GIVE_ALL = 13,
+    ACTION_MEGA = 14,
+    ACTION_UNLOCK = 15,
 };
 
 bool s_has_menu;
 bool s_has_switches;
-std::array<std::string, ACTION_SPEED> s_labels;
-std::array<int, ACTION_SPEED> s_values;
+std::array<std::string, ACTION_JUMP> s_labels;
+std::array<int, ACTION_JUMP> s_values;
 
 std::string action_label(uint32_t action) {
     const auto on_off = [](const char* name, bool on) {
@@ -803,6 +831,15 @@ std::string action_label(uint32_t action) {
 
             std::ostringstream out;
             out << "Movement speed multiplier: x" << s_speed_multiplier;
+            return out.str();
+        }
+        case ACTION_JUMP: {
+            if (s_has_switches) {
+                return "Jump height multiplier";
+            }
+
+            std::ostringstream out;
+            out << "Jump height multiplier: x" << s_jump_multiplier;
             return out.str();
         }
         case ACTION_REFILL:
@@ -839,15 +876,17 @@ int action_value(uint32_t action) {
         case ACTION_DAMAGE:
             return cheats::multiplier_index(s_damage_multiplier);
         case ACTION_SPEED:
-            return speed_index(s_speed_multiplier);
+            return physics_index(s_speed_multiplier);
+        case ACTION_JUMP:
+            return physics_index(s_jump_multiplier);
         default:
             return -1;
     }
 }
 
 bool set_switch(uint32_t action, int value) {
-    if (action == ACTION_SPEED) {
-        const std::vector<std::string> names = speed_names();
+    if (action == ACTION_SPEED || action == ACTION_JUMP) {
+        const std::vector<std::string> names = physics_names();
         std::vector<const char*> values;
 
         for (const std::string& name : names) {
@@ -887,7 +926,7 @@ void show_menu() {
     }
 
     if (s_has_switches) {
-        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_SPEED; ++action) {
+        for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_JUMP; ++action) {
             const int value = action_value(action);
             int& shown = s_values[action - 1];
 
@@ -904,7 +943,7 @@ void show_menu() {
 
     const openrac_api& api = s_mod->api();
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_SPEED; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_JUMP; ++action) {
         std::string label = action_label(action);
         std::string& shown = s_labels[action - 1];
 
@@ -922,7 +961,7 @@ void take_menu() {
     bool changed = false;
 
     while (const uint32_t action = api.take_developer_menu_action(s_mod->handle())) {
-        if (s_has_switches && action <= ACTION_SPEED) {
+        if (s_has_switches && action <= ACTION_JUMP) {
             const int value = s_mod->menu_value(action);
             s_values[action - 1] = value;
 
@@ -981,10 +1020,19 @@ void take_menu() {
             case ACTION_SPEED: {
                 const int next = s_has_switches
                                      ? s_values[ACTION_SPEED - 1]
-                                     : (speed_index(s_speed_multiplier) + 1)
-                                           % static_cast<int>(kSpeedSteps.size());
-                s_speed_multiplier = speed_at(next);
+                                     : (physics_index(s_speed_multiplier) + 1)
+                                           % static_cast<int>(kPhysicsSteps.size());
+                s_speed_multiplier = physics_at(next);
                 trace("overlay: movement speed multiplier x" + std::to_string(s_speed_multiplier));
+                break;
+            }
+            case ACTION_JUMP: {
+                const int next = s_has_switches
+                                     ? s_values[ACTION_JUMP - 1]
+                                     : (physics_index(s_jump_multiplier) + 1)
+                                           % static_cast<int>(kPhysicsSteps.size());
+                s_jump_multiplier = physics_at(next);
+                trace("overlay: jump height multiplier x" + std::to_string(s_jump_multiplier));
                 break;
             }
             case ACTION_REFILL:
@@ -1018,7 +1066,7 @@ void take_menu() {
                 break;
         }
 
-        changed = changed || action <= ACTION_SPEED;
+        changed = changed || action <= ACTION_JUMP;
     }
 
     if (changed) {
@@ -1057,7 +1105,7 @@ void add_menu(openrac::Mod& mod) {
 
     s_has_menu = true;
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_SPEED; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_JUMP; ++action) {
         s_labels[action - 1] = labels[action - 1];
         s_values[action - 1] = -1;
 
@@ -1086,7 +1134,8 @@ void rac2_load(openrac::Mod& mod) {
     s_weapon_exp_multiplier =
         cheats::parse_multiplier(mod.setting<std::string>("weapon_exp_multiplier"));
     s_damage_multiplier = cheats::parse_multiplier(mod.setting<std::string>("damage_multiplier"));
-    s_speed_multiplier = parse_speed(mod.setting<std::string>("move_speed_multiplier"));
+    s_speed_multiplier = parse_physics(mod.setting<std::string>("move_speed_multiplier"));
+    s_jump_multiplier = parse_physics(mod.setting<std::string>("jump_multiplier"));
     s_free_vendor = mod.setting<bool>("free_vendor");
     s_show_status = mod.setting<bool>("show_status");
     s_trace = mod.setting<bool>("trace");
@@ -1175,6 +1224,39 @@ void rac2_load(openrac::Mod& mod) {
         }
 
         original(up * s_speed_multiplier, down * s_speed_multiplier);
+    });
+
+    // The jump height multiplier: no jump hook point exists, so a jump is told from a tick's own
+    // gravity by how much more it raises his own vertical velocity (discs.h's kHeroVelocity) in
+    // one tick than gravity alone ever does (kJumpThreshold: comfortably past any one tick's own
+    // gravity change, comfortably under any real jump's own rise). Only that rise is scaled, in
+    // case he was already moving some other way (a spring, a gust); gravity still pulls him back
+    // down afterward at its own rate, unscaled, so the whole arc is higher, not faster.
+    mod.hook<openrac::rac2::Hero_Update>([](auto original) {
+        if (s_jump_multiplier == 1.0f) {
+            original();
+            return;
+        }
+
+        const openrac::Memory memory = s_mod->memory();
+        const gaddr hero = s_mod->relocate(s_disc->hero);
+
+        if (hero == 0) {
+            original();
+            return;
+        }
+
+        constexpr std::uint32_t kVerticalIndex = 2u;  // x, y, z: z is up
+        constexpr float kJumpThreshold = 2.0f;         // units a second, this game's and PAL's both
+        const gaddr vz = hero + kHeroVelocity + kWord * kVerticalIndex;
+        const float before = memory.read<float>(vz);
+        original();
+        const float after = memory.read<float>(vz);
+        const float rise = after - before;
+
+        if (rise > kJumpThreshold) {
+            memory.write<float>(vz, before + rise * s_jump_multiplier);
+        }
     });
 
     // Taken only so the give-every-weapon button can call the game's own giver directly; never

@@ -8,6 +8,7 @@
 //   hero, max_health, weapon_table   difficulty-mod/src/rac2/discs.h
 //   ammo, owned, slot                ammo-max/src/buy_all_rac2.cpp, item-randomizer/src/rac2/discs2.h
 //   exp                              ng-plus-plus/src/discs.h (g_weaponXp)
+//   velocity                        OpenRAC's own port/game/rac2/host/play.c (HERO_VELOCITY)
 // The fields of what they point at are the same on the three discs.
 #pragma once
 
@@ -55,6 +56,11 @@ inline constexpr std::uint32_t kHeroVehicleMode = 0x22B4u;
 // His target ground speed, f32 (rac2.player.approach_speed's own comment; difficulty-mod's
 // src/rac2/discs.h names it too): what Hero_ApproachSpeed eases his actual speed toward each tick.
 inline constexpr std::uint32_t kHeroTargetSpeed = 0x1B0u;
+// His own velocity, f32[3] (x, y, z; z up), a tick's move (OpenRAC's own port source:
+// port/game/rac2/host/play.c, "HERO_VELOCITY (HERO + 0x160u)", "UpdateHeroMotion's velocity").
+// Hero_Update runs the whole tick's physics on it (gravity while airborne, a jump's own rise);
+// nothing here reads the row, only the raw value.
+inline constexpr std::uint32_t kHeroVelocity = 0x160u;
 
 // Item ids with an owned byte (0..55), and the weapon table's records (119).
 inline constexpr std::uint32_t kItems = 56u;
