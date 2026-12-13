@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
-     The item randomizer's page in the launcher (Mods > Item randomizer > Open). Two tabs: what the
-     player has received, the newest first, and the spoiler log of the seed the last game started
-     with. The mod writes both into the page's store (src/paths.h). -->
+     The item randomizer's page in the launcher (Mods > Item randomizer > Open). Three tabs: what the
+     player has received, the newest first, the spoiler log of the seed the last game started with,
+     and that log's playthrough. The mod writes them into the page's store (src/paths.h). -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -19,6 +19,9 @@
         </button>
         <button id="tab-spoiler" class="tab" role="tab" type="button" aria-selected="false" aria-controls="view-spoiler">
           Spoiler
+        </button>
+        <button id="tab-playthrough" class="tab" role="tab" type="button" aria-selected="false" aria-controls="view-playthrough">
+          Playthrough
         </button>
       </nav>
       <div class="bar">
@@ -56,6 +59,16 @@
       </div>
       <p id="spoiler-note" class="empty" hidden></p>
       <div id="spoiler" hidden></div>
+    </main>
+    <main id="view-playthrough" role="tabpanel" aria-labelledby="tab-playthrough" hidden>
+      <div id="play-cover" class="cover">
+        <p>
+          A way through this seed, step by step: each step needs only what the steps before it give.
+        </p>
+        <button id="play-reveal" type="button" class="primary">Show the playthrough</button>
+      </div>
+      <p id="play-note" class="empty" hidden></p>
+      <div id="playthrough" hidden></div>
     </main>
   </body>
 </html>

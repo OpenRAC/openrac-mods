@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The item randomizer's page in the launcher. Two tabs: what the player has received, the newest
-// first, and the spoiler log of the seed the last game started with.
+// The item randomizer's page in the launcher. Three tabs: what the player has received, the newest
+// first, the spoiler log of the seed the last game started with, and the log's playthrough.
 //
 // Received:
 // Each time the mod gives a reward it adds a line to received.txt in its data folder (src/paths.h,
@@ -13,6 +13,10 @@
 // Spoiler: at each start the mod stores {version: 1, seed, text} under "spoiler-<game>", the text
 // null when the spoiler_log setting is off. The page keeps it covered until the player asks to see
 // it (remembered per seed under "spoiler-shown"), and ticks the places that have given their item.
+//
+// Playthrough: the log's last section, in a tab of its own: Ratchet & Clank's "A playthrough",
+// its places under "Sphere N" headings, or Going Commando's "A way through", each place's line
+// "  N. Place: Reward". Covered too (per seed, "playthrough-shown"), its places ticked the same way.
 "use strict";
 
 const PROTOCOL = 1;
@@ -80,7 +84,10 @@ const state = {
   spoiler: undefined, // the stored spoiler: {seed, text}, null for none yet; undefined until read
   spoilerError: null,
   shownSeed: null, // the seed whose spoiler the player chose to see
+  playShownSeed: null, // the seed whose playthrough the player chose to see
 };
+
+const TABS = ["received", "spoiler", "playthrough"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -116,20 +123,85 @@ async function poll() {
  *  a gold bolt", with "* " before a reward that opens the way. */
 const PLACE_LINE = /^ {2}(\S.*?) {2,}(\* )?(\S.*)$/;
 
+/** The heading that starts a log's playthrough: Ratchet & Clank's or Going Commando's. */
+const PLAY_HEAD = /^(A playthrough|A way through)\b/;
+
+/** A spoiler log's text split into what comes before its playthrough and the playthrough. */
+function splitSpoiler(text) {
+  const lines = text.split(/\r?\n/);
+  const at = lines.findIndex((l) => PLAY_HEAD.test(l));
+  return at < 0 ? { main: lines, play: [] } : { main: lines.slice(0, at), play: lines.slice(at) };
+}
+
+/** The playthrough's steps: [{places: [{where, what}]}]. Ratchet & Clank's places come under
+ *  "Sphere N" and read like the log's other places; Going Commando's read "  N. Place: Reward". */
+function playSteps(play) {
+  const steps = [];
+  const byNumber = new Map();
+  let sphere = null;
+  for (const line of play) {
+    if (/^Sphere \d+$/.test(line.trim()) && /^\S/.test(line)) {
+      sphere = { places: [] };
+      steps.push(sphere);
+      continue;
+    }
+    const numbered = /^ +(\d+)\. (.*)$/.exec(line);
+    if (numbered) {
+      const text = numbered[2];
+      const cut = text.lastIndexOf(": ");
+      let step = byNumber.get(numbered[1]);
+      if (!step) {
+        step = { places: [] };
+        byNumber.set(numbered[1], step);
+        steps.push(step);
+      }
+      step.places.push(cut > 0 ? { where: text.slice(0, cut), what: text.slice(cut + 2) } : { where: text, what: "" });
+      continue;
+    }
+    const m = PLACE_LINE.exec(line);
+    if (m && sphere) sphere.places.push({ where: m[1], what: m[3] });
+  }
+  return steps.filter((s) => s.places.length > 0);
+}
+
+/** A place's row: a tick when it has given its item, where, and what. */
+function placeRow(where, what, have, key) {
+  const div = document.createElement("div");
+  div.className = have ? "place got" : "place";
+  const mark = document.createElement("span");
+  mark.className = "mark";
+  mark.textContent = have ? "✓" : "";
+  mark.title = have ? "Received" : "";
+  const w = document.createElement("span");
+  w.className = "where";
+  w.textContent = where;
+  const t = document.createElement("span");
+  t.className = key ? "what key" : "what";
+  t.textContent = what;
+  if (key) t.title = "Opens the way";
+  div.append(mark, w, t);
+  return div;
+}
+
+/** What the spoiler tabs say instead of the log, or null when there is a log to show. */
+function spoilerNote(sp) {
+  if (state.spoilerError) return state.spoilerError;
+  if (sp === null) {
+    return "No spoiler yet. Start a game with the item randomizer on, and its seed's spoiler log shows here.";
+  }
+  if (sp && sp.text === null) {
+    return `The Spoiler log setting is off for seed ${sp.seed}. Turn it on in the mod's settings and start the game again.`;
+  }
+  return null;
+}
+
 function renderSpoiler() {
   const sp = state.spoiler;
   const cover = $("spoiler-cover");
   const note = $("spoiler-note");
   const box = $("spoiler");
   const hide = $("hide");
-  let noteText = state.spoilerError;
-
-  if (!noteText && sp === null) {
-    noteText =
-      "No spoiler yet. Start a game with the item randomizer on, and its seed's spoiler log shows here.";
-  } else if (!noteText && sp && sp.text === null) {
-    noteText = `The Spoiler log setting is off for seed ${sp.seed}. Turn it on in the mod's settings and start the game again.`;
-  }
+  const noteText = spoilerNote(sp);
   const ready = !noteText && sp !== undefined && sp !== null;
   const shown = ready && state.shownSeed === sp.seed;
 
@@ -137,7 +209,7 @@ function renderSpoiler() {
   note.textContent = noteText || "";
   cover.hidden = !ready || shown;
   box.hidden = !shown;
-  hide.hidden = state.tab !== "spoiler" || !shown;
+  if (state.tab === "spoiler") hide.hidden = !shown;
 
   if (state.tab === "spoiler") {
     $("summary").textContent = sp ? `Seed ${sp.seed}` : "";
@@ -159,10 +231,12 @@ function renderSpoiler() {
   }
   box.dataset.signature = signature;
 
-  // Counted once each: the playthrough at the end names the places again.
+  // The playthrough has its own tab. Counted once each, in case a place is named twice.
   const places = new Set();
   const found = new Set();
-  const rows = sp.text.split(/\r?\n/).map((line) => {
+  const { main } = splitSpoiler(sp.text);
+  while (main.length && main[main.length - 1].trim() === "") main.pop();
+  const rows = main.map((line) => {
     const div = document.createElement("div");
     const m = PLACE_LINE.exec(line);
     if (!m) {
@@ -174,34 +248,71 @@ function renderSpoiler() {
     places.add(m[1]);
     const have = got.has(m[1]);
     if (have) found.add(m[1]);
-    div.className = have ? "place got" : "place";
-    const mark = document.createElement("span");
-    mark.className = "mark";
-    mark.textContent = have ? "✓" : "";
-    mark.title = have ? "Received" : "";
-    const where = document.createElement("span");
-    where.className = "where";
-    where.textContent = m[1];
-    const what = document.createElement("span");
-    what.className = m[2] ? "what key" : "what";
-    what.textContent = m[3];
-    if (m[2]) what.title = "Opens the way";
-    div.append(mark, where, what);
-    return div;
+    return placeRow(m[1], m[3], have, Boolean(m[2]));
   });
   box.replaceChildren(...rows);
   box.dataset.summary = `Seed ${sp.seed} · ${found.size} of ${places.size} places found`;
   if (state.tab === "spoiler") $("summary").textContent = box.dataset.summary;
 }
 
+function renderPlaythrough() {
+  const sp = state.spoiler;
+  const on = state.tab === "playthrough";
+  const cover = $("play-cover");
+  const note = $("play-note");
+  const box = $("playthrough");
+  let noteText = spoilerNote(sp);
+  const steps = !noteText && sp ? playSteps(splitSpoiler(sp.text).play) : [];
+  if (!noteText && sp && steps.length === 0) {
+    noteText = `Seed ${sp.seed}'s spoiler log has no playthrough.`;
+  }
+  const ready = !noteText && sp !== undefined && sp !== null;
+  const shown = ready && state.playShownSeed === sp.seed;
+
+  note.hidden = !noteText;
+  note.textContent = noteText || "";
+  cover.hidden = !ready || shown;
+  box.hidden = !shown;
+  if (on) $("hide").hidden = !shown;
+
+  if (on) $("summary").textContent = sp ? `Seed ${sp.seed}` : "";
+  if (!shown) {
+    box.replaceChildren();
+    box.dataset.signature = "";
+    return;
+  }
+
+  const got = new Set(state.entries.filter((e) => e.seed === sp.seed).map((e) => e.where));
+  const places = steps.reduce((n, s) => n + s.places.length, 0);
+  const found = steps.reduce((n, s) => n + s.places.filter((p) => got.has(p.where)).length, 0);
+  box.dataset.summary = `Seed ${sp.seed} · ${steps.length} steps · ${found} of ${places} places found`;
+  if (on) $("summary").textContent = box.dataset.summary;
+  const signature = `${sp.seed}|${sp.text.length}|${got.size}`;
+  if (box.dataset.signature === signature) return;
+  box.dataset.signature = signature;
+
+  const rows = [];
+  steps.forEach((s, i) => {
+    const head = document.createElement("div");
+    head.className = "head";
+    head.textContent = `Step ${i + 1}`;
+    rows.push(head);
+    for (const p of s.places) rows.push(placeRow(p.where, p.what, got.has(p.where), false));
+  });
+  box.replaceChildren(...rows);
+}
+
 function setTab(tab) {
   state.tab = tab;
-  for (const name of ["received", "spoiler"]) {
+  for (const name of TABS) {
     const on = name === tab;
     $(`tab-${name}`).setAttribute("aria-selected", String(on));
     $(`view-${name}`).hidden = !on;
   }
-  $("heading").textContent = tab === "received" ? "Received items" : "Spoiler log";
+  $("heading").textContent =
+    tab === "received" ? "Received items" : tab === "spoiler" ? "Spoiler log" : "Playthrough";
+  $("hide").textContent = tab === "playthrough" ? "Hide playthrough" : "Hide spoiler";
+  if (tab === "received") $("hide").hidden = true;
   $("seed-label").hidden = tab !== "received";
   $("clear").hidden = tab !== "received";
   render();
@@ -297,6 +408,7 @@ function render() {
   $("empty").hidden = Boolean(state.error) || shown.length > 0;
 
   renderSpoiler();
+  renderPlaythrough();
 }
 
 // ---- the controls ----
@@ -319,6 +431,18 @@ $("clear").addEventListener("click", async () => {
 
 $("tab-received").addEventListener("click", () => setTab("received"));
 $("tab-spoiler").addEventListener("click", () => setTab("spoiler"));
+$("tab-playthrough").addEventListener("click", () => setTab("playthrough"));
+
+$("play-reveal").addEventListener("click", async () => {
+  if (!state.spoiler) return;
+  state.playShownSeed = state.spoiler.seed;
+  render();
+  try {
+    await call("storeSet", { key: "playthrough-shown", value: state.playShownSeed });
+  } catch {
+    // Shown for this visit only.
+  }
+});
 
 $("reveal").addEventListener("click", async () => {
   if (!state.spoiler) return;
@@ -332,10 +456,12 @@ $("reveal").addEventListener("click", async () => {
 });
 
 $("hide").addEventListener("click", async () => {
-  state.shownSeed = null;
+  const play = state.tab === "playthrough";
+  if (play) state.playShownSeed = null;
+  else state.shownSeed = null;
   render();
   try {
-    await call("storeSet", { key: "spoiler-shown", value: null });
+    await call("storeSet", { key: play ? "playthrough-shown" : "spoiler-shown", value: null });
   } catch {
     // Hidden for this visit only.
   }
@@ -345,13 +471,14 @@ $("close").addEventListener("click", () => {
   window.parent.postMessage({ openrac: PROTOCOL, id: nextId++, call: "close" }, "*");
 });
 
-/** A controller's buttons: up and down scroll; prev and next change the seed on Received, and go
- *  back to Received from the spoiler. */
+/** A controller's buttons: up and down scroll; prev and next change the seed on Received, and
+ *  move between the tabs after it. */
 function pad(button) {
   if (button === "up" || button === "down") {
     window.scrollBy({ top: button === "up" ? -120 : 120, behavior: "smooth" });
-  } else if (state.tab === "spoiler" && button === "prev") {
-    setTab("received");
+  } else if (state.tab !== "received" && (button === "prev" || button === "next")) {
+    const i = TABS.indexOf(state.tab) + (button === "prev" ? -1 : 1);
+    setTab(TABS[Math.min(i, TABS.length - 1)]);
   } else if (state.tab === "received" && button === "next" && $("seed").selectedIndex === $("seed").options.length - 1) {
     setTab("spoiler");
   } else if (button === "prev" || button === "next") {
@@ -383,6 +510,8 @@ function pad(button) {
   try {
     const seen = await call("storeGet", { key: "spoiler-shown" });
     if (typeof seen === "string") state.shownSeed = seen;
+    const playSeen = await call("storeGet", { key: "playthrough-shown" });
+    if (typeof playSeen === "string") state.playShownSeed = playSeen;
   } catch {
     // Covered.
   }
