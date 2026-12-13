@@ -567,7 +567,7 @@ int main(int argc, char** argv) {
     std::memset(&info, 0, sizeof info);
     info.size = sizeof info;
     query(&info);
-    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.1") == 0);
+    CHECK(std::strcmp(info.id, "cheats") == 0 && std::strcmp(info.version, "0.5.2") == 0);
     g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
     CHECK(g_mem != nullptr);
     g_handle = reinterpret_cast<openrac_mod*>(&info);
@@ -594,9 +594,9 @@ int main(int argc, char** argv) {
         CHECK(hook("rac2.player.take_damage") && hook("rac2.weapon.take_ammo")
               && hook("rac2.bolt.collect"));
         CHECK(g_pause_items.size() == 1 && g_pause_items[0] == "Cheats");
-        CHECK(g_shown.labels.size() == 7 && g_shown.labels[3] == "Weapon experience multiplier"
-              && g_shown.labels[5] == "Refill health");
-        CHECK(g_menu.title == "Cheats" && g_menu.actions.size() == 7);
+        CHECK(g_shown.labels.size() == 8 && g_shown.labels[3] == "Weapon experience multiplier"
+              && g_shown.labels[5] == "Refill health" && g_shown.labels[7] == "Give 50 platinum bolts");
+        CHECK(g_menu.title == "Cheats" && g_menu.actions.size() == 8);
 
         auto damage = reinterpret_cast<DamageFn>(hook("rac2.player.take_damage"));
         auto take = reinterpret_cast<AmmoFn>(hook("rac2.weapon.take_ammo"));
@@ -667,6 +667,11 @@ int main(int argc, char** argv) {
         page_event(OPENRAC_UI_CHOOSE, 6, 0);
         CHECK(g_bolts == 10007);
 
+        // Give platinum bolts button: 50 regular bolts, as Going Commando has none of its own.
+        g_bolts = 3;
+        page_event(OPENRAC_UI_CHOOSE, 7, 0);
+        CHECK(g_bolts == 53);
+
         // Outside a level the buttons, and the weapon exp multiplier, do nothing.
         g_level = -1;
         page_event(OPENRAC_UI_CHOOSE, 4, 0);
@@ -691,6 +696,15 @@ int main(int argc, char** argv) {
         put<int32_t>(disc().hero + kHeroHealth, 3);
         press(6);
         CHECK(health() == 8);
+
+        // Give platinum bolts from the overlay; nothing outside a level.
+        g_bolts = 3;
+        press(8);
+        CHECK(g_bolts == 53);
+        g_level = -1;
+        press(8);
+        CHECK(g_bolts == 53);
+        g_level = 3;
     }
 
     // From the launcher's settings: on from the start.

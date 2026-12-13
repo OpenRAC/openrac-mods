@@ -17,8 +17,10 @@
 //                     weapon up sooner
 //
 // Buttons: refill every owned weapon's ammo to its max (the weapon table's, so it follows the
-// difficulty mod), fill Ratchet's health to his max, and a gift of bolts. Going Commando has no
-// oxygen to run out of, so that cheat is Ratchet & Clank's only.
+// difficulty mod), fill Ratchet's health to his max, a gift of bolts, and a gift of platinum
+// bolts (Going Commando, and this mod, have no platinum bolts of their own; the button adds
+// regular bolts, as the bolts gift does). Going Commando has no oxygen to run out of, so that
+// cheat is Ratchet & Clank's only.
 #include "game.h"
 
 #include <array>
@@ -49,6 +51,7 @@ enum Row : int {
     ROW_REFILL = 4,
     ROW_HEALTH = 5,
     ROW_GIFT = 6,
+    ROW_PLATINUM = 7,
 };
 
 // Where the HUD's line sits: the bottom of the game's 4:3 screen, centred, in the small font.
@@ -182,6 +185,20 @@ void give_bolts() {
     }
 
     trace("gave " + std::to_string(add) + " bolts");
+}
+
+// Going Commando (and this mod) has no platinum bolts of its own: the button adds this many
+// regular bolts, the same way the bolts gift does.
+constexpr int32_t kPlatinumBoltGift = 50;
+
+void give_platinum_bolts() {
+    const int32_t add = cheats::gift_bolts(kPlatinumBoltGift, s_mod->bolts(0));
+
+    if (add > 0) {
+        s_mod->bolts(add);
+    }
+
+    trace("gave " + std::to_string(add) + " platinum bolts");
 }
 
 // Returns the extra to add to a gain of `gained` so it counts `multiplier` times, without taking
@@ -323,6 +340,7 @@ void show_page() {
         openrac::UiItem::button("Refill ammo"),
         openrac::UiItem::button("Refill health"),
         openrac::UiItem::button("Give " + std::to_string(cheats::k_bolt_gift) + " bolts"),
+        openrac::UiItem::button("Give " + std::to_string(kPlatinumBoltGift) + " platinum bolts"),
     };
     s_page.set(content);
 }
@@ -408,6 +426,10 @@ void on_page(const openrac::UiPage&, const openrac::UiEvent& event) {
             give_bolts();
         }
 
+        if (event.item() == ROW_PLATINUM) {
+            give_platinum_bolts();
+        }
+
         s_page.sound(OPENRAC_UI_SOUND_SELECT);
     }
 }
@@ -462,6 +484,7 @@ enum Action : uint32_t {
     ACTION_REFILL = 5,
     ACTION_HEALTH = 6,
     ACTION_GIFT = 7,
+    ACTION_PLATINUM = 8,
 };
 
 bool s_has_menu;
@@ -492,6 +515,8 @@ std::string action_label(uint32_t action) {
             return "Refill health";
         case ACTION_GIFT:
             return "Give " + std::to_string(cheats::k_bolt_gift) + " bolts";
+        case ACTION_PLATINUM:
+            return "Give " + std::to_string(kPlatinumBoltGift) + " platinum bolts";
         default:
             return std::string();
     }
@@ -628,6 +653,12 @@ void take_menu() {
                 }
 
                 break;
+            case ACTION_PLATINUM:
+                if (in_level()) {
+                    give_platinum_bolts();
+                }
+
+                break;
             default:
                 break;
         }
@@ -653,11 +684,11 @@ void add_menu(openrac::Mod& mod) {
     std::vector<std::string> labels;
     std::vector<openrac_developer_menu_item> items;
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_GIFT; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_PLATINUM; ++action) {
         labels.push_back(action_label(action));
     }
 
-    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_GIFT; ++action) {
+    for (uint32_t action = ACTION_INVINCIBLE; action <= ACTION_PLATINUM; ++action) {
         items.push_back({labels[action - 1].c_str(), nullptr, action, nullptr});
     }
 

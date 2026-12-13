@@ -142,6 +142,7 @@ The same Cheats page and OpenRAC menu, on Going Commando's three discs (USA v1.0
 | Refill ammo | Fills every weapon you own to its current version's max (a Mega weapon's own max) |
 | Refill health | Fills Ratchet's health to his max nanotech (not while in a vehicle, nor once he is dead) |
 | Give 10000 bolts | Adds 10,000 bolts |
+| Give 50 platinum bolts | Adds 50 bolts: Going Commando, like Ratchet & Clank, has no platinum bolts of its own |
 
 Going Commando has no oxygen to run out of, so *Infinite oxygen* is Ratchet & Clank's only (its
 setting says `"games": ["rac1"]`), and no weapon experience to speed up, so the weapon experience
