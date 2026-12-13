@@ -119,7 +119,7 @@ those with admin rights on the repository on Forgejo count as maintainers for la
   `OpenRAC/openrac-mods` in the matrix of its `.crow/tick.yaml`.
 - The `index` tag and the `<id>-v*` tags not protected against `openrac-ci`.
 
-- The server admin should set `[ui] FEED_MAX_COMMIT_NUM = 20` in `app.ini`: a push event lists
+- The server admin should set `[ui] FEED_MAX_COMMIT_NUM = 20` in `app.ini` (anything from 10 up): a push event lists
   only that many commits, and Crow's `path` filters on `master` (the index, release requests) read
   them. The merge queue lands up to 10 commits at once; the default is 5.
 
@@ -140,7 +140,6 @@ gets no token and fetches nothing: the clone holds what it needs.
 | `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents and Discussions read and write |
 | `github_read_token` | push, tag, cron, manual | `tools`, `index`, `bot`: a GitHub token with no rights: a classic token with no scope ticked and no expiry, or a fine-grained one with "Public repositories (read-only)". It lifts the API limit. It may reach a batch's code, so give it nothing else |
 | `mod_index_minisign_key`, `mod_index_minisign_password` | push, tag, cron, manual | `index`: the minisign secret key file's text and its password |
-| `discord_webhook_maintainers` | push, tag, cron, manual | `index`: alerts. Any text that is not a Discord webhook turns them off |
 
 No secret is given to pull requests. A merge queue batch is a push: its steps name no secret but
 `github_read_token`. Review changes to `.crow/` before a pull request goes into the queue.

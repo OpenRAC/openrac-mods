@@ -72,8 +72,6 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      DISCORD_WEBHOOK:
-        from_secret: discord_webhook_maintainers
       GITHUB_READ_TOKEN:
         from_secret: github_read_token
     commands:
@@ -95,8 +93,6 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      DISCORD_WEBHOOK:
-        from_secret: discord_webhook_maintainers
     commands:
       - bash .crow/scripts/ci.sh index-fixed
   - name: broken
@@ -106,7 +102,5 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      DISCORD_WEBHOOK:
-        from_secret: discord_webhook_maintainers
     commands:
       - bash .crow/scripts/ci.sh index-broken

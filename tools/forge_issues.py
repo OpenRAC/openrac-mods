@@ -36,7 +36,6 @@ os.environ["BOT_FORGE"] = "1"
 os.environ.setdefault("BOT_NAME", "OpenRAC CI")
 os.environ.setdefault("BOT_EMAIL", "ci@openrac.dev")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import alert  # noqa: E402
 import forge  # noqa: E402
 import forge_gh  # noqa: E402
 import submit_bot as bot  # noqa: E402
@@ -210,10 +209,8 @@ def broken(run_url: str) -> int:
     if found:
         forge.request("POST", forge.repo_path("issues", found[0]["number"], "comments"), body={"body": body})
         return 0
-    made = forge.request("POST", forge.repo_path("issues"), body={
+    forge.request("POST", forge.repo_path("issues"), body={
         "title": "The mod index build failed", "body": body, "labels": forge_gh.label_ids(["index-broken"])})
-    # Only the first failure pings Discord; the hourly retries add to the issue instead.
-    alert.main(["alert", f"The mod list could not be published, and the last good one stays live. {made['html_url']}"])
     return 0
 
 
@@ -222,7 +219,6 @@ def fixed(run_url: str) -> int:
         forge.request("POST", forge.repo_path("issues", issue["number"], "comments"),
                       body={"body": f"Published again: {run_url}"})
         forge.request("PATCH", forge.repo_path("issues", issue["number"]), body={"state": "closed"})
-        alert.main(["alert", f"The mod list is published again. {run_url}"])
     return 0
 
 

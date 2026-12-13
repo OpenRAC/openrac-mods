@@ -788,7 +788,7 @@ class Workflow(unittest.TestCase):
     """The Crow workflows (.crow/*.yaml), read as text: no YAML parser in the standard library."""
 
     SECRETS = {"github_read_token", "forgejo_repo_token", "github_app_id", "github_app_key",
-               "mod_index_minisign_key", "mod_index_minisign_password", "discord_webhook_maintainers"}
+               "mod_index_minisign_key", "mod_index_minisign_password"}
 
     def workflows(self):
         return {p.name: p.read_text() for p in sorted((ROOT / ".crow").glob("*.yaml"))}

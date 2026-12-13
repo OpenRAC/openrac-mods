@@ -261,18 +261,15 @@ older launchers never see.
 |---|---|---|
 | `review` | `"scan"` | `"approve"`: external native versions wait for `approved` on a review issue (`index/approved.json`) |
 | `community` | `false` | new Not checked mods go to `community.json` |
-| `selfMerge` | `true` | a listing PR merges by itself when its author owns the mod's repository |
+| `selfMerge` | `true` | a listing PR merges by itself when its author owns the mod's repository (never on Forgejo: a maintainer merges) |
 | `slimIndex` | `false` | readme and changelogs only in `details-<id>.json` |
 | `picks` | `true` | the weekly picks |
 | `provenanceRequired` | `false` | an external native version must be built by CI |
 
-- The bot is **openrac-bot**, a GitHub App of the organization, installed on this
-  repository only. Its App id and private key are the repository secrets
-  `OPENRAC_BOT_APP_ID` and `OPENRAC_BOT_PRIVATE_KEY`; each job asks it for a
-  one-hour token with only the rights that job needs.
+- The bot runs on Crow CI as the Forgejo user `openrac-ci`. Uploads to GitHub go
+  through OpenRAC's GitHub App. The set-up and secrets are in `.crow/README.md`.
 - If publishing fails, the bot opens an `index-broken` issue (and closes it once a
-  publish works again). With the repository secret `DISCORD_WEBHOOK_MAINTAINERS`
-  (a Discord channel webhook), both are also posted there.
+  publish works again).
 
 The mod's page shows its `README.md`, read at the newest release's tag. A
 README written for developers can leave the page to one written for players:
