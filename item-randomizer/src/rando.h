@@ -210,6 +210,8 @@ typedef struct rando_settings {
     uint8_t legacy_items; /* decoded format-2 seeds retain their original gadget pools */
     uint8_t random_start; /* skip the tutorial and choose a logic-safe first planet */
     uint8_t start_weapons; /* RANDO_START_WEAPONS_*: with keep_start, a random starting weapon */
+    uint8_t rac2_code;     /* Going Commando: the code has its "C" prefix (rac2's R2O_* below) */
+    uint8_t rac2;          /* Going Commando's own settings, R2O_* (rac2/rando2.h) */
 } rando_settings;
 
 /* The "starting_weapons" setting: Vanilla is keep_start 1, Shuffled keep_start 0; the other two
@@ -226,7 +228,7 @@ enum {
 #define RANDO_CODE_FORMAT 2
 /* Ordinary codes are "XXXX-XXXX-XXXX"; random-start codes add the "R:" prefix, random starting
  * weapons "N:" (Non-Broken) or "U:" (Unrestricted), in that order: "R:N:XXXX-XXXX-XXXX". */
-#define RANDO_CODE_SIZE 19
+#define RANDO_CODE_SIZE 23 /* "Cxx:" + "R:" + "N:" + 14 + NUL */
 
 /* The settings' code: format, difficulty, starting gear, pools, seed and a checksum, 60 bits. */
 void rando_encode(const rando_settings* s, char out[RANDO_CODE_SIZE]);

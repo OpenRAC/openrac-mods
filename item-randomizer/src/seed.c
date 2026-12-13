@@ -122,11 +122,23 @@ static uint64_t payload_of(const rando_settings* s) {
            | ((uint64_t)(s->pools & POOL_ALL) << CODE_POOLS_SHIFT) | (s->seed & RANDO_SEED_MASK);
 }
 
+/* Going Commando's settings in the checksum, so a mistyped prefix is no code; nothing for others. */
+static uint64_t rac2_salt(int rac2_code, int rac2) {
+    return rac2_code ? (uint64_t)(0x100 | rac2) << 54 : 0;
+}
+
 /* Writes the settings' code, "XXXX-XXXX-XXXX", into out. */
 void rando_encode(const rando_settings* s, char out[RANDO_CODE_SIZE]) {
     const uint64_t payload = payload_of(s);
-    const uint64_t bits = (payload << CODE_CHECKSUM_BITS) | checksum(payload);
+    const uint64_t bits = (payload << CODE_CHECKSUM_BITS) | checksum(payload ^ rac2_salt(s->rac2_code, s->rac2));
     int o = 0;
+    // Going Commando's seeds: "C", its settings in two characters, ":".
+    if (s->rac2_code) {
+        out[o++] = 'C';
+        out[o++] = k_alphabet[(s->rac2 >> CODE_CHAR_BITS) & CODE_CHAR_MASK];
+        out[o++] = k_alphabet[s->rac2 & CODE_CHAR_MASK];
+        out[o++] = ':';
+    }
     if (s->random_start) { out[o++] = 'R'; out[o++] = ':'; }
     if (s->keep_start && s->start_weapons == RANDO_START_WEAPONS_NON_BROKEN) {
         out[o++] = 'N'; out[o++] = ':';
@@ -174,7 +186,20 @@ static int digit(char c) {
 int rando_decode(const char* text, rando_settings* s) {
     uint64_t bits = 0;
     int random_start = 0;
+    int rac2_code = 0, rac2 = 0;
     while (*text == ' ') ++text;
+    if ((text[0] == 'C' || text[0] == 'c') && text[1] && text[2] && text[3] == ':') {
+        const int hi = digit(text[1]), lo = digit(text[2]);
+        if (hi < 0 || lo < 0) {
+            return 0;
+        }
+        rac2 = (hi << CODE_CHAR_BITS) | lo;
+        if (rac2 & ~0xFF) {
+            return 0;
+        }
+        rac2_code = 1;
+        text += 4;
+    }
     if ((text[0] == 'R' || text[0] == 'r') && text[1] == ':') {
         random_start = 1; text += 2;
     }
@@ -212,7 +237,7 @@ int rando_decode(const char* text, rando_settings* s) {
     const uint64_t payload = bits >> CODE_CHECKSUM_BITS;
 
     // A wrong checksum is a mistyped character; a wrong format is a code of a later mod.
-    if ((uint8_t)(bits & CODE_CHECKSUM_MASK) != checksum(payload)
+    if ((uint8_t)(bits & CODE_CHECKSUM_MASK) != checksum(payload ^ rac2_salt(rac2_code, rac2))
         || (payload >> CODE_FORMAT_SHIFT) < RANDO_CODE_FORMAT
         || (payload >> CODE_FORMAT_SHIFT) > CODE_FORMAT_LAST) {
         return 0;
@@ -232,6 +257,8 @@ int rando_decode(const char* text, rando_settings* s) {
         return 0;
     }
 
+    s->rac2_code = (uint8_t)rac2_code;
+    s->rac2 = (uint8_t)rac2;
     s->random_start = (uint8_t)random_start;
     s->start_weapons = (uint8_t)start_weapons;
     s->difficulty = (uint8_t)difficulty;

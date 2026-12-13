@@ -2,13 +2,17 @@
   "format": 2,
   "id": "item-randomizer",
   "name": "Item randomizer",
-  "version": "2.6.19",
+  "version": "2.7.18",
   "author": "Keros",
-  "description": "Shuffles what the game gives out (Ratchet & Clank, and Going Commando): the gadgets and weapons from NPCs and pickups, the vendor's weapons, the gold bolts and the infobots' coordinates, so each seed is a new route through the game. Every seed can be finished: what you need is only ever placed where you can get it without it. Share a seed's code and a friend plays the same game. Each seed writes a spoiler log to the mod's data folder. A save made with a seed belongs to that seed.",
+  "description": "Shuffles what the game gives out (Ratchet & Clank, and Going Commando): the gadgets and weapons from NPCs and pickups, the vendor's weapons, the gold bolts and the infobots' coordinates (Going Commando: the platinum bolts, both vendors and the spaceship challenges, with the Archipelago world's logic), so each seed is a new route through the game. Every seed can be finished: what you need is only ever placed where you can get it without it. Share a seed's code and a friend plays the same game. Each seed writes a spoiler log to the mod's data folder. A save made with a seed belongs to that seed.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/OpenRAC/openrac-mods/tree/master/item-randomizer",
   "api": "1.14",
   "multiplayer": "gameplay",
+  "tool": {
+    "page": "ui/index.html"
+  },
+  "assets": "ui",
   "games": {
     "rac1": [
       "pal",
@@ -50,6 +54,7 @@
     "rac2.item.give",
     "rac2.item.equip",
     "rac2.moby.dynamo_pickup.update",
+    "rac2.moby.endako_rescue.update",
     "rac2.moby.tractor_beam_seller.update",
     "rac2.moby.box_breaker_pickup.update",
     "rac2.moby.thermanator_seller.update",
@@ -104,7 +109,22 @@
     "rac1.npc.try_dialog",
     "rac1.pickup.start_scene",
     "rac1.gold_case.start_demo",
-    "rac1.gold_bolt.count_unspent"
+    "rac1.gold_bolt.count_unspent",
+    "rac2.collectibles.platinum_count",
+    "rac2.vendor.build_list",
+    "rac2.vendor.price",
+    "rac2.combat.count_kill",
+    "rac2.weapon.level_up",
+    "rac2.item.upgrade",
+    "rac2.save.new_game",
+    "rac2.hero.update_collection_progress",
+    "rac2.moby.hypnomatic_part.update",
+    "rac2.moby.tabora_wrench.update",
+    "rac2.moby.prison_wrench.init",
+    "rac2.moby.prison_plumber.update",
+    "rac2.moby.todano_trader.update",
+    "rac2.moby.item_reward_trigger.update",
+    "rac2.moby.boldan_clock.update"
   ],
   "settings": [
     {
@@ -114,7 +134,7 @@
       "type": "string",
       "default": "",
       "max_length": 32,
-      "description": "A seed code to play a shared game (it carries its settings), or any word. Blank: a random seed, rolled once and kept for your next starts (the log and the spoiler log show its code)."
+      "description": "A seed code to play a shared game (it carries its settings), or any word. Blank: a random seed, rolled once and kept for your next starts (the log and the spoiler log show its code); in Going Commando each new game rolls its own, and a save loaded goes on with its own."
     },
     {
       "key": "difficulty",
@@ -135,7 +155,7 @@
           "name": "Expert"
         }
       ],
-      "description": "Standard: what you need is never behind a very expensive purchase, and each place is expected to be done with the weapons the game suggests there. Relaxed: what you need also comes early in the game, and never behind a purchase you have to save up for. Expert: what you need may be behind any purchase, even the most expensive, and you get by with any weapon."
+      "description": "Standard: what you need is never behind a very expensive purchase, and each place is expected to be done with the weapons the game suggests there. Relaxed: what you need also comes early in the game, and never behind a purchase you have to save up for. Expert: what you need may be behind any purchase, even the most expensive, and you get by with any weapon. Going Commando: Relaxed keeps what you need out of every purchase; Standard out of the RYNO II's and the Zodiac's slots (APRac2's Exclude Very Expensive Items); Expert lets it be anywhere. Its needs are the Archipelago world's with no glitches (RAC2_LOGIC.md)."
     },
     {
       "key": "start_in_new_game_plus",
@@ -160,7 +180,7 @@
       "name": "Shuffle gadgets",
       "type": "bool",
       "default": true,
-      "description": "The gadgets NPCs and pickups give: the Swingshot, the Heli-Pack, the Magneboots, ... Going Commando: the Dynamo, the Swingshot, the Grindboots, Clank's packs, the Thermanator, the Glider, the Gravity Boots, ... Hoverboard, Bolt Grabber and Map-o-Matic are controlled by Shuffle items."
+      "description": "The gadgets NPCs and pickups give: the Swingshot, the Heli-Pack, the Magneboots, ... Going Commando: the Dynamo, the Swingshot, the Grindboots, Clank's packs, the Thermanator, the Glider, the Gravity Boots, ... Ratchet & Clank's Hoverboard, Bolt Grabber and Map-o-Matic are controlled by Shuffle items."
     },
     {
       "key": "shuffle_items",
@@ -168,7 +188,10 @@
       "type": "bool",
       "default": false,
       "multiplayer": "host",
-      "description": "RAC1: shuffle all nine Items-menu entries: Hoverboard, Persuader, Bolt Grabber, Map-o-Matic, Platinum Zoomerator, Raritanium, CodeBot, Premium Nanotech and Ultra Nanotech. When off they stay vanilla. Requires OpenRAC interface 1.16+."
+      "description": "RAC1: shuffle all nine Items-menu entries: Hoverboard, Persuader, Bolt Grabber, Map-o-Matic, Platinum Zoomerator, Raritanium, CodeBot, Premium Nanotech and Ultra Nanotech. When off they stay vanilla. Requires OpenRAC interface 1.16+.",
+      "games": [
+        "rac1"
+      ]
     },
     {
       "key": "shuffle_weapons",
@@ -182,7 +205,10 @@
       "name": "Shuffle the vendor",
       "type": "bool",
       "default": true,
-      "description": "Ratchet & Clank: each weapon the Gadgetron vendor sells is a slot that gives something else when bought, at the slot's price. Going Commando: each weapon the vendor sells comes on sale from another planet."
+      "description": "Each weapon the Gadgetron vendor sells is a slot that gives something else when bought, at the slot's price. Going Commando has Randomize Megacorp Vendor and Randomize Gadgetron Vendor instead.",
+      "games": [
+        "rac1"
+      ]
     },
     {
       "key": "shuffle_gold_bolts",
@@ -305,6 +331,229 @@
         "rac1"
       ],
       "description": "Hold all buttons before the last +, then press the last button to return through this planet’s ship-arrival sequence. Default: hold L1+R1+L2+R2, press Start. Use Off to disable. Buttons: L1, R1, L2, R2, L3, R3, Start, Select, Up, Down, Left, Right, Triangle, Circle, Cross, Square. Gameplay only; unavailable while playing as Clank."
+    },
+    {
+      "key": "rac2_starting_weapons",
+      "name": "Starting weapons",
+      "type": "choice",
+      "default": "vanilla",
+      "multiplayer": "host",
+      "choices": [
+        {
+          "value": "vanilla",
+          "name": "Vanilla"
+        },
+        {
+          "value": "balanced",
+          "name": "Balanced"
+        },
+        {
+          "value": "non_broken",
+          "name": "Non-Broken"
+        },
+        {
+          "value": "unrestricted",
+          "name": "Unrestricted"
+        }
+      ],
+      "description": "Going Commando: the two weapons a new game starts with. Vanilla: the Lancer and the Gravity Bomb. Balanced: two random weapons that are about as strong. Non-Broken: two random weapons besides the RYNO II and the Zodiac. Unrestricted: any two level-1 weapons. Where a starting weapon is shuffled, the Lancer or the Gravity Bomb takes its place. In the seed code.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "shuffle_platinum_bolts",
+      "name": "Shuffle platinum bolts",
+      "type": "bool",
+      "default": true,
+      "description": "Going Commando: the 40 platinum bolts join the pool. A platinum bolt's place may hold anything, and the platinum bolts you can spend (Slim Cognito's mods) are those you have found as rewards. Needs an OpenRAC with the hook point rac2.collectibles.platinum_count (the dev launcher for now). In the seed code.",
+      "games": [
+        "rac2"
+      ],
+      "multiplayer": "host"
+    },
+    {
+      "key": "platinum_bolt_progression",
+      "name": "Mandatory items on platinum bolts",
+      "type": "bool",
+      "default": true,
+      "description": "Going Commando, with Shuffle platinum bolts: a platinum bolt's place may hold an item you need to go on. Off: they hold only weapons, platinum bolts and bolt packs. In the seed code.",
+      "games": [
+        "rac2"
+      ],
+      "multiplayer": "host"
+    },
+    {
+      "key": "randomize_megacorp_vendor",
+      "name": "Randomize Megacorp Vendor",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: each weapon the Megacorp vendor sells is a slot that gives something else when bought; new slots come as you reach more planets. The slots for sale are listed first, then ammunition. Needs OpenRAC's vendor hook points (the dev launcher for now). In the seed code.",
+      "games": [
+        "rac2"
+      ],
+      "multiplayer": "host"
+    },
+    {
+      "key": "randomize_gadgetron_vendor",
+      "name": "Randomize Gadgetron Vendor",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: each weapon the Gadgetron vendor on Barlow sells is a slot that gives something else when bought. Needs OpenRAC's vendor hook points (the dev launcher for now). In the seed code.",
+      "games": [
+        "rac2"
+      ],
+      "multiplayer": "host"
+    },
+    {
+      "key": "rac2_show_rewards",
+      "multiplayer": "own",
+      "name": "Show what places give",
+      "type": "bool",
+      "default": true,
+      "description": "Going Commando: the game names what a shuffled place gives where it names the item it sells or pays: the vendors' slots, the NPCs' sales and trades, the spaceship challenges, the first hoverbike races, the arenas, the Giant Clank pads, the Jamming Array, Dobbo's Facility Terminal and Notak's worker bots. Off: the game's own words, and a reward is a surprise. Needs the hook point rac2.text.by_id.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "boldan_nanotech_any_hour",
+      "multiplayer": "own",
+      "name": "Boldan Nanotech at any hour",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: the Nanotech Boost by Boldan's clock tower, which the game shows only on an even-numbered hour of the console's clock, can be collected at any hour (the boldan-nanotech mod's). The clock keeps its own time, hands and chimes.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "extra_spaceship_challenge_locations",
+      "name": "Extra Spaceship Challenge Locations",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: every spaceship challenge gives a reward the first time you win it, not only the first one and the race. In the seed code.",
+      "games": [
+        "rac2"
+      ],
+      "multiplayer": "host"
+    },
+    {
+      "key": "shuffle_coordinates",
+      "name": "Shuffle coordinates",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: every planet's coordinates join the pool, and the places that give coordinates in the game give something else. A new game starts at Slim Cognito's Ship Shack (the tutorial skipped) with the coordinates of three random planets of Oozla, Maktar Nebula, Endako, Feltzin System, Notak and Todano. Needs the hook point rac2.planet.unlock and mod save data (1.16). In the seed code.",
+      "games": [
+        "rac2"
+      ],
+      "multiplayer": "host"
+    },
+    {
+      "key": "start_at_ship_shack",
+      "name": "Start at the Ship Shack",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: a new game skips the tutorial and starts at Slim Cognito's Ship Shack, with the tutorial's weapons and Oozla on the ship's map. A game that plays the tutorial anyway is sent to the Ship Shack after it. Always on with Shuffle coordinates, which gives the starting planets instead of Oozla. Needs the hook point rac2.planet.unlock; without it this is off.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "skip_wupash_nebula",
+      "name": "Skip Wupash Nebula",
+      "type": "bool",
+      "default": true,
+      "description": "Going Commando: skip the Wupash Nebula ship section on the first trip to the Maktar Nebula.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "enable_bolt_multiplier",
+      "name": "Enable Bolt Multiplier",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: the bolt multiplier works without New Game+. Needs the hook point rac2.combat.count_kill (the dev launcher for now).",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "no_revisit_reward_change",
+      "name": "Remove Revisit Rewards Change",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: enemies give the same bolts and experience when you come back to a planet. The full change needs OpenRAC mod API 1.40 (the dev launcher for now).",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "no_kill_reward_degradation",
+      "name": "Remove Kill Rewards Degradation",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: an enemy kind's bolts and experience do not drop each time you kill one.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "free_challenge_selection",
+      "name": "Free Challenge Selection",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: every hoverbike and spaceship challenge can be chosen right away. Needs OpenRAC mod API 1.40 (the dev launcher for now).",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "nanotech_xp_multiplier",
+      "name": "Nanotech XP Multiplier",
+      "type": "int",
+      "default": 100,
+      "min": 20,
+      "max": 600,
+      "games": [
+        "rac2"
+      ],
+      "description": "Going Commando: the experience for nanotech levels, in percent."
+    },
+    {
+      "key": "weapon_xp_multiplier",
+      "name": "Weapon XP Multiplier",
+      "type": "int",
+      "default": 100,
+      "min": 30,
+      "max": 600,
+      "games": [
+        "rac2"
+      ],
+      "description": "Going Commando: the experience for weapon levels, in percent."
+    },
+    {
+      "key": "extend_weapon_progression",
+      "name": "Extended Weapon Progression",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: every weapon tier can be had with experience: level-2 weapons upgrade to level 3, then level 4, as in New Game+. Needs the hook point rac2.weapon.level_up (the dev launcher for now).",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
+      "key": "ship_shack_buttons",
+      "name": "Ship Shack buttons",
+      "type": "string",
+      "default": "L1+R1+L2+R2+Start",
+      "max_length": 128,
+      "multiplayer": "own",
+      "games": [
+        "rac2"
+      ],
+      "description": "Going Commando: hold all buttons before the last +, then press the last button to fly to Slim Cognito's Ship Shack. Default: hold L1+R1+L2+R2, press Start. Use Off to turn it off. Buttons: L1, R1, L2, R2, L3, R3, Start, Select, Up, Down, Left, Right, Triangle, Circle, Cross, Square. Gameplay only."
     }
   ]
 }

@@ -43,6 +43,8 @@ int rando_settings_of(
                          | (o->npc_infobots && o->planets ? POOL_NPC_INFOBOTS : 0)
                          | (o->items ? POOL_ITEMS : 0));
     s->legacy_items = 0;
+    s->rac2_code = 0;
+    s->rac2 = 0;
     s->random_start = (uint8_t)(o->random_start != 0);
     s->keep_start = (uint8_t)(o->keep_start != 0);
     s->start_weapons = RANDO_START_WEAPONS_NONE;

@@ -879,6 +879,13 @@ static void put_reward(rando_reward r, int32_t equip) {
     }
 }
 
+/* Adds a find to received.txt in the data folder, and its end to the store of the mod's page in the
+ * launcher (ui/), which shows the newest first. A folder that cannot be written loses the line,
+ * nothing more. */
+static void note_received(const char* where, const char* what) {
+    rando_note_received(RANDO_RECEIVED_FILE, RANDO_RECEIVED_STORE, s_code, where, what);
+}
+
 /* Gives location's reward, with its banner to come. mark: an item whose obtained byte is then set
  * (the location's own, when it is GiveItem's), or -1. */
 static void give_reward(int location, int32_t equip, int mark) {
@@ -906,6 +913,7 @@ static void give_reward(int location, int32_t equip, int mark) {
     rando_reward_name(r, what, sizeof what);
     snprintf(line, sizeof line, "%s gave %s", rando_locations[location].name, what);
     log_line(OPENRAC_LOG_INFO, line);
+    note_received(rando_locations[location].name, what);
 }
 
 static int menu_mode(void) {
@@ -2028,10 +2036,17 @@ static void write_files(int source) {
         rando_write_file(path, line, strlen(line));
     }
 
-    // The spoiler log is a setting; the log line says where it went when it was written whole.
-    if (s_api->setting_bool(s_mod, "spoiler_log")) {
-        static char text[SPOILER_SIZE];
-        const size_t need = rando_spoiler(&s_plan, MOD_VERSION, text, sizeof text);
+    // The spoiler log is a setting; the log line says where it went when it was written whole. The
+    // mod's page in the launcher shows it from its store, or says the setting is off.
+    static char text[SPOILER_SIZE];
+    const int spoil = s_api->setting_bool(s_mod, "spoiler_log");
+    const size_t need = spoil ? rando_spoiler(&s_plan, MOD_VERSION, text, sizeof text) : 0;
+    char store[PATH_SIZE];
+    if (rando_store_dir(store, sizeof store) == 0) {
+        rando_join(path, sizeof path, store, RANDO_SPOILER_STORE_RAC1);
+        rando_write_spoiler_store(path, s_code, spoil ? text : NULL);
+    }
+    if (spoil) {
         char name[64];
         snprintf(name, sizeof name, "spoiler-%s.txt", s_code);
         // A code's prefixes (R:, N:, U:) end in a colon, which Windows file names cannot hold.
@@ -2257,6 +2272,13 @@ int rac1_mod_load(const openrac_api* api, openrac_mod* mod) {
     rando_settings settings;
     const int source =
         rando_settings_of(&options, have_remembered ? remembered : NULL, fresh_seed(), &settings);
+
+    // A Going Commando code ("C" prefix) carries that game's settings, none of this one's.
+    if (settings.rac2_code) {
+        api->fail(mod, "This seed code is a Going Commando code (it starts with C): use it in "
+                       "Going Commando, or clear the Seed setting.");
+        return 1;
+    }
 
     if ((settings.random_start || (settings.pools & (POOL_GOLD_WEAPONS | POOL_NPC_INFOBOTS | POOL_ITEMS)))
         && !reward_save_host(api)) {
