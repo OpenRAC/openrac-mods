@@ -11,9 +11,7 @@ plan writes the releases of this pipeline to FILE (JSON, default .crow-out/relea
 them. One release per mod: tag <id>-v<version> on the commit. A release comes from:
 
 - a tag <id>-v<version> pushed to Forgejo, on a commit of master whose manifest has that version;
-- a manual run with RELEASE=<id>[,<id>...] on master: each mod's version from its manifest;
-- a push to master that adds or changes .crow/mod-releases/<id>.json ({"version": "X.Y.Z"}) to the
-  version the manifest has, whose tag does not exist yet.
+- a manual run with RELEASE=<id>[,<id>...] on master: each mod's version from its manifest.
 
 DRY_RUN=true checks and builds everything, and uploads nothing. A version that is not newer than
 the mod's last tag is refused (ALLOW_OLDER=true allows it). A tag already on another commit is
@@ -40,7 +38,6 @@ TAG_RE = re.compile(rf"^([a-z0-9]+(?:-[a-z0-9]+)*)-v({SEMVER})$")
 ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # The systems every native mod is built for (.crow/build.yaml): one archive each.
 SYSTEMS = ("windows-x86_64", "linux-x86_64", "macos-arm64", "macos-x86_64", "android-arm64")
-REQUESTS = ROOT / ".crow" / "mod-releases"
 
 
 class ReleaseError(Exception):
@@ -166,13 +163,6 @@ def plan(env: dict[str, str]) -> dict:
         for name in env["RELEASE"].replace(" ", "").split(","):
             if name:
                 wanted.append(find_mod(name, known))
-    elif event == "push" and branch == "master":
-        for request in sorted(REQUESTS.glob("*.json")):
-            mod = find_mod(request.stem, known)
-            version = json.loads(request.read_text(encoding="utf-8"))["version"]
-            # A later manifest version needs its own request; a released one is done.
-            if version == mod["version"] and f"{mod['id']}-v{version}" not in have:
-                wanted.append(mod)
     releases = []
     for mod in {m["id"]: m for m in wanted}.values():
         releases.append(check(mod, sha, have, allow_older))

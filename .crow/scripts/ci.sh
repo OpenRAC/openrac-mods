@@ -15,7 +15,7 @@
 #
 # What starts a run (pull requests run nothing; .crow/README.md):
 #   push to queue/master  a merge queue batch: the checks its change needs
-#   push to master        a release asked for in .crow/mod-releases/, and the index
+#   push to master        the index
 #   tag <id>-v<version>   that mod's release
 #   cron "hourly"         the listing bot, then the index
 #   manual                ONLY, RELEASE, DRY_RUN, INDEX, BOT, ISSUE
@@ -92,7 +92,7 @@ PY
 
 releasing() { [ -s "$out/release.json" ] && [ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["releases"]))' "$out/release.json")" -gt 0 ]; }
 dry_run() { [ "${DRY_RUN:-false}" = true ]; }
-release_pipeline() { [ "$event" = tag ] || [ -n "${RELEASE:-}" ] || { [ "$event" = push ] && [ "$branch" = master ]; }; }
+release_pipeline() { [ "$event" = tag ] || [ -n "${RELEASE:-}" ]; }
 
 # --- checks ---
 

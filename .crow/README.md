@@ -13,7 +13,7 @@ versions `pixi.lock` pins (`setup_pixi` in `scripts/lib.sh`).
 |---|---|
 | Pull request | Nothing |
 | Merge queue batch (push to `queue/master`) | The checks the change needs: `lint`, `tools`, `build`, `scripts`, `apworld` |
-| Push to `master` | `index` if a listing changed; a release if `.crow/mod-releases/` asks for one |
+| Push to `master` | `index` |
 | Tag `<id>-v<version>` | That mod's release, then `index`. A tag CI pushed itself runs nothing |
 | Cron `hourly` | `bot`, then `index` |
 | Manual run | See the variables below |
@@ -44,19 +44,17 @@ checks it. Linux arm64 and Windows arm64 are not built.
 
 A batch runs only what its change can affect. `ci.sh` compares the batch with the `master` commit
 it starts from; a check that is not needed ends green with "not needed". The workflows have no
-`path` filter for batches: Forgejo's push event lists only a few of a push's commits.
+`path` filters: Forgejo's push event lists only a few of a push's commits.
 
 ## Releasing a mod
 
 A release is one mod at one version: the tag `<id>-v<version>` on a commit of `master`. Bump the
 version in the mod's `openrac-mod.json` once after its last release, in the pull request.
 
-Three ways to start one:
+Two ways to start one:
 
 1. Crow: **Run pipeline** on `master` with `RELEASE=<id>`. Try it first with `DRY_RUN=true`.
 2. Push the tag `<id>-v<version>` to Forgejo. The manifest on that commit must have that version.
-3. Merge a file `.crow/mod-releases/<id>.json` with `{"version": "X.Y.Z"}` (the version in the
-   manifest). Its push to `master` releases it, once.
 
 What happens:
 
@@ -118,10 +116,6 @@ those with admin rights on the repository on Forgejo count as maintainers for la
   merged). The merge queue (`OpenRAC/merge-queue`) needs
   `OpenRAC/openrac-mods` in the matrix of its `.crow/tick.yaml`.
 - The `index` tag and the `<id>-v*` tags not protected against `openrac-ci`.
-
-- The merge queue lands at most 5 pull requests at once here (`MQ_BATCH_MAX` in its
-  `.crow/tick.yaml`): Forgejo's push event lists only 5 commits, and Crow's `path` filters on
-  `master` (the index, release requests) read that list.
 
 The OpenRAC organization is for signed-in users only, so every step that reads Forgejo after the
 clone uses `forgejo_repo_token` (in an HTTP header, never in a URL or the git config). A batch

@@ -426,13 +426,10 @@ preferences; they do not change the seed, item pool, prices or rewards.
 
 ### Release publishing
 
-A version requested in `.crow/mod-releases/` (here **2.6.0**) is published by the
-push of that request to `master` (Crow CI, `.crow/release.yaml`): `item-randomizer-v2.6.0` with the mod archives and
-checksums. The launcher index is then refreshed.
-Pull requests do not publish releases. The request in `.crow/mod-releases/`
-stays pending until a release publishes its version tag; a manual Crow run with
-`RELEASE=item-randomizer` publishes it too.
-Later builds skip that tag; a newer version needs a new release request.
+A maintainer publishes a version with a manual Crow run on `master` with
+`RELEASE=item-randomizer` (`.crow/README.md`): `item-randomizer-v<version>` with the mod archives,
+checksums. The launcher index is then refreshed. Pull requests do not
+publish releases.
 
 ### RAC1 Items menu pool
 

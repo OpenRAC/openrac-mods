@@ -1,7 +1,6 @@
 # Every native mod built, tested and packaged on each system: a merge queue batch that changes
-# one, or a manual run. A release (a tag <id>-v<version>, RELEASE=<id> on master, or a release
-# request in .crow/mod-releases/) builds only its mods and uploads each system's archive to the
-# draft release on GitHub. .crow/scripts/ci.sh build SYSTEM.
+# one, or a manual run. A release (a tag <id>-v<version>, or RELEASE=<id> on master) builds only
+# its mods and uploads each system's archive to the draft release on GitHub. .crow/scripts/ci.sh build SYSTEM.
 labels:
   platform: ${PLATFORM}
   backend: ${BACKEND}
@@ -9,9 +8,6 @@ labels:
 when:
   - event: push
     branch: queue/master
-  - event: push
-    branch: master
-    path: ".crow/mod-releases/**"
   # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
   - event: tag
     ref: refs/tags/*-v*
@@ -70,8 +66,6 @@ steps:
     image: ${IMAGE}
     when:
       - event: [tag]
-      - event: push
-        branch: master
       - event: manual
         evaluate: '(RELEASE ?? "") != ""'
     environment:

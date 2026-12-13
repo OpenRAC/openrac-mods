@@ -6,9 +6,6 @@ labels:
   platform: linux/amd64
 
 when:
-  - event: push
-    branch: master
-    path: ".crow/mod-releases/**"
   # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
   - event: tag
     ref: refs/tags/*-v*

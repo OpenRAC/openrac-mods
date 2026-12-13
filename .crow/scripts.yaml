@@ -6,9 +6,6 @@ labels:
 when:
   - event: push
     branch: queue/master
-  - event: push
-    branch: master
-    path: ".crow/mod-releases/**"
   # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
   - event: tag
     ref: refs/tags/*-v*
@@ -30,8 +27,6 @@ steps:
     image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     when:
       - event: [tag]
-      - event: push
-        branch: master
       - event: manual
         evaluate: '(RELEASE ?? "") != ""'
     environment:

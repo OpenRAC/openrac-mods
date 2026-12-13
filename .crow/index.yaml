@@ -2,8 +2,8 @@
 # with no network (tools/media.py), signed with minisign and published on the `index`
 # pre-release on GitHub (tools/publish_index.py), then the review and held issues on Forgejo and
 # the GitHub Discussions. A failure keeps the last good index live and opens or adds to the
-# index-broken issue. Every hour (cron "hourly"), after a push to master that changes a listing, after
-# a release, and on a manual run with INDEX=true. Always from master's newest commit.
+# index-broken issue. Every hour (cron "hourly"), after each push to master, after a release, and on
+# a manual run with INDEX=true. Always from master's newest commit.
 labels:
   platform: linux/amd64
 
@@ -12,15 +12,6 @@ when:
     cron: hourly
   - event: push
     branch: master
-    path:
-      - "index/**"
-      - "trust/**"
-      - "tools/**"
-      - "*/openrac-mod.json"
-      - "*/listing.json"
-      - "*/README.md"
-      - ".crow/index.yaml"
-      - ".crow/mod-releases/**"
   # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
   - event: tag
     ref: refs/tags/*-v*
