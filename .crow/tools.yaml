@@ -6,14 +6,8 @@ labels:
 when:
   - event: push
     branch: queue/master
-    path:
-      - "index/**"
-      - "tools/**"
-      - "trust/**"
-      - "pixi.*"
-      - ".crow/tools.yaml"
   - event: manual
-    evaluate: '(RELEASE ?? "") == "" \&\& (INDEX ?? "false") != "true" \&\& (BOT ?? "false") != "true" \&\& ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ","))'
+    evaluate: '(RELEASE ?? "") == "" && (INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && (ISSUE ?? "") == "" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ","))'
 
 steps:
   - name: tools

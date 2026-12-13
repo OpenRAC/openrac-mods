@@ -38,26 +38,37 @@ forge_repo() { echo "${CI_FORGE_URL:-https://git.openrac.dev}/${CI_REPO:-OpenRAC
 # Whether this run is a merge queue batch.
 batch() { [ "$event" = push ] && [[ $branch == queue/* ]]; }
 
-# The files a batch changes against master: the merge queue's merges sit on master's tip. If
-# master moved on since, the list holds more, never less. The repository is public: no sign-in.
+# The master commit a batch starts from: the merge queue puts one merge per pull request on it.
+# The clone has the whole history, so nothing is fetched (a step has no sign-in after the clone).
+batch_base() {
+    local sha=HEAD
+    while git log -1 --format=%s "$sha" | grep -Eq "^Merge pull request '.*' \(#[0-9]+\) from .+ into master$" \
+        && git rev-parse -q --verify "$sha^2" > /dev/null; do
+        sha=$(git rev-parse "$sha^1")
+    done
+    git rev-parse "$sha"
+}
+
+# The files a batch changes against master.
 changed_files() {
-    [ -f "$out/changed.txt" ] || {
-        retry git fetch -q --depth=1 "$(forge_repo)" +refs/heads/master:refs/remotes/origin/master
-        git diff --name-only refs/remotes/origin/master HEAD > "$out/changed.txt"
-    }
+    if [ ! -f "$out/changed.txt" ]; then
+        git diff --name-only "$(batch_base)" HEAD > "$out/changed.tmp"
+        mv "$out/changed.tmp" "$out/changed.txt"
+    fi
     cat "$out/changed.txt"
 }
 
-# Whether a batch touches any of the paths (shell patterns).
+# Whether a batch touches any of the paths (shell patterns). Needs git: call it after setup_pixi.
 touches() {
     batch || return 0
-    local file pattern
+    local files file pattern
+    files=$(changed_files) || { echo "could not list the batch's changes" >&2; exit 1; }
     while IFS= read -r file; do
         for pattern in "$@"; do
             # shellcheck disable=SC2053
             [[ $file == $pattern ]] && return 0
         done
-    done < <(changed_files)
+    done <<< "$files"
     return 1
 }
 
@@ -87,6 +98,7 @@ release_pipeline() { [ "$event" = tag ] || [ -n "${RELEASE:-}" ] || { [ "$event"
 
 job_lint() {
     setup_pixi
+    touches '.crow/*' '*/openrac-mod.json' 'CMakeLists.txt' || { say "nothing to lint changed: not needed"; return 0; }
     say "shellcheck"
     shellcheck -x .crow/scripts/*.sh
     say "every native mod is in CMakeLists.txt"
@@ -106,6 +118,8 @@ job_lint() {
 
 job_tools() {
     setup_pixi index
+    touches 'index/*' 'tools/*' 'trust/*' 'pixi.*' '.crow/tools.yaml' '.crow/scripts/*' \
+        || { say "no index tool changed: not needed"; return 0; }
     say "unit tests"
     python3 -m unittest discover -s tools/tests
     say "the fixture index, offline"
@@ -187,6 +201,8 @@ upload_system() {
 
 job_build() {
     local system=$arg folders=""
+    # Android has its own tools (pixi.toml); every other system the default ones.
+    if [ "$system" = android_arm64 ]; then setup_pixi android; else setup_pixi; fi
     if release_pipeline; then
         release_plan
         releasing || { say "no release in this run"; return 0; }
@@ -201,13 +217,11 @@ job_build() {
     rm -rf dist build-*
     case $system in
         linux_x86_64)
-            setup_pixi
             SDK=$(sdk_dir)
             build_platform linux-x86_64 build-linux true "$folders"
             check_linux_floor build-linux
             ;;
         android_arm64)
-            setup_pixi android
             setup_android_sdk
             SDK=$(sdk_dir)
             # The NDK's compiler; nothing of the Linux one.
@@ -217,14 +231,12 @@ job_build() {
                 -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28
             ;;
         windows_x86_64)
-            setup_pixi
             setup_system_compiler
             msvc_environment
             SDK=$(sdk_dir)
             build_platform windows-x86_64 build-windows true "$folders" -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
             ;;
         macos)
-            setup_pixi
             setup_system_compiler
             SDK=$(sdk_dir)
             # Apple's own compilers, for both kinds of Mac, from this Apple silicon machine.
@@ -270,14 +282,14 @@ job_scripts() {
 # folder, inside Archipelago at a fixed version, and 100 seeds generated with random options.
 job_apworld() {
     local python=$arg archipelago=0.6.8 commit=
+    setup_pixi "ap$python"
     if release_pipeline; then
         release_plan
         grep -q '"id": "archipelago"' "$out/release.json" || { say "no Archipelago release in this run"; return 0; }
-    elif ! touches 'archipelago/*' 'item-randomizer/src/*' '.crow/apworld.yaml' 'pixi.*'; then
+    elif ! touches 'archipelago/*' 'item-randomizer/src/*' '.crow/apworld.yaml' '.crow/scripts/*' 'pixi.*'; then
         say "the Archipelago world did not change: not needed"
         return 0
     fi
-    setup_pixi "ap$python"
     rm -rf dist ap players seeds && mkdir -p dist players seeds
     say "pack"
     python archipelago/tools/pack_apworld.py archipelago/apworld/rac1 dist/rac1.apworld
@@ -319,10 +331,10 @@ job_apworld() {
 tag_both() {
     local tag=$1 sha=$2 repo there
     repo=$(forge_repo)
-    there=$(git ls-remote "$repo" "refs/tags/$tag" | cut -f1)
+    there=$(forge git ls-remote "$repo" "refs/tags/$tag" | cut -f1)
     if [ -z "$there" ]; then
         forge git push -q "$repo" "$sha:refs/tags/$tag"
-    elif [ "$there" != "$sha" ] && [ "$(git ls-remote "$repo" "refs/tags/$tag^{}" | cut -f1)" != "$sha" ]; then
+    elif [ "$there" != "$sha" ] && [ "$(forge git ls-remote "$repo" "refs/tags/$tag^{}" | cut -f1)" != "$sha" ]; then
         echo "$tag is on $there already, not on $sha" >&2; exit 1
     fi
     forge mirror-sync
@@ -396,9 +408,10 @@ for r in json.load(open(sys.argv[1]))["releases"]:
 job_index_build() {
     setup_pixi index
     say "master's newest commit"
-    retry git fetch -q --depth=1 "$(forge_repo)" +refs/heads/master:refs/remotes/origin/master
+    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
+    retry forge git fetch -q --depth=1 "$(forge_repo)" +refs/heads/master:refs/remotes/origin/master
     git checkout -q -f --detach refs/remotes/origin/master
-    git log -1 --format='%h %s' 
+    git log -1 --format='%h %s'
     say "unit tests"
     python3 -m unittest discover -s tools/tests
     say "build the index"
@@ -430,6 +443,7 @@ job_index_issues() {
     setup_pixi index
     : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     export BOT_FORGE=1
+    export GITHUB_TOKEN=${GITHUB_READ_TOKEN:-}
     python3 tools/submit_bot.py review --file out/review.json
     python3 tools/submit_bot.py held --file out/held.json
 }

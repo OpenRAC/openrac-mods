@@ -6,12 +6,8 @@ labels:
 when:
   - event: push
     branch: queue/master
-    path:
-      - ".crow/**"
-      - "*/openrac-mod.json"
-      - "CMakeLists.txt"
   - event: manual
-    evaluate: '(RELEASE ?? "") == "" \&\& (INDEX ?? "false") != "true" \&\& (BOT ?? "false") != "true" \&\& ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ","))'
+    evaluate: '(RELEASE ?? "") == "" && (INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && (ISSUE ?? "") == "" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ","))'
 
 steps:
   - name: lint

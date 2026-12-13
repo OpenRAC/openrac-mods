@@ -9,8 +9,10 @@ when:
   - event: push
     branch: master
     path: ".crow/mod-releases/**"
+  # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
   - event: tag
     ref: refs/tags/*-v*
+    evaluate: 'CI_PIPELINE_AUTHOR != "openrac-ci"'
   - event: manual
     evaluate: '(RELEASE ?? "") != ""'
 

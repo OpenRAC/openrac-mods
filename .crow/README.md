@@ -14,7 +14,7 @@ versions `pixi.lock` pins (`setup_pixi` in `scripts/lib.sh`).
 | Pull request | Nothing |
 | Merge queue batch (push to `queue/master`) | The checks the change needs: `lint`, `tools`, `build`, `scripts`, `apworld` |
 | Push to `master` | `index` if a listing changed; a release if `.crow/mod-releases/` asks for one |
-| Tag `<id>-v<version>` | That mod's release, then `index` |
+| Tag `<id>-v<version>` | That mod's release, then `index`. A tag CI pushed itself runs nothing |
 | Cron `hourly` | `bot`, then `index` |
 | Manual run | See the variables below |
 
@@ -42,8 +42,9 @@ Manual run variables:
 A Linux library may need only glibc 2.35 and the libstdc++ of GCC 12 (Ubuntu 22.04). The build
 checks it. Linux arm64 and Windows arm64 are not built.
 
-A batch runs only what its change can affect. A check that is not needed ends green with "not
-needed".
+A batch runs only what its change can affect. `ci.sh` compares the batch with the `master` commit
+it starts from; a check that is not needed ends green with "not needed". The workflows have no
+`path` filter for batches: Forgejo's push event lists only a few of a push's commits.
 
 ## Releasing a mod
 
@@ -113,9 +114,18 @@ those with admin rights on the repository on Forgejo count as maintainers for la
   in `app.ini` first; until then the switch in the settings does nothing.
 - The push mirror to GitHub with "sync when commits are pushed".
 - `master` protected: push allowed for `openrac-ci`, required status `queue`, apply to
-  administrators. "Autodetect manual merge" on. The merge queue (`OpenRAC/merge-queue`) needs
+  administrators. "Allow manual merge" on (the queue squashes each pull request and marks it
+  merged). The merge queue (`OpenRAC/merge-queue`) needs
   `OpenRAC/openrac-mods` in the matrix of its `.crow/tick.yaml`.
 - The `index` tag and the `<id>-v*` tags not protected against `openrac-ci`.
+
+- The server admin should set `[ui] FEED_MAX_COMMIT_NUM = 20` in `app.ini`: a push event lists
+  only that many commits, and Crow's `path` filters on `master` (the index, release requests) read
+  them. The merge queue lands up to 10 commits at once; the default is 5.
+
+The OpenRAC organization is for signed-in users only, so every step that reads Forgejo after the
+clone uses `forgejo_repo_token` (in an HTTP header, never in a URL or the git config). A batch
+gets no token and fetches nothing: the clone holds what it needs.
 
 ### Crow
 
@@ -126,7 +136,7 @@ those with admin rights on the repository on Forgejo count as maintainers for la
 
 | Secret | Events | Used by |
 |---|---|---|
-| `forgejo_repo_token` (organization) | push, tag, cron, manual | `release`, `index`, `bot`: the `openrac-ci` bot's token (repository and issue read and write, user read) |
+| `forgejo_repo_token` (organization) | push, tag, cron, manual | releases (also the builds' release step), `index`, `bot`: the `openrac-ci` bot's token (repository and issue read and write, user read) |
 | `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents and Discussions read and write |
 | `github_read_token` | push, tag, cron, manual | `tools`, `index`, `bot`: a GitHub token with no rights: a classic token with no scope ticked and no expiry, or a fine-grained one with "Public repositories (read-only)". It lifts the API limit. It may reach a batch's code, so give it nothing else |
 | `mod_index_minisign_key`, `mod_index_minisign_password` | push, tag, cron, manual | `index`: the minisign secret key file's text and its password |

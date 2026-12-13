@@ -7,18 +7,14 @@ labels:
 when:
   - event: push
     branch: queue/master
-    path:
-      - "archipelago/**"
-      - "item-randomizer/src/**"
-      - "pixi.*"
-      - ".crow/apworld.yaml"
   - event: push
     branch: master
     path: ".crow/mod-releases/archipelago.json"
   - event: tag
     ref: refs/tags/archipelago-v*
+    evaluate: 'CI_PIPELINE_AUTHOR != "openrac-ci"'
   - event: manual
-    evaluate: '(INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",") || CI_WORKFLOW_NAME + "/" + PYTHON in split(ONLY, ","))'
+    evaluate: '(INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && (ISSUE ?? "") == "" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",") || CI_WORKFLOW_NAME + "/" + PYTHON in split(ONLY, ","))'
 
 matrix:
   PYTHON: ['311', '313']
@@ -42,6 +38,8 @@ steps:
       - event: manual
         evaluate: '(RELEASE ?? "") != ""'
     environment:
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
       GITHUB_APP_ID:
         from_secret: github_app_id
       GITHUB_APP_KEY:

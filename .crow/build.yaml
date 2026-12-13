@@ -12,10 +12,12 @@ when:
   - event: push
     branch: master
     path: ".crow/mod-releases/**"
+  # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
   - event: tag
     ref: refs/tags/*-v*
+    evaluate: 'CI_PIPELINE_AUTHOR != "openrac-ci"'
   - event: manual
-    evaluate: '(INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",") || CI_WORKFLOW_NAME + "/" + SYSTEM in split(ONLY, ","))'
+    evaluate: '(INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && (ISSUE ?? "") == "" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",") || CI_WORKFLOW_NAME + "/" + SYSTEM in split(ONLY, ","))'
 
 variables:
   RELEASE:
@@ -73,6 +75,8 @@ steps:
       - event: manual
         evaluate: '(RELEASE ?? "") != ""'
     environment:
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
       GITHUB_APP_ID:
         from_secret: github_app_id
       GITHUB_APP_KEY:

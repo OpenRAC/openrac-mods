@@ -26,6 +26,7 @@ notes prints a release's text. expect prints the files a release must hold. Stdl
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
@@ -46,8 +47,23 @@ class ReleaseError(Exception):
     pass
 
 
-def git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+def git(*args: str, env: dict | None = None) -> str:
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True,
+                          env=env).stdout.strip()
+
+
+def remote_git(*args: str) -> str:
+    """git against Forgejo, signed in when FORGEJO_REPO_TOKEN is set: OpenRAC's repositories are
+    for signed-in users only. The token goes in a header through the environment, never argv."""
+    token = os.environ.get("FORGEJO_REPO_TOKEN")
+    if not token:
+        return git(*args)
+    env = dict(os.environ)
+    n = int(env.get("GIT_CONFIG_COUNT", "0"))
+    env[f"GIT_CONFIG_KEY_{n}"] = "http.extraHeader"
+    env[f"GIT_CONFIG_VALUE_{n}"] = "Authorization: Basic " + base64.b64encode(f"ci:{token}".encode()).decode()
+    env["GIT_CONFIG_COUNT"] = str(n + 1)
+    return git(*args, env=env)
 
 
 def semver_key(version: str):
@@ -85,9 +101,9 @@ def repo_url() -> str:
 
 
 def tags() -> dict[str, str]:
-    """Every tag on Forgejo and its commit (the repository is public: no sign-in)."""
+    """Every tag on Forgejo and its commit."""
     out = {}
-    for line in git("ls-remote", "--tags", repo_url()).splitlines():
+    for line in remote_git("ls-remote", "--tags", repo_url()).splitlines():
         sha, ref = line.split("\t")
         name = ref.removeprefix("refs/tags/")
         if name.endswith("^{}"):
@@ -99,7 +115,7 @@ def tags() -> dict[str, str]:
 
 def on_master(sha: str) -> bool:
     """Whether SHA is among master's last 500 commits on Forgejo."""
-    git("fetch", "-q", "--depth=500", repo_url(), "+refs/heads/master:refs/remotes/release/master")
+    remote_git("fetch", "-q", "--depth=500", repo_url(), "+refs/heads/master:refs/remotes/release/master")
     return subprocess.run(["git", "merge-base", "--is-ancestor", sha, "refs/remotes/release/master"],
                           cwd=ROOT).returncode == 0
 
