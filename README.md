@@ -270,8 +270,9 @@ older launchers never see.
 | `provenanceRequired` | `false` | an external native version must be built by CI |
 
 - The bot runs on Crow CI. It answers GitHub issues as OpenRAC's GitHub App and
-  opens the pull requests on Forgejo as `openrac-ci`. Once a pull request is
-  merged, the bot closes its issue within the hour. The set-up and secrets are in
+  opens the pull requests on Forgejo as `openrac-ci`. Within the hour after a
+  pull request is closed, the issue's comment says if it was merged; a merged
+  one closes the issue. The set-up and secrets are in
   `.crow/README.md`.
 - If publishing fails, the bot opens an `index-broken` issue (and closes it once a
   publish works again).

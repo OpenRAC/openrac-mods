@@ -14,11 +14,17 @@ import forge_issues  # noqa: E402
 
 def pull(number, body, merged=True, login="openrac-ci"):
     return {"number": number, "body": body, "merged": merged, "user": {"login": login},
+            "closed_at": "2026-12-14T09:00:00+01:00",
             "html_url": f"https://git.openrac.dev/OpenRAC/openrac-mods/pulls/{number}"}
 
 
+BOT = "openrac-bot[bot]"
+CHECKLIST = {"id": 99, "user": {"login": BOT}, "updated_at": "2026-12-14T07:30:00Z",
+             "body": forge_issues.bot.MARKER + "\n**Submit x**\n\n✅ Ready"}
+
+
 class MergedTest(unittest.TestCase):
-    def run_merged(self, pulls, issues):
+    def run_merged(self, pulls, issues, comments=()):
         calls = []
 
         def forgejo(method, path, **_):
@@ -31,18 +37,35 @@ class MergedTest(unittest.TestCase):
             return {}
 
         with mock.patch.object(forge_issues.forge, "request", forgejo), \
-                mock.patch.object(forge_gh, "github", github):
-            forge_issues.merged()
+                mock.patch.object(forge_gh, "github", github), \
+                mock.patch.object(forge_issues, "comments", lambda n: list(comments)):
+            forge_issues.merged(BOT)
         return [c for c in calls if c[0] != "GET"]
 
-    def test_closes_the_issue_of_a_merged_pull_request(self):
-        writes = self.run_merged([pull(5, "From GH-12, checked by the listing bot.")], {12: {"state": "open"}})
-        self.assertEqual(writes, [("PATCH", f"repos/{forge_gh.REPO}/issues/12",
-                                   {"state": "closed", "state_reason": "completed"})])
+    def test_merged_adds_the_status_and_closes(self):
+        writes = self.run_merged([pull(5, "From GH-12, checked by the listing bot.")], {12: {"state": "open"}},
+                                 [CHECKLIST])
+        self.assertEqual(writes[0][1], f"repos/{forge_gh.REPO}/issues/comments/99")
+        self.assertIn("✅ Done", writes[0][2]["body"])
+        self.assertIn("<!-- openrac-status:5 -->", writes[0][2]["body"])
+        self.assertEqual(writes[1], ("PATCH", f"repos/{forge_gh.REPO}/issues/12",
+                                     {"state": "closed", "state_reason": "completed"}))
+
+    def test_closed_says_why_and_stays_open(self):
+        writes = self.run_merged([pull(5, "From GH-12", merged=False)], {12: {"state": "open"}}, [CHECKLIST])
+        self.assertEqual(len(writes), 1)
+        self.assertIn("❌ Not added", writes[0][2]["body"])
+
+    def test_no_duplicate_status(self):
+        done = {**CHECKLIST, "body": CHECKLIST["body"] + "\n<!-- openrac-status:5 -->"}
+        self.assertEqual(self.run_merged([pull(5, "From GH-12", merged=False)], {12: {"state": "open"}}, [done]), [])
+
+    def test_a_newer_checklist_stays(self):
+        newer = {**CHECKLIST, "updated_at": "2026-12-14T08:30:00Z"}  # after 09:00+01:00
+        self.assertEqual(self.run_merged([pull(5, "From GH-12", merged=False)], {12: {"state": "open"}}, [newer]), [])
 
     def test_leaves_the_rest(self):
         writes = self.run_merged([
-            pull(5, "From GH-12", merged=False),           # closed, not merged
             pull(6, "From GH-13", login="someone"),         # not the bot's
             pull(7, "Fixes GH-14"),                         # not the bot's body
             pull(8, "From GH-15"),                          # issue already closed
@@ -50,6 +73,31 @@ class MergedTest(unittest.TestCase):
         ], {13: {"state": "open"}, 14: {"state": "open"}, 15: {"state": "closed"},
             16: {"state": "open", "pull_request": {}}})
         self.assertEqual(writes, [])
+
+
+class SeenTest(unittest.TestCase):
+    def seen(self, have, since=None):
+        marks = []
+        with mock.patch.object(forge_issues, "comments", lambda n: have), \
+                mock.patch.object(forge_issues, "mark", lambda *a: marks.append(a)):
+            return forge_issues.seen(3, "k", BOT, since), marks
+
+    def test_old_workflow_checklist_counts_once(self):
+        old = {**CHECKLIST, "user": {"login": "github-actions[bot]"}}
+        self.assertEqual(self.seen([old]), (True, [(3, "k", BOT)]))
+
+    def test_keys_decide_once_there(self):
+        keyed = {**CHECKLIST, "body": CHECKLIST["body"] + "\n<!-- openrac-seen:other -->"}
+        self.assertEqual(self.seen([keyed]), (False, []))
+
+    def test_old_label_answered_after_it(self):
+        reply = {"id": 1, "user": {"login": BOT}, "created_at": "2026-12-01T10:00:00Z", "body": "Approved by x"}
+        self.assertTrue(self.seen([reply], "2026-12-01T09:00:00Z")[0])
+        self.assertFalse(self.seen([reply], "2026-12-01T11:00:00Z")[0])
+
+    def test_others_comments_do_not_count(self):
+        fake = {**CHECKLIST, "user": {"login": "someone"}}
+        self.assertEqual(self.seen([fake]), (False, []))
 
 
 class ShimTest(unittest.TestCase):

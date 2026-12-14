@@ -101,12 +101,13 @@ Issues stay on GitHub; the code and its pull requests are on Forgejo. Crow has n
 - `approved` on a review issue, `cleared` or `revoke` on a held issue: writes the list to
   `master`.
 
-An issue is answered once. The bot's checklist comment keeps a hidden key of what it answered; the
-bot writes no other comments than the GitHub workflow did. Editing the form, or labelling it again,
-makes the bot answer it again. `ISSUE=<number>` answers one issue at once.
+An issue is answered once. The bot's checklist comment keeps a hidden key of what it answered.
+Editing the form, or labelling it again, makes the bot answer it again. `ISSUE=<number>` answers
+one issue at once. Issues the old GitHub workflow answered count as answered: no duplicates.
 
 The pull request's body starts `From GH-<issue>`. Forgejo can't close a GitHub issue, so each run
-closes the issues whose pull request was merged (no comment, as GitHub's `Closes #N` did).
+looks at the bot's closed pull requests. The checklist comment gets a status line: done (merged,
+and the issue is closed) or not added (closed without merge, and why). Once per pull request.
 
 On GitHub, the bot is OpenRAC's GitHub App (`openrac-bot[bot]`, the App's logo); on Forgejo it is
 the user `openrac-ci`. Maintainers for labels are those with admin or maintain rights on
