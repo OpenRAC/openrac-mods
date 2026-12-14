@@ -111,6 +111,9 @@ one issue at once. Issues the old GitHub workflow answered count as answered: no
 The pull request's body starts `From GH-<issue>`. Forgejo can't close a GitHub issue, so each run
 looks at the bot's closed pull requests. The checklist comment gets a status line: done (merged,
 and the issue is closed) or not added (closed without merge, and why). Once per pull request.
+The bot's pull requests moved from GitHub (poster Ghost, body `From #<issue>`) count too. When
+their form is edited, the bot pushes to the same `listing/<id>` branch, so the open pull request
+gets the change; no second one is opened.
 
 On GitHub, the bot is OpenRAC's GitHub App (`openrac-bot[bot]`, the App's logo); on Forgejo it is
 the user `openrac-ci`. Maintainers for labels are those with admin or maintain rights on

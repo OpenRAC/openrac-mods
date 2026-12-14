@@ -53,6 +53,9 @@ STATUS = "<!-- openrac-status:"
 OLD_BOTS = {"github-actions[bot]"}
 LABELS = {"approved": "mod-review", "cleared": "held", "revoke": "held"}
 FROM = re.compile(r"From GH-(\d+)\b")
+# A pull request the GitHub workflow opened, moved to Forgejo with the repository: its poster is
+# Forgejo's Ghost (id -1), which nobody can post as.
+MIGRATED = re.compile(r"From #(\d+), checked by the listing bot\b")
 
 
 def git_auth() -> None:
@@ -224,8 +227,14 @@ def merged(login: str) -> int:
     bot_login = forge.request("GET", "user")["login"]
     pulls = forge.request("GET", forge.repo_path("pulls") + "?state=closed&sort=recentupdate&limit=50") or []
     for pull in pulls:
-        found = FROM.match(pull.get("body") or "")
-        if not found or (pull.get("user") or {}).get("login") != bot_login:
+        poster = pull.get("user") or {}
+        if poster.get("login") == bot_login:
+            found = FROM.match(pull.get("body") or "")
+        elif poster.get("id") == -1:
+            found = MIGRATED.match(pull.get("body") or "")
+        else:
+            found = None
+        if not found:
             continue
         number = int(found.group(1))
         issue = forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{number}", ok_missing=True)

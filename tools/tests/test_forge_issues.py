@@ -12,8 +12,8 @@ import forge_gh  # noqa: E402
 import forge_issues  # noqa: E402
 
 
-def pull(number, body, merged=True, login="openrac-ci"):
-    return {"number": number, "body": body, "merged": merged, "user": {"login": login},
+def pull(number, body, merged=True, login="openrac-ci", user_id=6):
+    return {"number": number, "body": body, "merged": merged, "user": {"login": login, "id": user_id},
             "closed_at": "2026-12-14T09:00:00+01:00",
             "html_url": f"https://git.openrac.dev/OpenRAC/openrac-mods/pulls/{number}"}
 
@@ -50,6 +50,14 @@ class MergedTest(unittest.TestCase):
         self.assertIn("<!-- openrac-status:5 -->", writes[0][2]["body"])
         self.assertEqual(writes[1], ("PATCH", f"repos/{forge_gh.REPO}/issues/12",
                                      {"state": "closed", "state_reason": "completed"}))
+
+    def test_a_pull_request_moved_from_github_counts(self):
+        body = "From #455, checked by the listing bot. @OpenRAC/maintainers, please review.\n\nCloses #455"
+        writes = self.run_merged([pull(456, body, login="Ghost", user_id=-1)], {455: {"state": "open"}}, [CHECKLIST])
+        self.assertEqual(writes[1][1], f"repos/{forge_gh.REPO}/issues/455")
+        # The same text from anyone else is not the bot's.
+        self.assertEqual(self.run_merged([pull(456, body, login="someone", user_id=9)], {455: {"state": "open"}},
+                                         [CHECKLIST]), [])
 
     def test_closed_says_why_and_stays_open(self):
         writes = self.run_merged([pull(5, "From GH-12", merged=False)], {12: {"state": "open"}}, [CHECKLIST])
