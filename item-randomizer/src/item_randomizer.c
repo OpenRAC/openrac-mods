@@ -329,6 +329,14 @@ static uint8_t* planet_flag(int planet) {
     return byte_at(s_disc->planets + (uint32_t)planet);
 }
 
+/* UnlockPlanet appends the destination to the ship's map list; don't append duplicates. */
+static void unlock_planet_once(int32_t planet) {
+    if (planet < 0 || planet >= RANDO_PLANET_COUNT || *planet_flag(planet)) {
+        return;
+    }
+    s_planet_unlock(planet);
+}
+
 /* A level's trigger slot. */
 static uint8_t* trigger(int level, int mission) {
     return byte_at(
@@ -874,7 +882,7 @@ static void put_reward(rando_reward r, int32_t equip) {
     } else if (r.kind == REWARD_PLANET) {
         kept_banner banner;
         banner_keep(&banner);
-        s_planet_unlock(r.value);
+        unlock_planet_once(r.value);
         banner_put_back(&banner);
     }
 }
@@ -1030,7 +1038,7 @@ static void item_give(int32_t id, int32_t equip) {
 static void planet_unlock(int32_t planet) {
     // A game not this seed's: the game's own.
     if (!rando_on()) {
-        s_planet_unlock(planet);
+        unlock_planet_once(planet);
         return;
     }
 
@@ -1051,7 +1059,7 @@ static void planet_unlock(int32_t planet) {
         const rando_reward r = {REWARD_PLANET, (uint8_t)planet};
         kept_banner banner;
         banner_keep(&banner);
-        s_planet_unlock(planet);
+        unlock_planet_once(planet);
         banner_put_back(&banner);
         spend_location_of(r);
         return;
@@ -1068,7 +1076,7 @@ static void planet_unlock(int32_t planet) {
         return;
     }
 
-    s_planet_unlock(planet); /* an NPC's coordinates, or the planet arrived at */
+    unlock_planet_once(planet); /* an NPC's coordinates, or the planet arrived at */
 }
 
 /* Hook for an infobot's update: runs it with its planet's flag showing its location's had state,
