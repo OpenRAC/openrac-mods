@@ -1,0 +1,34 @@
+{
+  "id": "encore",
+  "repo": "https://github.com/glawks/Encore",
+  "path": "",
+  "description": "Encore is an OpenRAC mod for Ratchet & Clank: Going Commando (NTSC-U, PAL and NTSC-U v2.00) that lets you fight bosses you've already beaten, as often as you like.",
+  "tags": [
+    "gameplay",
+    "qol"
+  ],
+  "impact": [
+    "gameplay",
+    "touches-saves"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/glawks/Encore/issues"
+  },
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/encore/c47ba42ef4e8.png"
+      },
+      {
+        "src": "index/media/encore/e3974b964586.png"
+      },
+      {
+        "src": "index/media/encore/a8f703c69fe6.png"
+      },
+      {
+        "src": "index/media/encore/5fc81fad052d.png"
+      }
+    ]
+  }
+}
