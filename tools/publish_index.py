@@ -17,6 +17,7 @@ GitHub App (github_release.py).
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -49,8 +50,30 @@ def validate(out: Path) -> None:
     subprocess.run([*tool, str(out / "maps.json"), "--maps", *with_], check=True)
 
 
+def key_file(text: str) -> bytes:
+    """The minisign secret key file from the secret's text. A secret pasted into a one-line field
+    can come with its line break as "\\n" or a space, as the key line alone, or as the whole file
+    in base64."""
+    text = text.replace("\\n", "\n").replace("\r", "").strip()
+    if "untrusted comment:" not in text and len(text) > 200:
+        try:
+            decoded = base64.b64decode("".join(text.split()), validate=True).decode().strip()
+            if decoded.startswith("untrusted comment:"):
+                text = decoded
+        except ValueError:
+            pass
+    lines = [line.strip() for line in text.split("\n") if line.strip()]
+    if len(lines) == 1:
+        # The comment and the key on one line: the key is its last word.
+        head, _, last = lines[0].rpartition(" ")
+        lines = [head, last] if head.startswith("untrusted comment:") else ["untrusted comment: minisign secret key", last]
+    if len(lines) != 2 or not lines[0].startswith("untrusted comment:"):
+        raise SystemExit("mod_index_minisign_key is not a minisign secret key file (two lines: a comment and the key)")
+    return ("\n".join(lines) + "\n").encode()
+
+
 def sign(out: Path, names: list[str]) -> None:
-    key = minisign.SecretKey.from_bytes(os.environ["MINISIGN_KEY"].strip().encode() + b"\n")
+    key = minisign.SecretKey.from_bytes(key_file(os.environ["MINISIGN_KEY"]))
     key.decrypt(os.environ.get("MINISIGN_PASSWORD", ""))
     public = minisign.PublicKey.from_file(ROOT / "index" / "minisign.pub")
     with key:
@@ -59,7 +82,11 @@ def sign(out: Path, names: list[str]) -> None:
             serial = json.loads(data)["serial"]
             signature = key.sign(data, trusted_comment=COMMENTS[name].format(serial))
             (out / f"{name}.minisig").write_bytes(bytes(signature))
-            public.verify(data, minisign.Signature.from_file(out / f"{name}.minisig"))
+            try:
+                public.verify(data, minisign.Signature.from_file(out / f"{name}.minisig"))
+            except minisign.VerifyError:
+                raise SystemExit("mod_index_minisign_key is not the key of index/minisign.pub "
+                                 "(the launcher checks the index with that one)") from None
             print(f"signed {name}, serial {serial}")
 
 
