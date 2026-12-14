@@ -32,6 +32,7 @@
 #include "hooks.h"
 #include "openrac/openrac_mod.h"
 #include "galaxy_list.h"
+#include "special_check.h"
 #include "rando.h"
 
 /* ---- constants ---- */
@@ -302,8 +303,8 @@ static int had(int location) {
 
     switch (l->kind) {
         case LOC_SPECIAL:
-            return menu_mode()==1 ? menu_had(l->key)
-                : (l->key==5 ? *owned(ITEM_PERSUADER)!=0 : *menu_owned(l->key)!=0);
+            return special_check_had(menu_mode(), menu_had(l->key),
+                                     l->key==5 ? *owned(ITEM_PERSUADER) : *menu_owned(l->key));
         case LOC_GIVE:
         case LOC_VENDOR:
         case LOC_START:
@@ -1682,6 +1683,11 @@ static void each_tick(void* user) {
 
     for (size_t i = 0; i < rando_location_count; ++i) {
         if (!ap_is_location(&rando_locations[i])) {
+            continue;
+        }
+
+        // A special place is not judged until the room's settings are known: s_seen stays.
+        if (rando_locations[i].kind == LOC_SPECIAL && !special_check_known(menu_mode())) {
             continue;
         }
 
