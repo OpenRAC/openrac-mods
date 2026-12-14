@@ -341,15 +341,16 @@ EOF
     done
 }
 
-# curl and certificates to fetch pixi with. A plain Ubuntu image has neither; it is a throwaway
-# container, so apt adds them there. Any other machine has them.
+# curl and certificates to fetch pixi with, and git for pixi's git packages (the Archipelago
+# environments' kivymd): pixi needs git before it installs its own. A plain Ubuntu image has
+# none of them; it is a throwaway container, so apt adds them there. Any other machine has them.
 bootstrap_download_tools() {
-    command -v curl > /dev/null && return 0
+    command -v curl > /dev/null && command -v git > /dev/null && return 0
     if [ "$(id -u)" = 0 ] && command -v apt-get > /dev/null; then
         DEBIAN_FRONTEND=noninteractive apt-get update -qq
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates > /dev/null
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates git > /dev/null
     else
-        echo "missing on this machine: curl" >&2
+        echo "missing on this machine: curl or git" >&2
         exit 1
     fi
 }
