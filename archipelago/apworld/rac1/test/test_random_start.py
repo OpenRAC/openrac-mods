@@ -55,9 +55,10 @@ class TestVendorStart(TestRandomStart):
             super().world_setup(seed)
 
     def test_reserved_key(self):
+        # Gaspar's helmet needs nothing but the planet, so a Gaspar start sets no key aside.
         self.assertEqual(self.world.starting_planet, "Gaspar")
-        self.assertEqual(self.world.starting_vendor_item, "Heli-Pack")
-        self.assertIsNotNone(self.world.starting_vendor)
+        self.assertIsNone(self.world.starting_vendor_item)
+        self.assertIsNone(self.world.starting_vendor)
 
 class TestRandomStartRelaxed(TestRandomStart):
     options = {"random_starting_planet": True, "logic": "relaxed"}

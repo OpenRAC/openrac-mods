@@ -398,7 +398,7 @@ int main(int argc, char** argv) {
             char label[160];rando_reward_name(reward,label,sizeof label);int icon,frame;
             int expected=special_item_visual(label,&icon,&frame);
             if(expected<0) expected=reward.kind==REWARD_PLANET?750:
-                reward.kind==REWARD_ITEM?(reward.value==ITEM_HELI_PACK?607:0x600+reward.value):
+                reward.kind==REWARD_ITEM?(reward.value==ITEM_HELI_PACK?607:reward.value==ITEM_DRONE_DEVICE?479:0x600+reward.value):
                 reward.kind==REWARD_GOLD_WEAPON?0x5B0+rando_gold_index(reward.value):1134;
             for(int scene=0;scene<2;++scene){
                 s_phase=scene?OPENRAC_PLAY_SCENE:OPENRAC_PLAY_PLAYING;s_frame(NULL);

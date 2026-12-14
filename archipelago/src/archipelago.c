@@ -31,6 +31,8 @@
 #include "discs.h"
 #include "hooks.h"
 #include "openrac/openrac_mod.h"
+#include "galaxy_list.h"
+#include "special_check.h"
 #include "rando.h"
 
 /* ---- constants ---- */
@@ -162,6 +164,13 @@ static int s_judge_wait;
 static int s_judge_ticks;
 static int s_slot_known = -1;
 
+/* A loaded save names its own room in the mod's save record (menu_store, below), which the port
+ * hands over after the first tick in control: the save is judged then, or SAVE_DATA_WAIT_TICKS
+ * ticks in control later without it. */
+#define SAVE_DATA_WAIT_TICKS 30
+static int s_save_data_told;
+static int s_save_data_ticks;
+
 /* The goal: told once a start; Drek's slot as last seen, the level load it was in. */
 static int s_goal;
 static int s_drek_slot = -1;
@@ -278,6 +287,7 @@ static uint8_t* gold_owned(int base) {
     return byte_at(strcmp(s_disc->version, "pal") == 0 ? 0x0013E620u + base : 0x0013E520u + base);
 }
 
+#define MENU_ITEMS_EXTERNAL_STATE /* the record keeps the room too: menu_store, below */
 #include "menu_items_runtime.inc"
 
 /* ---- locations ---- */
@@ -293,8 +303,8 @@ static int had(int location) {
 
     switch (l->kind) {
         case LOC_SPECIAL:
-            return menu_mode()==1 ? menu_had(l->key)
-                : (l->key==5 ? *owned(ITEM_PERSUADER)!=0 : *menu_owned(l->key)!=0);
+            return special_check_had(menu_mode(), menu_had(l->key),
+                                     l->key==5 ? *owned(ITEM_PERSUADER) : *menu_owned(l->key));
         case LOC_GIVE:
         case LOC_VENDOR:
         case LOC_START:
@@ -384,6 +394,19 @@ static void save_scope_enter(void) {
 }
 static void save_scope_leave(void) {
     if (--s_save_depth == 0) { swaps_resume(); menu_resume(); }
+}
+
+/* UnlockPlanet writes the planet in the ship's list at the count of planet flags set
+ * (galaxy_list.h): it runs with the real flags, never a swap's, or the list gets a hole. Inside a
+ * save the swaps are real already. */
+static void unlock_planet_real(int32_t planet) {
+    if (s_save_depth != 0 || s_swap_count == 0) {
+        s_planet_unlock(planet);
+        return;
+    }
+    swaps_suspend();
+    s_planet_unlock(planet);
+    swaps_resume();
 }
 static void save_prepare(int32_t buffer, int32_t slot) {
     save_scope_enter();
@@ -520,7 +543,9 @@ static void give_received(void) {
         }
     }
 
-    // Each planet sent and not unlocked.
+    // Each planet sent and not unlocked, by the real flags (unlock_planet_real).
+    const int suspend = s_swap_count != 0 && s_save_depth == 0;
+    if (suspend) swaps_suspend();
     for (int planet = 0; planet < LEVEL_COUNT; ++planet) {
         if (s_received_planet[planet] && !*planet_flag(planet)) {
             kept_banner banner;
@@ -529,6 +554,45 @@ static void give_received(void) {
             banner_put_back(&banner);
         }
     }
+    if (suspend) swaps_resume();
+}
+
+/* Each tick in control, with no swap showing: the ship's list holds exactly the planets unlocked
+ * (galaxy_list.h). A list a hole cut short, in a save from before unlocks ran on the real flags,
+ * is mended, and every planet unlocked is on the ship again. */
+static void keep_galaxy_list(int phase) {
+    if (phase != OPENRAC_PLAY_PLAYING || s_swap_count != 0 || s_save_depth != 0) {
+        return;
+    }
+
+    uint8_t* const at = byte_at(strcmp(s_disc->version, "pal") == 0 ? 0x0013D618u : 0x0013D510u);
+    int32_t list[GALAXY_LIST_SIZE];
+    uint8_t flags[LEVEL_COUNT];
+    uint8_t lacked[LEVEL_COUNT] = {0};
+
+    for (int i = 0; i < GALAXY_LIST_SIZE; ++i) {
+        list[i] = get32(at + 4u * (uint32_t)i);
+    }
+    for (int planet = 0; planet < LEVEL_COUNT; ++planet) {
+        flags[planet] = *planet_flag(planet);
+    }
+    if (!galaxy_list_repair(flags, LEVEL_COUNT, list, lacked)) {
+        return;
+    }
+    for (int i = 0; i < GALAXY_LIST_SIZE; ++i) {
+        set32(at + 4u * (uint32_t)i, list[i]);
+    }
+
+    char line[256];
+    int used = snprintf(line, sizeof line, "the ship's planet list had a hole; mended");
+    const char* lead = ", put back:";
+    for (int planet = 1; planet < LEVEL_COUNT && used > 0 && used < (int)sizeof line; ++planet) {
+        if (lacked[planet]) {
+            used += snprintf(line + used, sizeof line - (size_t)used, "%s %s", lead, rando_planet_name(planet));
+            lead = ",";
+        }
+    }
+    log_line(OPENRAC_LOG_INFO, line);
 }
 
 static int menu_mode(void) { return ap_client_shuffle_items(); }
@@ -601,7 +665,7 @@ static void planet_unlock(int32_t planet) {
         ap_client_check(ap_npc_id(s_npc_running));
         return;
     }
-    s_planet_unlock(planet);
+    unlock_planet_real(planet);
 }
 
 /* Hook for an infobot's update: its planet's flag shows its location's had state; its banner the
@@ -667,11 +731,27 @@ static void run_shown(void (*update)(openrac_gaddr), openrac_gaddr moby, int ite
 }
 
 static void helmet_update(openrac_gaddr moby) {
+    uint8_t* pending = byte_at(s_disc->hero_pending);
+    const int32_t before = get32(pending);
     run_shown(s_helmet_update, moby, ITEM_PILOTS_HELMET);
+
+    // This pickup's vanilla script equips the helmet even when the shuffled reward is different.
+    if (get32(pending) == ITEM_PILOTS_HELMET && !*owned(ITEM_PILOTS_HELMET)) {
+        set32(pending, before);
+    }
 }
 
 static int kerwan_randomizer_active(void) { return !s_from_title && !s_judge_wait && ap_client_new_game_plus() >= 0; }
 #include "kerwan_access.inc"
+#include "pack_purchase_dialog.inc"
+
+static void big_al_prompt_update(openrac_gaddr moby) {
+    const int row = s_by_item[ITEM_HELI_PACK];
+    if (current_level() == LEVEL_KERWAN && kerwan_randomizer_active() && row >= 0) {
+        sync_pack_purchase_dialog(moby, ITEM_HELI_PACK, had(row));
+    }
+    big_al_update(moby);
+}
 static int return_ship_active(void) { return !s_from_title && !s_judge_wait && ap_client_new_game_plus() >= 0; }
 #include "return_ship.inc"
 #include "novalis_ship.inc"
@@ -696,10 +776,18 @@ static int kalebo_taxi_mode(void) {
 
 
 static void bob_update(openrac_gaddr moby) {
+    const int row = s_by_item[ITEM_THRUSTER_PACK];
+    if (current_level() == LEVEL_POKITARU && kerwan_randomizer_active() && row >= 0) {
+        sync_pack_purchase_dialog(moby, ITEM_THRUSTER_PACK, had(row));
+    }
     run_shown(s_bob_update, moby, ITEM_THRUSTER_PACK);
 }
 
 static void edwina_update(openrac_gaddr moby) {
+    const int row = s_by_item[ITEM_HYDRO_PACK];
+    if (current_level() == LEVEL_HOVEN && kerwan_randomizer_active() && row >= 0) {
+        sync_pack_purchase_dialog(moby, ITEM_HYDRO_PACK, had(row));
+    }
     run_shown(s_edwina_update, moby, ITEM_HYDRO_PACK);
 }
 
@@ -729,9 +817,31 @@ static void ship_transition(int32_t mode) {
     }
 }
 
-/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask. */
+/* The Orxon mission Ratchet's infobot marks done ("Orxon: Ratchet's infobot"), and the gold bolt
+ * behind the Visibomb Gun ("Orxon: gold bolt 1"). */
+#define ORXON_RATCHET_MISSION 4
+#define ORXON_VISIBOMB_GOLD_BOLT 0
+
+/* Whether Ratchet may ride Clank's elevator: class 22 (update_hero_relocation_trigger) sends whoever
+ * lacks the O2 Mask up it, and turns it off for one who has the mask. Once Ratchet's infobot or the
+ * Visibomb's gold bolt is had, Ratchet rides it too. */
+static int orxon_ratchet_ride(void) {
+    if (current_level() != LEVEL_ORXON || !*owned(ITEM_O2_MASK) || *byte_at(s_disc->hero_clank) != 0) {
+        return 0;
+    }
+    const uint8_t infobot = *byte_at(
+        s_disc->triggers + (uint32_t)ORXON_RATCHET_MISSION + (uint32_t)LEVEL_ORXON * (uint32_t)TRIGGER_SLOTS
+    );
+    const uint8_t bolt = *byte_at(
+        s_disc->gold_bolts + (uint32_t)LEVEL_ORXON * (uint32_t)GOLD_BOLT_SLOTS + ORXON_VISIBOMB_GOLD_BOLT
+    );
+    return infobot == TRIGGER_DONE || bolt != 0;
+}
+
+/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask, and lets Ratchet
+ * ride Clank's elevator once orxon_ratchet_ride says. */
 static void orxon_start_update(openrac_gaddr moby) {
-    const int shown = orxon_clank_part_due();
+    const int shown = orxon_clank_part_due() || orxon_ratchet_ride();
 
     // Clank's start.
     if (shown) {
@@ -763,7 +873,8 @@ static int32_t help_request(int32_t message_id, int32_t slot) {
             const rando_reward r = ap_reward_of(item);
 
             // Another item came, or one for another player: nothing to teach.
-            if (known && (!own || r.kind != REWARD_ITEM || r.value != h->item)) {
+            if ((known && (!own || r.kind != REWARD_ITEM || r.value != h->item))
+                || (!known && h->item == ITEM_PILOTS_HELMET)) {
                 return 1;
             }
         }
@@ -784,6 +895,77 @@ static int has_save_slot(void) {
 /* The memory card slot of the game in progress, -1 for none known (or a port without it). */
 static int save_slot_now(void) {
     return has_save_slot() ? s_api->save_slot_current() : -1;
+}
+
+/* The mod's one save record (interface 1.16; s_menu_save, menu_items_runtime.inc): the Items
+ * menu's checks and the consumed Raritanium, then the room the game belongs to, as
+ * ap_client_game_room gives its text. The room goes wherever the save goes, which the book (this
+ * machine's memory card slots) cannot. A save from before the room was kept has the first
+ * RECORD_HEAD bytes only. */
+#define RECORD_MAGIC 0x4D495431u
+#define RECORD_HEAD 12u
+static char s_record_room[512];
+static uint32_t s_record_room_size;
+
+static void menu_store(void) {
+    if (!s_menu_save) {
+        return;
+    }
+
+    uint8_t data[RECORD_HEAD + sizeof s_record_room];
+    const uint32_t head[3] = {RECORD_MAGIC, s_menu_checks, s_menu_consumed};
+    memcpy(data, head, sizeof head);
+    memcpy(data + RECORD_HEAD, s_record_room, s_record_room_size);
+    s_menu_save->save_data_set(s_mod, data, RECORD_HEAD + s_record_room_size);
+}
+
+/* The record read again: at each level load (menu_refresh, user null), and by the port after the
+ * tick the game in progress changed (MENU_SAVE_CHANGED: a save loaded, or a new game). Only the
+ * port's call is sure to see the loaded save's own record: its room then goes to the client, to
+ * judge the save by. */
+static void menu_restore(void* user) {
+    uint8_t data[RECORD_HEAD + sizeof s_record_room];
+    uint32_t head[3] = {0};
+    s_menu_checks = s_menu_consumed = 0;
+    s_record_room_size = 0;
+    const uint32_t n = s_menu_save ? s_menu_save->save_data_get(s_mod, NULL, 0) : 0;
+
+    if (n >= RECORD_HEAD && n <= sizeof data && s_menu_save->save_data_get(s_mod, data, n) == n) {
+        memcpy(head, data, sizeof head);
+    }
+
+    if (head[0] == RECORD_MAGIC) {
+        if (!(head[1] & ~0x3Fu) && !(head[2] & ~1u)) {
+            s_menu_checks = head[1];
+            s_menu_consumed = head[2];
+        }
+        s_record_room_size = n - RECORD_HEAD;
+        memcpy(s_record_room, data + RECORD_HEAD, s_record_room_size);
+    }
+
+    if (user == MENU_SAVE_CHANGED && save_slot_now() >= 0) {
+        ap_client_save_room(s_record_room, s_record_room_size);
+        s_save_data_told = 1;
+    }
+}
+
+/* Each tick out of the title: the game in progress, once known to be this room's, carries the
+ * room in its record. Another seed's game keeps the room its save named. */
+static void keep_game_room(void) {
+    if (!s_menu_save || s_from_title || s_judge_wait) {
+        return;
+    }
+
+    char text[sizeof s_record_room];
+    const size_t n = ap_client_game_room(text, sizeof text);
+
+    if (n == 0 || (n == s_record_room_size && memcmp(text, s_record_room, n) == 0)) {
+        return;
+    }
+
+    memcpy(s_record_room, text, n);
+    s_record_room_size = (uint32_t)n;
+    menu_store();
 }
 
 /* The locations the game has had, sent to the client with the save's memory card slot. */
@@ -851,6 +1033,13 @@ static void watch_save_slot(int phase) {
     const int slot = save_slot_now();
 
     if (s_judge_wait) {
+        /* A loaded save's own data names its room: the port hands it over after the first tick
+         * in control (its slot is known sooner, in the level's opening scene). */
+        if (slot >= 0 && s_menu_save && !s_save_data_told
+            && (phase != OPENRAC_PLAY_PLAYING || ++s_save_data_ticks <= SAVE_DATA_WAIT_TICKS)) {
+            return;
+        }
+
         if (slot >= 0 || (phase == OPENRAC_PLAY_PLAYING && ++s_judge_ticks > JUDGE_WAIT_TICKS)) {
             s_judge_wait = 0;
             s_slot_known = slot;
@@ -1332,6 +1521,8 @@ static void begin_game(int fresh) {
     s_slot_known = -1;
     s_from_title = 1;
     s_judge_wait = 0;
+    s_save_data_told = 0;
+    s_save_data_ticks = 0;
     s_generation = UINT32_MAX;
     s_goal = 0;
 }
@@ -1464,6 +1655,7 @@ static void each_tick(void* user) {
     s_menu_notice_warned = unsupported_items;
     read_received();
     watch_save_slot(phase);
+    keep_game_room();
     presentation_tick(phase);
     novalis_ship_tick(phase, loads);
     return_ship_tick(phase, loads);
@@ -1516,6 +1708,11 @@ static void each_tick(void* user) {
             continue;
         }
 
+        // A special place is not judged until the room's settings are known: s_seen stays.
+        if (rando_locations[i].kind == LOC_SPECIAL && !special_check_known(menu_mode())) {
+            continue;
+        }
+
         const int now = had((int)i);
 
         if (now && !s_seen[i]) {
@@ -1548,6 +1745,7 @@ static void each_tick(void* user) {
     if (phase == OPENRAC_PLAY_PLAYING) {
         give_received();
     }
+    keep_galaxy_list(phase);
 
     guard_unowned_bomb_glove();
     // Coordinates just received: their planet's new weapon is for sale here already.
@@ -1643,7 +1841,7 @@ static int install_hooks(void) {
            && HOOK(Moby_Infobot_Update, infobot_update, &s_infobot_update)
            && HOOK(Moby_PilotsHelmet_Update, helmet_update, &s_helmet_update)
            && HOOK(Moby_Helga_Update, helga_update, &s_helga_update)
-           && HOOK(Moby_BigAl_Update, big_al_update, &s_big_al_update)
+           && HOOK(Moby_BigAl_Update, big_al_prompt_update, &s_big_al_update)
            && HOOK(Moby_Bob_Update, bob_update, &s_bob_update)
            && HOOK(Moby_Edwina_Update, edwina_update, &s_edwina_update)
            && HOOK(Moby_Class22_Update, orxon_start_update, &s_orxon_start_update)
@@ -1671,7 +1869,10 @@ static void index_locations(void) {
         const int mission = rando_infobot_mission(l);
         if (mission >= 0) {
             s_by_infobot[l->level][mission] = (int)i;
-        } else if (ap_is_location(l) && l->kind != LOC_GOLD) {
+        } else if (ap_is_location(l)
+                   && (l->kind == LOC_GIVE || l->kind == LOC_VENDOR || l->kind == LOC_START)) {
+            /* Only these are keyed by an item id; a special's or fixed reward's key is not one,
+             * and would take an item's row (the CodeBot's key 2 took Big Al's Heli-Pack). */
             s_by_item[l->key] = (int)i;
         }
     }
