@@ -294,7 +294,7 @@ static void check_eudora_warp_pad(void) {
     int spheres[RANDO_MAX_LOCATIONS];
     for (size_t i = 0; i < rando_location_count; ++i) {
         const rando_location* l = &rando_locations[i];
-        if (!strcmp(l->name, "Eudora: the warp pad")) pickup = (int)i;
+        if (!strcmp(l->name, "Eudora: Suck Cannon Pickup")) pickup = (int)i;
         if (l->kind == LOC_START) start = (int)i;
         if (l->level == LEVEL_VELDIN && l->vanilla.kind == REWARD_PLANET
             && l->vanilla.value == LEVEL_NOVALIS) provider = (int)i;

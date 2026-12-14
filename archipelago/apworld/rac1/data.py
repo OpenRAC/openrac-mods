@@ -426,7 +426,7 @@ LOCATIONS = (
         goal=False,
     ),
     LocationData(
-        "Eudora: the warp pad",
+        "Eudora: Suck Cannon Pickup",
         id=0x52440409,
         kind="give",
         planet="Eudora",

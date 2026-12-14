@@ -246,10 +246,10 @@ const rando_location rando_locations[] = {
     GOLDBOLT("Kerwan: gold bolt 3", LEVEL_KERWAN, 2, 11),
 
     // Eudora: "You'll need a Gadgetron Trespasser to get past this security door". Play-tested:
-    // the warp pad needs only the Heli-Pack (hard); the door's Trespasser stays soft. Blarg's
+    // the Suck Cannon pickup needs only the Heli-Pack (hard); the door's Trespasser stays soft. Blarg's
     // coordinates are behind the door (issue #25).
     VENDOR("Eudora: the vendor's Glove of Doom", LEVEL_EUDORA, ITEM_GLOVE_OF_DOOM, 12, LOCF_PRICEY),
-    GIVE_W("Eudora: the warp pad", LEVEL_EUDORA, ITEM_SUCK_CANNON, 12, 0, HELI, TRESP),
+    GIVE_W("Eudora: Suck Cannon Pickup", LEVEL_EUDORA, ITEM_SUCK_CANNON, 12, 0, HELI, TRESP),
     FIXED(
         "Eudora: the coordinates of Blarg",
         LEVEL_EUDORA,
