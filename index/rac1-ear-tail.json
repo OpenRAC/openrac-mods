@@ -1,0 +1,25 @@
+{
+  "id": "rac1-ear-tail",
+  "repo": "https://github.com/chistianh/rac1-ear-tail-physics",
+  "path": "",
+  "description": "Ratchet's ears and tail swing with his movement and the wind, KawaiPhysics style: they trail when he runs, flop when he lands and flutter in gusts. Also in the in-engine cutscenes. Visual only, on top of the game's own animation. The R&C1 sibling of Ear & Tail Physics.",
+  "tags": [
+    "cosmetic"
+  ],
+  "impact": [
+    "cosmetic"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/chistianh/rac1-ear-tail-physics/issues",
+    "docs": "https://github.com/chistianh/rac1-ear-tail-physics#readme"
+  },
+  "media": {
+    "banner": "index/media/rac1-ear-tail/87d1b3954124.png",
+    "screenshots": [
+      {
+        "src": "index/media/rac1-ear-tail/274a1be09c08.gif"
+      }
+    ]
+  }
+}

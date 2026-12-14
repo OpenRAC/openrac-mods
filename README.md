@@ -1,5 +1,13 @@
 # Mods for Ratchet & Clank on OpenRAC
 
+> [!IMPORTANT]
+> **openrac-mods has moved to [git.openrac.dev](https://git.openrac.dev/OpenRAC/openrac-mods)**
+>
+> - **This GitHub repository** stays up to date, but it is a read-only mirror
+> - **Pull requests:** [sign in](https://git.openrac.dev/user/login) with your Discord or GitHub account
+> - **Mod submissions** stay on [GitHub Issues](https://github.com/OpenRAC/openrac-mods/issues/new/choose)
+> - **Downloads** stay on [GitHub Releases](https://github.com/OpenRAC/openrac-mods/releases)
+
 Mods for [OpenRAC](https://github.com/OpenRAC/OpenRAC)'s native PC port of
 Ratchet & Clank (PAL and NTSC-U), installed and switched on or off in the
 OpenRAC launcher's **Mods** tab. A game with no mods on plays as the
@@ -106,13 +114,12 @@ and the game load them.
 To try a build without packaging it, add the mod's folder
 (`build/package/<target>`) in the launcher's Mods tab.
 
-The [build workflow](.github/workflows/build.yml), the SDK template's file
-for file, builds and tests every native mod on macOS, Linux and Windows for
-each change, packages each platform's build, joins them into one archive per
-mod, packages each script mod as it is, and lists every archive's SHA-256 in
-`SHA256SUMS`. Releasing is a tag:
-`v<version>` publishes the release the launcher installs from, with
-`<id>-<version>-<platform>.zip`, `<id>-<version>.zip` and `SHA256SUMS`.
+[Crow CI](.crow/README.md) builds and tests every native mod on Windows,
+Linux and macOS, and builds it for Android, for each change that the merge
+queue takes. A release is one mod: a manual Crow run with `RELEASE=<id>`, or a
+tag `<id>-v<version>`. It publishes `<id>-<version>-<platform>.zip`,
+`<id>-<version>.zip` (all platforms joined) and `SHA256SUMS` on GitHub, where
+the launcher installs from.
 
 ## Adding a mod
 
@@ -120,10 +127,10 @@ A folder of its own, with its `openrac-mod.json`, its sources and a
 `README.md`. A native mod also has a `CMakeLists.txt` that calls
 `openrac_add_mod()` (copy the SDK's
 [template](https://github.com/OpenRAC/OpenRAC/tree/master/sdk/template)), and
-an `add_subdirectory()` line in the top `CMakeLists.txt`; a script mod is its
+an `openrac_mod_folder()` line in the top `CMakeLists.txt`; a script mod is its
 manifest and `.luau` files (copy
 [template-script](https://github.com/OpenRAC/OpenRAC/tree/master/sdk/template-script)),
-which the workflow finds by itself. Commits follow
+which CI finds by itself. Commits follow
 [Conventional Commits](https://www.conventionalcommits.org/), with the mod's
 id as the scope: `feat(lock-strafe): ...`.
 
@@ -157,15 +164,15 @@ repository.
 
 The mods here are GPL-3.0-or-later, as OpenRAC's port ([LICENSE](LICENSE)).
 The OpenRAC mod SDK they are built with is MIT, so mods elsewhere may choose
-their own license; `tools/fetch_sdk.py` and `.github/workflows/build.yml` are
-the SDK's files and keep its MIT notice.
+their own license; `tools/fetch_sdk.py` is the SDK's file and keeps its MIT
+notice.
 
 ## List your mod
 
 Every mod here, and external mods listed in [`index/`](index), make up the
 mod index: `index.json` on this repository's `index` pre-release, which the
 OpenRAC website's mod pages and the launcher read. It is rebuilt every hour
-by [`index.yml`](.github/workflows/index.yml) and signed.
+by Crow CI ([`.crow/index.yaml`](.crow/index.yaml)) and signed.
 
 - **A mod in this repository** is listed by itself from its releases. An
   optional `<folder>/listing.json` adds a short description, tags, impact,
@@ -191,10 +198,11 @@ by [`index.yml`](.github/workflows/index.yml) and signed.
 
 - **Without git**: the [Submit a mod](https://github.com/OpenRAC/openrac-mods/issues/new?template=submit-mod.yml)
   issue form. A bot checks it, takes the pictures you add, and opens the pull
-  request. *Remove my mod* works the same way. You need write access to the
-  mod's repository. If you own the repository (your own account, not an
-  organization), the pull request merges by itself once its checks pass;
-  otherwise a maintainer decides. At most 3 open submissions per account;
+  request on git.openrac.dev, within the hour. *Remove my mod* works the same
+  way. You need write access to the mod's repository. If you own the repository
+  (your own account, not an organization), the pull request merges by itself
+  once its checks pass; otherwise a maintainer decides. At most 3 open
+  submissions per account;
   ids and names with "OpenRAC" are only for the mods of this repository.
 - **Your listing lives in your repo**: `openrac-listing.json` next to your
   `openrac-mod.json` takes the same fields as `listing.json` (not `id` or
@@ -215,7 +223,7 @@ Every mod carries one label (`trust` in `index.json`), the first that applies:
 | Trusted author | its GitHub owner is in `trust/trusted.json`: not checked by a person |
 | Not checked | none of these |
 
-The lists change only by a pull request a maintainer merges (`.github/CODEOWNERS`
+The lists change only by a pull request a maintainer merges (`.forgejo/CODEOWNERS`
 asks for their review); removing a line takes the label back. They hold GitHub
 logins only, no names. An owner may carry its numeric GitHub `id`, which keeps
 the label when the account is renamed.
@@ -261,13 +269,13 @@ older launchers never see.
 | `picks` | `true` | the weekly picks |
 | `provenanceRequired` | `false` | an external native version must be built by CI |
 
-- The bot is **openrac-bot**, a GitHub App of the organization, installed on this
-  repository only. Its App id and private key are the repository secrets
-  `OPENRAC_BOT_APP_ID` and `OPENRAC_BOT_PRIVATE_KEY`; each job asks it for a
-  one-hour token with only the rights that job needs.
+- The bot runs on Crow CI. It answers GitHub issues as OpenRAC's GitHub App and
+  opens the pull requests on Forgejo as `openrac-ci`. Within the hour after a
+  pull request is closed, the issue's comment says if it was merged; a merged
+  one closes the issue. The set-up and secrets are in
+  `.crow/README.md`.
 - If publishing fails, the bot opens an `index-broken` issue (and closes it once a
-  publish works again). With the repository secret `DISCORD_WEBHOOK_MAINTAINERS`
-  (a Discord channel webhook), both are also posted there.
+  publish works again).
 
 The mod's page shows its `README.md`, read at the newest release's tag. A
 README written for developers can leave the page to one written for players:
