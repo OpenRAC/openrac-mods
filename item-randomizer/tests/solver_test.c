@@ -60,15 +60,15 @@ static void check_tables(void) {
             if (!strcmp(a->name, "Kalebo III: the help desk"))
                 CHECK(rando_requirement(d, i) == (BIT(ITEM_GRINDBOOTS) | swing));
             if (!strcmp(a->name, "Drek's Fleet: the infobot"))
-                CHECK(rando_requirement(d, i) == (BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_O2_MASK) | swing | BIT(ITEM_HOLOGUISE)
-                    | soft(d, heli | BIT(ITEM_HYDRO_PACK))));
+                CHECK(rando_requirement(d, i) == (BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_PILOTS_HELMET) | swing
+                    | BIT(ITEM_HOLOGUISE)));
             if (!strcmp(a->name, "Drek's Fleet: the CodeBot"))
                 CHECK(rando_requirement(d, i) == (BIT(ITEM_HYDRO_PACK) | BIT(ITEM_O2_MASK)));
             if (!strcmp(a->name, "Quartu: the Bolt Grabber's pickup"))
                 CHECK(rando_requirement(d, i) == (BIT(ITEM_HYDRO_PACK) | BIT(ITEM_O2_MASK)));
             if (!strcmp(a->name, "Veldin (return): Drek"))
                 CHECK(rando_requirement(d, i) == (BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_TRESPASSER)
-                    | BIT(ITEM_HYDRODISPLACER) | BIT(ITEM_THRUSTER_PACK) | heli | swing
+                    | BIT(ITEM_HYDRODISPLACER) | BIT(ITEM_THRUSTER_PACK) | swing
                     | (d == DIFFICULTY_EXPERT ? 0 : BIT(ITEM_O2_MASK))));
         }
 
@@ -93,8 +93,8 @@ static void check_tables(void) {
                     | soft(d, BIT(ITEM_HYDRO_PACK))));
             }
             if (!strcmp(a->name, "Gemlik: the coordinates of Oltanis")) {
-                CHECK(((rando_requirement(d, i) & BIT(ITEM_TRESPASSER)) != 0)
-                    == (d != DIFFICULTY_EXPERT));
+                CHECK(rando_requirement(d, i) & BIT(ITEM_TRESPASSER));
+                CHECK(!(rando_requirement(d, i) & BIT(ITEM_PILOTS_HELMET)));
             }
         }
 
@@ -428,7 +428,7 @@ static void check_batalia_routes(void) {
     }
 }
 
-/* Gaspar's helmet route needs Heli-Pack but no Swingshot. */
+/* Gaspar's helmet needs nothing but the planet (Panda291's RAC1 world: no Heli-Pack). */
 static void check_gaspar_helmet_route(void) {
     rando_plan p = {0};
     int target = -1, start = -1, provider = -1;
@@ -441,13 +441,13 @@ static void check_gaspar_helmet_route(void) {
             && l->vanilla.value == LEVEL_NOVALIS) provider = (int)i;
     }
     CHECK(target >= 0 && start >= 0 && provider >= 0);
-    p.reward[start] = (rando_reward){REWARD_PLANET, LEVEL_GASPAR};
     for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
         p.settings.difficulty = (uint8_t)d;
+        p.reward[start] = (rando_reward){REWARD_NONE, 0};
         p.reward[provider] = (rando_reward){REWARD_NONE, 0};
         rando_beatable(&p, spheres);
         CHECK(spheres[target] == -1);
-        p.reward[provider] = (rando_reward){REWARD_ITEM, ITEM_HELI_PACK};
+        p.reward[start] = (rando_reward){REWARD_PLANET, LEVEL_GASPAR};
         rando_beatable(&p, spheres);
         CHECK(spheres[target] >= 0);
     }
@@ -642,7 +642,7 @@ int main(int argc, char** argv) {
         (unsigned long long)plan_hash(&p),
         p.attempts
     );
-    CHECK(plan_hash(&p) == 0x90fce36b5c777277ull);
+    CHECK(plan_hash(&p) == 0x772130839fdcf477ull);
 
     /* Every setting, n seeds each. */
     long solved = 0;

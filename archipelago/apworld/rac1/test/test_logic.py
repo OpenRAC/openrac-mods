@@ -184,7 +184,7 @@ class TestExpert(RAC1TestBase):
 
     def test_drek_needs_only_his_hard_items(self) -> None:
         self.collect_by_name(["Veldin (return) Coordinates", "Swingshot", "Magneboots"])
-        self.collect_by_name(["Heli-Pack", "Trespasser", "Hydrodisplacer", "Thruster-Pack"])
+        self.collect_by_name(["Trespasser", "Hydrodisplacer", "Thruster-Pack"])  # no Heli-Pack
         self.sweep()
         self.assertTrue(self.can_reach_location("Veldin (return): Drek"))
 
@@ -478,14 +478,10 @@ class TestEdwinaHydrodisplacer(RAC1TestBase):
         self.collect_by_name("Hologuise")
         self.assertTrue(self.can_reach_location("Drek's Fleet: the infobot"))
 
-    def test_fleet_infobot_heli_pack_is_required_outside_expert(self) -> None:
-        self.collect_by_name(["Drek's Fleet Coordinates", "Magneboots", "O2 Mask", "Swingshot", "Hologuise"])
-        self.assertEqual(self.can_reach_location("Drek's Fleet: the infobot"),
-                         self.world.options.logic == "expert")
-        self.collect_by_name("Heli-Pack")
-        self.assertEqual(self.can_reach_location("Drek's Fleet: the infobot"),
-                         self.world.options.logic == "expert")
-        self.collect_by_name("Hydro-Pack")  # the tanker's hint: soft
+    def test_fleet_infobot_needs_pilots_helmet_not_o2_mask(self) -> None:
+        self.collect_by_name(["Drek's Fleet Coordinates", "Magneboots", "Swingshot", "Hologuise"])
+        self.assertFalse(self.can_reach_location("Drek's Fleet: the infobot"))
+        self.collect_by_name("Pilot's Helmet")
         self.assertTrue(self.can_reach_location("Drek's Fleet: the infobot"))
 
     def test_fleet_codebot_needs_water_equipment(self) -> None:
@@ -560,18 +556,15 @@ class TestEdwinaHydrodisplacer(RAC1TestBase):
         self.collect_by_name("Hydro-Pack")  # Hoven's hint: soft
         self.assertTrue(self.can_reach_location("Hoven: the Foreman's Raritanium"))
 
-    def test_gemlik_trespasser_is_required_outside_expert(self) -> None:
-        self.collect_by_name(["Gemlik Coordinates", "Heli-Pack", "Swingshot",
-                              "Magneboots", "Pilot's Helmet", "Devastator"])
-        self.assertEqual(self.can_reach_location("Gemlik: the coordinates of Oltanis"),
-                         self.world.options.logic == "expert")
+    def test_gemlik_needs_trespasser_not_pilots_helmet(self) -> None:
+        self.collect_by_name(["Gemlik Coordinates", "Heli-Pack", "Swingshot", "Magneboots", "Devastator"])
+        self.assertFalse(self.can_reach_location("Gemlik: the coordinates of Oltanis"))
         self.collect_by_name("Trespasser")
         self.assertTrue(self.can_reach_location("Gemlik: the coordinates of Oltanis"))
 
-    def test_pokitaru_bob_needs_heli_pack_without_swingshot(self) -> None:
-        self.collect_by_name("Pokitaru Coordinates")
+    def test_pokitaru_bob_needs_only_the_planet(self) -> None:
         self.assertFalse(self.can_reach_location("Pokitaru: Bob"))
-        self.collect_by_name("Heli-Pack")
+        self.collect_by_name("Pokitaru Coordinates")
         self.assertTrue(self.can_reach_location("Pokitaru: Bob"))
 
     def test_pokitaru_owner_needs_no_swingshot(self) -> None:
@@ -581,16 +574,15 @@ class TestEdwinaHydrodisplacer(RAC1TestBase):
         self.assertTrue(self.can_reach_location("Pokitaru: the resort owner"))
 
     def test_pokitaru_persuader_needs_trespasser_without_swingshot(self) -> None:
-        self.collect_by_name(["Pokitaru Coordinates", "Heli-Pack"])
+        self.collect_by_name("Pokitaru Coordinates")  # no Heli-Pack
         self.collect(self.world.create_item("Raritanium"))
         self.assertFalse(self.can_reach_location("Pokitaru: the Persuader"))
         self.collect_by_name("Trespasser")
         self.assertTrue(self.can_reach_location("Pokitaru: the Persuader"))
 
-    def test_gaspar_helmet_requires_heli_pack_without_swingshot(self) -> None:
-        self.collect_by_name("Gaspar Coordinates")
+    def test_gaspar_helmet_needs_only_the_planet(self) -> None:
         self.assertFalse(self.can_reach_location("Gaspar: the Pilot's Helmet's pickup"))
-        self.collect_by_name("Heli-Pack")
+        self.collect_by_name("Gaspar Coordinates")
         self.assertTrue(self.can_reach_location("Gaspar: the Pilot's Helmet's pickup"))
 
     def test_batalia_turret_requires_only_magneboots(self) -> None:
@@ -694,7 +686,7 @@ class TestEdwinaHydrodisplacer(RAC1TestBase):
         self.assertTrue(self.can_reach_location("Drek's Fleet: gold bolt 2"))
 
     def test_edwina_requires_hydrodisplacer(self) -> None:
-        self.collect_by_name(["Hoven Coordinates", "Heli-Pack"])
+        self.collect_by_name("Hoven Coordinates")  # no Heli-Pack
         self.assertFalse(self.can_reach_location("Hoven: Edwina"))
         self.collect_by_name("Hydrodisplacer")
         self.assertTrue(self.can_reach_location("Hoven: Edwina"))

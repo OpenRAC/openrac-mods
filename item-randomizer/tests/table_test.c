@@ -115,7 +115,10 @@ static void check_words(void) {
     NEEDS("Orxon: Ratchet's infobot", ITEM_O2_MASK);
     CHECK(!(rando_locations[named("Hoven: the coordinates of Gemlik")].hard & BIT(ITEM_HYDRO_PACK)));
     NEEDS("Gemlik: the coordinates of Oltanis", ITEM_MAGNEBOOTS);
-    NEEDS("Gemlik: the coordinates of Oltanis", ITEM_PILOTS_HELMET);
+    NEEDS("Gemlik: the coordinates of Oltanis", ITEM_TRESPASSER);
+    CHECK(!(rando_locations[named("Gemlik: the coordinates of Oltanis")].hard & BIT(ITEM_PILOTS_HELMET)));
+    NEEDS("Drek's Fleet: the infobot", ITEM_PILOTS_HELMET);
+    CHECK(!(rando_locations[named("Drek's Fleet: the infobot")].hard & BIT(ITEM_O2_MASK)));
     NEEDS("Quartu: in disguise, the coordinates of Drek's Fleet", ITEM_HOLOGUISE);
     NEEDS("Quartu: in disguise, the coordinates of Drek's Fleet", ITEM_THRUSTER_PACK);
     NEEDS("Kalebo III: the Gadgetron CEO's race", ITEM_HOVERBOARD);
