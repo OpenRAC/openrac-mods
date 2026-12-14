@@ -817,9 +817,31 @@ static void ship_transition(int32_t mode) {
     }
 }
 
-/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask. */
+/* The Orxon mission Ratchet's infobot marks done ("Orxon: Ratchet's infobot"), and the gold bolt
+ * behind the Visibomb Gun ("Orxon: gold bolt 1"). */
+#define ORXON_RATCHET_MISSION 4
+#define ORXON_VISIBOMB_GOLD_BOLT 0
+
+/* Whether Ratchet may ride Clank's elevator: class 22 (update_hero_relocation_trigger) sends whoever
+ * lacks the O2 Mask up it, and turns it off for one who has the mask. Once Ratchet's infobot or the
+ * Visibomb's gold bolt is had, Ratchet rides it too. */
+static int orxon_ratchet_ride(void) {
+    if (current_level() != LEVEL_ORXON || !*owned(ITEM_O2_MASK) || *byte_at(s_disc->hero_clank) != 0) {
+        return 0;
+    }
+    const uint8_t infobot = *byte_at(
+        s_disc->triggers + (uint32_t)ORXON_RATCHET_MISSION + (uint32_t)LEVEL_ORXON * (uint32_t)TRIGGER_SLOTS
+    );
+    const uint8_t bolt = *byte_at(
+        s_disc->gold_bolts + (uint32_t)LEVEL_ORXON * (uint32_t)GOLD_BOLT_SLOTS + ORXON_VISIBOMB_GOLD_BOLT
+    );
+    return infobot == TRIGGER_DONE || bolt != 0;
+}
+
+/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask, and lets Ratchet
+ * ride Clank's elevator once orxon_ratchet_ride says. */
 static void orxon_start_update(openrac_gaddr moby) {
-    const int shown = orxon_clank_part_due();
+    const int shown = orxon_clank_part_due() || orxon_ratchet_ride();
 
     // Clank's start.
     if (shown) {
