@@ -344,12 +344,17 @@ EOF
 # curl and certificates to fetch pixi with. A plain Ubuntu image has neither; it is a throwaway
 # container, so apt adds them there. Any other machine has them.
 bootstrap_download_tools() {
-    command -v curl > /dev/null && return 0
+    # The system's certificates too: pixi reads only those. A later step of the same workflow has
+    # pixi's curl on PATH (env.sh) in a new container that has no certificates.
+    if command -v curl > /dev/null \
+        && { [ "$(uname -s)" != Linux ] || [ -s /etc/ssl/certs/ca-certificates.crt ] || [ -s /etc/pki/tls/certs/ca-bundle.crt ]; }; then
+        return 0
+    fi
     if [ "$(id -u)" = 0 ] && command -v apt-get > /dev/null; then
         DEBIAN_FRONTEND=noninteractive apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates > /dev/null
     else
-        echo "missing on this machine: curl" >&2
+        echo "missing on this machine: curl or the system's CA certificates" >&2
         exit 1
     fi
 }

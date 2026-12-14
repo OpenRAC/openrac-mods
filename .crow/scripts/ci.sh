@@ -328,7 +328,9 @@ job_scripts() {
 # folder, inside Archipelago at a fixed version, and 100 seeds generated with random options.
 job_apworld() {
     local python=$arg archipelago=0.6.8 commit=
-    setup_pixi "ap$python"
+    # First the small environment: git and Python for the checks below. Its git also lets pixi
+    # fetch the world's git dependency (kivymd) into the Archipelago environment.
+    setup_pixi index
     if release_pipeline; then
         release_plan
         grep -q '"id": "archipelago"' "$out/release.json" || { say "no Archipelago release in this run"; return 0; }
@@ -336,6 +338,7 @@ job_apworld() {
         say "the Archipelago world did not change: not needed"
         return 0
     fi
+    setup_pixi "ap$python"
     rm -rf dist ap players seeds && mkdir -p dist players seeds
     say "pack"
     python archipelago/tools/pack_apworld.py archipelago/apworld/rac1 dist/rac1.apworld
