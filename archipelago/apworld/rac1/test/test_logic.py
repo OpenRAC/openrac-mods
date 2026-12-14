@@ -645,11 +645,11 @@ class TestEdwinaHydrodisplacer(RAC1TestBase):
 
     def test_eudora_warp_pad_requires_only_heli_pack(self) -> None:
         self.collect_by_name("Eudora Coordinates")
-        self.assertFalse(self.can_reach_location("Eudora: the warp pad"))
+        self.assertFalse(self.can_reach_location("Eudora: Suck Cannon Pickup"))
         self.collect_by_name("Heli-Pack")
-        self.assertEqual(self.can_reach_location("Eudora: the warp pad"), self.world.options.logic == "expert")
+        self.assertEqual(self.can_reach_location("Eudora: Suck Cannon Pickup"), self.world.options.logic == "expert")
         self.collect_by_name("Trespasser")  # the security door's hint: soft
-        self.assertTrue(self.can_reach_location("Eudora: the warp pad"))
+        self.assertTrue(self.can_reach_location("Eudora: Suck Cannon Pickup"))
 
     def test_helga_does_not_require_heli_pack(self) -> None:
         self.collect_by_name("Kerwan Coordinates")

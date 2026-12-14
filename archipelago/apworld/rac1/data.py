@@ -426,7 +426,7 @@ LOCATIONS = (
         goal=False,
     ),
     LocationData(
-        "Eudora: the warp pad",
+        "Eudora: Suck Cannon Pickup",
         id=0x52440409,
         kind="give",
         planet="Eudora",
@@ -974,7 +974,7 @@ LOCATIONS = (
         planet="Pokitaru",
         pool="shuffle_items",
         vanilla="Persuader",
-        hard=("Trespasser", "Raritanium"),
+        hard=("Hydrodisplacer", "Trespasser", "Raritanium"),
         soft=(),
         any=(),
         planets=(),
