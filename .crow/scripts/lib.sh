@@ -475,8 +475,12 @@ setup_android_sdk() {
 
 # Visual Studio's compiler environment (vcvars64.bat) in this shell: cl, link and the SDK.
 msvc_environment() {
-    local vs line path
+    local vs line path bat=$out/vcvars.bat
     vs=$(msvc_path)
+    # A batch file of its own: quotes around a path with spaces, passed from bash to cmd /c, reach
+    # cmd escaped (\"...\") and it reads them as part of the name.
+    printf '@echo off\r\ncall "%s\\VC\\Auxiliary\\Build\\vcvars64.bat" > nul || exit /b 1\r\nset\r\n' \
+        "$(cygpath -w "$vs")" > "$bat"
     while IFS= read -r line; do
         line=${line%$'\r'}
         case $line in
@@ -486,5 +490,6 @@ msvc_environment() {
                 ;;
             *=*) export "${line%%=*}=${line#*=}" 2> /dev/null || true ;;
         esac
-    done < <(cmd //c "\"$vs\\VC\\Auxiliary\\Build\\vcvars64.bat\" > nul && set")
+    done < <(cmd //d //c "$(cygpath -w "$bat")")
+    command -v cl > /dev/null || { echo "vcvars64.bat gave no cl.exe (Visual Studio: $vs)" >&2; exit 1; }
 }

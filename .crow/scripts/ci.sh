@@ -160,7 +160,7 @@ job_tools() {
     touches 'index/*' 'tools/*' 'trust/*' 'pixi.*' '.crow/tools.yaml' '.crow/scripts/*' \
         || { say "no index tool changed: not needed"; return 0; }
     say "unit tests"
-    python3 -m unittest discover -s tools/tests
+    python3 -m unittest discover -b -s tools/tests
     say "the fixture index, offline"
     python3 tools/build_index.py --check --offline tools/tests/fixtures/github
     # The live check reads every listed mod's releases on GitHub: only when the index or its
@@ -466,7 +466,7 @@ job_index_build() {
     git checkout -q -f --detach refs/remotes/origin/master
     git log -1 --format='%h %s'
     say "unit tests"
-    python3 -m unittest discover -s tools/tests
+    python3 -m unittest discover -b -s tools/tests
     say "build the index"
     rm -rf out
     GITHUB_TOKEN=${GITHUB_READ_TOKEN:-} python3 tools/build_index.py --out out
