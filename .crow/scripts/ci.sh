@@ -192,7 +192,9 @@ build_platform() {
     cmake --build "$build" --parallel
     if [ "$tests" = true ]; then
         say "test $name"
-        ctest --test-dir "$build" --output-on-failure --no-tests=ignore
+        # One by one (some tests share a folder), then the tests labelled "parallel" at once.
+        ctest --test-dir "$build" --output-on-failure --no-tests=ignore -LE parallel
+        ctest --test-dir "$build" --output-on-failure --no-tests=ignore -L parallel --parallel "$(cpus)"
     else
         echo "$name: tests do not run on this machine"
     fi
@@ -356,10 +358,11 @@ job_apworld() {
         '  logic: random' '  shuffle_gadgets: random' '  shuffle_weapons: random' \
         '  shuffle_vendor: random' '  shuffle_gold_bolts: random' '  shuffle_infobots: random' \
         '  starting_weapons: random' '  start_in_new_game_plus: random' '  shuffle_gold_weapons: random' > players/rac.yaml
-    local seed
-    for seed in $(seq 1 100); do
-        (cd ap && python Generate.py --player_files_path ../players --outputpath ../seeds --seed "$seed" --skip_output > /dev/null)
-    done
+    # Seed 1 alone (Archipelago writes its host.yaml on the first run), then the rest at once.
+    # shellcheck disable=SC2016 # $1 is the inner bash's
+    local generate='cd ap && python Generate.py --player_files_path ../players --outputpath ../seeds --seed "$1" --skip_output > /dev/null'
+    bash -c "$generate" _ 1
+    seq 2 100 | xargs -P "$(cpus)" -I{} bash -c "$generate" _ {}
     # The release carries the world packed on the newest Python.
     if [ "$python" = 313 ] && releasing && grep -q '"id": "archipelago"' "$out/release.json"; then
         local tag

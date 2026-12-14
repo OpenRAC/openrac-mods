@@ -253,8 +253,9 @@ def put(release, path, auth):
     for asset in release.get("assets") or []:
         if asset["name"] == name:
             call("DELETE", f"repos/{REPO}/releases/assets/{asset['id']}", auth)
-    call("PATCH", f"repos/{REPO}/releases/assets/{new['id']}", auth, body={"name": name})
+    done = call("PATCH", f"repos/{REPO}/releases/assets/{new['id']}", auth, body={"name": name})
     print(f"{release['tag_name']}: {name}")
+    return done
 
 
 def upload(args, auth):

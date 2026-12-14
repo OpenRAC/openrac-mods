@@ -17,7 +17,8 @@ hidden key of what it answered (the form's text and labels, or the label's event
 run skips it until the author edits the form or a maintainer labels it again. --issue N answers
 issue N whatever its key says. Forgejo can't close a GitHub issue, so each run also looks at the
 bot's closed pull requests (the body starts "From GH-N"): the checklist comment says whether it was
-merged, and a merged one closes its issue.
+merged, and a merged one closes its issue. Links to pull requests on GitHub in the GitHub
+workflow's comments are changed to their copies on Forgejo.
 
 GitHub calls go through the GitHub App (GITHUB_APP_ID, GITHUB_APP_KEY), Forgejo calls and git
 through FORGEJO_REPO_TOKEN (the openrac-ci bot); git gets it in an HTTP header for this process
@@ -53,6 +54,11 @@ STATUS = "<!-- openrac-status:"
 OLD_BOTS = {"github-actions[bot]"}
 LABELS = {"approved": "mod-review", "cleared": "held", "revoke": "held"}
 FROM = re.compile(r"From GH-(\d+)\b")
+# A pull request the GitHub workflow opened, moved to Forgejo with the repository: its poster is
+# Forgejo's Ghost (id -1), which nobody can post as.
+MIGRATED = re.compile(r"From #(\d+), checked by the listing bot\b")
+# A pull request link in the GitHub workflow's comments, from before the move.
+GITHUB_PULL = re.compile(r"https://github\.com/OpenRAC/openrac-mods/pull/\d+")
 
 
 def git_auth() -> None:
@@ -174,6 +180,7 @@ def run_bot(only: int | None) -> int:
         wanted = [forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{only}")]
     else:
         wanted = forge_gh.issues("open", None, None)
+    links = listing_pulls()
     failed = 0
     for issue in wanted:
         if "pull_request" in issue or issue.get("state") != "open":
@@ -181,6 +188,8 @@ def run_bot(only: int | None) -> int:
         number = issue["number"]
         names = {l["name"] for l in issue.get("labels") or []}
         try:
+            if number in links:
+                relink(number, login, links[number])
             # A maintainer's label on a review or held issue.
             for label, kind in LABELS.items():
                 if label not in names or kind not in names:
@@ -224,10 +233,9 @@ def merged(login: str) -> int:
     bot_login = forge.request("GET", "user")["login"]
     pulls = forge.request("GET", forge.repo_path("pulls") + "?state=closed&sort=recentupdate&limit=50") or []
     for pull in pulls:
-        found = FROM.match(pull.get("body") or "")
-        if not found or (pull.get("user") or {}).get("login") != bot_login:
+        number = issue_of(pull, bot_login)
+        if number is None:
             continue
-        number = int(found.group(1))
         issue = forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{number}", ok_missing=True)
         if not issue or issue.get("state") != "open" or "pull_request" in issue:
             continue
@@ -238,11 +246,51 @@ def merged(login: str) -> int:
             text = (f"❌ Not added: a maintainer closed {url} without merging it. The reason is in its "
                     "comments. Edit this issue to try again.")
         print(f"#{number}: {'merged' if pull.get('merged') else 'closed'} {url}")
+        relink(number, login, url)
         status(number, login, pull["number"], text, pull.get("closed_at") or "")
         if pull.get("merged"):
             forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/{number}",
                             body={"state": "closed", "state_reason": "completed"})
     return 0
+
+
+def issue_of(pull: dict, bot_login: str) -> int | None:
+    """The issue a listing pull request came from: the bot's ("From GH-N"), or one the GitHub
+    workflow opened and the move brought over ("From #N, checked by the listing bot")."""
+    poster = pull.get("user") or {}
+    if poster.get("login") == bot_login:
+        found = FROM.match(pull.get("body") or "")
+    elif poster.get("id") == -1:
+        found = MIGRATED.match(pull.get("body") or "")
+    else:
+        found = None
+    return int(found.group(1)) if found else None
+
+
+def listing_pulls() -> dict[int, str]:
+    """Issue number -> address of its newest listing pull request on Forgejo, open or closed."""
+    bot_login = forge.request("GET", "user")["login"]
+    found: dict[int, tuple[int, str]] = {}
+    page = 1
+    while True:
+        pulls = forge.request("GET", forge.repo_path("pulls") + f"?state=all&limit=50&page={page}") or []
+        for pull in pulls:
+            number = issue_of(pull, bot_login)
+            if number is not None and pull["number"] > found.get(number, (0, ""))[0]:
+                found[number] = (pull["number"], pull["html_url"])
+        if len(pulls) < 50:
+            return {k: url for k, (_, url) in found.items()}
+        page += 1
+
+
+def relink(number: int, login: str, url: str) -> None:
+    """The GitHub workflow's comments point at the pull request on GitHub: point them at URL, its
+    copy on Forgejo."""
+    for c in mine(number, login):
+        body = c.get("body") or ""
+        new = GITHUB_PULL.sub(url, body)
+        if new != body:
+            forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{c['id']}", body={"body": new})
 
 
 def when(text: str) -> datetime.datetime:

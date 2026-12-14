@@ -12,8 +12,8 @@ import forge_gh  # noqa: E402
 import forge_issues  # noqa: E402
 
 
-def pull(number, body, merged=True, login="openrac-ci"):
-    return {"number": number, "body": body, "merged": merged, "user": {"login": login},
+def pull(number, body, merged=True, login="openrac-ci", user_id=6):
+    return {"number": number, "body": body, "merged": merged, "user": {"login": login, "id": user_id},
             "closed_at": "2026-12-14T09:00:00+01:00",
             "html_url": f"https://git.openrac.dev/OpenRAC/openrac-mods/pulls/{number}"}
 
@@ -21,6 +21,34 @@ def pull(number, body, merged=True, login="openrac-ci"):
 BOT = "openrac-bot[bot]"
 CHECKLIST = {"id": 99, "user": {"login": BOT}, "updated_at": "2026-12-14T07:30:00Z",
              "body": forge_issues.bot.MARKER + "\n**Submit x**\n\n✅ Ready"}
+
+
+class RelinkTest(unittest.TestCase):
+    def test_links_go_to_forgejo(self):
+        old = {"id": 7, "user": {"login": "github-actions[bot]"},
+               "body": "✅ Ready: https://github.com/OpenRAC/openrac-mods/pull/456. A maintainer reviews it."}
+        other = {"id": 8, "user": {"login": "someone"}, "body": "https://github.com/OpenRAC/openrac-mods/pull/456"}
+        calls = []
+        with mock.patch.object(forge_gh, "github", lambda *a, **k: calls.append((a, k))), \
+                mock.patch.object(forge_issues, "comments", lambda n: [old, other]):
+            forge_issues.relink(455, BOT, "https://git.openrac.dev/OpenRAC/openrac-mods/pulls/456")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0][1], f"repos/{forge_gh.REPO}/issues/comments/7")
+        self.assertEqual(calls[0][1]["body"]["body"],
+                         "✅ Ready: https://git.openrac.dev/OpenRAC/openrac-mods/pulls/456. A maintainer reviews it.")
+
+    def test_listing_pulls_by_issue(self):
+        pages = [[pull(456, "From #455, checked by the listing bot.", login="Ghost", user_id=-1),
+                  pull(463, "fix(ci): something", login="nickyy00", user_id=1),
+                  pull(470, "From GH-455, checked by the listing bot."),
+                  pull(471, "From GH-459, checked by the listing bot.", login="someone", user_id=9)]]
+
+        def forgejo(method, path, **_):
+            return {"login": "openrac-ci"} if path == "user" else pages.pop(0)
+
+        with mock.patch.object(forge_issues.forge, "request", forgejo):
+            self.assertEqual(forge_issues.listing_pulls(),
+                             {455: "https://git.openrac.dev/OpenRAC/openrac-mods/pulls/470"})
 
 
 class MergedTest(unittest.TestCase):
@@ -50,6 +78,14 @@ class MergedTest(unittest.TestCase):
         self.assertIn("<!-- openrac-status:5 -->", writes[0][2]["body"])
         self.assertEqual(writes[1], ("PATCH", f"repos/{forge_gh.REPO}/issues/12",
                                      {"state": "closed", "state_reason": "completed"}))
+
+    def test_a_pull_request_moved_from_github_counts(self):
+        body = "From #455, checked by the listing bot. @OpenRAC/maintainers, please review.\n\nCloses #455"
+        writes = self.run_merged([pull(456, body, login="Ghost", user_id=-1)], {455: {"state": "open"}}, [CHECKLIST])
+        self.assertEqual(writes[1][1], f"repos/{forge_gh.REPO}/issues/455")
+        # The same text from anyone else is not the bot's.
+        self.assertEqual(self.run_merged([pull(456, body, login="someone", user_id=9)], {455: {"state": "open"}},
+                                         [CHECKLIST]), [])
 
     def test_closed_says_why_and_stays_open(self):
         writes = self.run_merged([pull(5, "From GH-12", merged=False)], {12: {"state": "open"}}, [CHECKLIST])

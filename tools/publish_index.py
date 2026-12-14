@@ -9,7 +9,8 @@ OUT is build_index.py's folder, with media.py's pictures. Checks index.json, com
 maps.json, signs each with minisign (the key in MINISIGN_KEY, its password in MINISIGN_PASSWORD)
 and checks the signatures against index/minisign.pub. Then uploads, to the release `index`:
 pictures and packs once each (named by hash), the details and the bot's files, and index.json
-with its signature last. A file is swapped in under its name only once it is uploaded whole. The
+with its signature last. A file the release has already, byte for byte (GitHub's sha256 digest),
+is not uploaded again. A file is swapped in under its name only once it is uploaded whole. The
 live index.json is read back and checked. An index whose serial is not above the live one is not
 published: a newer run did it already. Needs py-minisign (pixi's index environment) and the
 GitHub App (github_release.py).
@@ -18,6 +19,7 @@ GitHub App (github_release.py).
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -90,6 +92,17 @@ def sign(out: Path, names: list[str]) -> None:
             print(f"signed {name}, serial {serial}")
 
 
+def assets(release: dict, auth: str) -> list[dict]:
+    """Every file of RELEASE (the release itself lists only some of them on a big release)."""
+    found, page = [], 1
+    while True:
+        batch = gh.call("GET", f"repos/{gh.REPO}/releases/{release['id']}/assets?per_page=100&page={page}", auth)
+        found += batch or []
+        if len(batch or []) < 100:
+            return found
+        page += 1
+
+
 def live(name: str) -> bytes | None:
     try:
         with urllib.request.urlopen(LIVE + name, timeout=60) as answer:
@@ -119,12 +132,17 @@ def main(argv: list[str]) -> int:
         print(f"GitHub has no published release {TAG}: make it once by hand (a pre-release on the tag "
               f"{TAG}, which Forgejo must have too, or the push mirror deletes it)", file=sys.stderr)
         return 1
-    have = {asset["name"] for asset in release.get("assets") or []}
+    release["assets"] = assets(release, auth)
+    have = {asset["name"] for asset in release["assets"]}
 
     def put(path: Path) -> None:
-        nonlocal release
-        gh.put(release, path, auth)
-        release = gh.find(TAG, auth)
+        digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+        if any(a["name"] == path.name and a.get("digest") == digest for a in release["assets"]):
+            return
+        new = gh.put(release, path, auth)
+        # What gh.put deleted and added, without reading the whole release again.
+        release["assets"] = [a for a in release["assets"] if a["name"] not in (path.name, f"{path.name}.part")]
+        release["assets"].append(new)
 
     # Pictures and a pack's own files are named by their hash: each is uploaded once.
     for folder in ("media", "packs"):

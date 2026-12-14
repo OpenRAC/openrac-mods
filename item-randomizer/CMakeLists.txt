@@ -52,8 +52,12 @@ if(BUILD_TESTING)
   add_test(NAME item_randomizer_rac2_solver COMMAND item_randomizer_rac2_solver_test 300 1)
 
   # Many seeds of every setting, each checked beatable: tests/solver_test.c with a count and a
-  # first seed.
-  add_test(NAME item_randomizer_solver_sweep COMMAND item_randomizer_solver_test 5000 1000)
+  # first seed. 5000 seeds in 8 parts, labelled "parallel": CI runs them at once.
+  foreach(part RANGE 7)
+    math(EXPR first "1000 + ${part}")
+    add_test(NAME item_randomizer_solver_sweep_${part} COMMAND item_randomizer_solver_test 625 ${first})
+    set_tests_properties(item_randomizer_solver_sweep_${part} PROPERTIES LABELS parallel)
+  endforeach()
 
   # The library as the port loads it, against a host table and game memory of the test's own.
   add_executable(item_randomizer_load_test tests/load_test.c)

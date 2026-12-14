@@ -38,10 +38,12 @@ import random
 import re
 import struct
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -99,6 +101,7 @@ INDEX_FILES = ("schema.json", "revoked.json", "approved.json", "discussions.json
 SCAN_LIMIT = 256 * 1024 * 1024  # the largest archive downloaded for the scan
 TOO_BIG = "an archive too large to scan"
 SCANS_PER_RUN = 20  # full archive scans in one build; the rest wait for the next hour
+WORKERS = 8  # mods built at once: most of the time is waiting for GitHub
 GONE_RUNS = 3  # hourly builds a deleted or private repo's mod stays listed
 AUTHOR_LISTING = "openrac-listing.json"  # listing fields the author keeps in their own repo
 AUTHOR_REVOKED = "openrac-revoked.json"  # versions the author pulled: [{versions, reason}]
@@ -275,6 +278,7 @@ class GitHub:
     def __init__(self, http: Http):
         self.http = http
         self._releases: dict[str, list] = {}
+        self._locks: dict[str, threading.Lock] = {}
 
     def api(self, path: str):
         r = self.http.get("https://api.github.com/" + path.lstrip("/"),
@@ -287,15 +291,16 @@ class GitHub:
 
     def releases(self, owner: str, repo: str) -> list:
         key = f"{owner}/{repo}"
-        if key not in self._releases:
-            out = []
-            for page in range(1, 11):
-                batch = self.api(f"repos/{owner}/{repo}/releases?per_page=100&page={page}") or []
-                out += batch
-                if len(batch) < 100:
-                    break
-            self._releases[key] = out
-        return self._releases[key]
+        with self._locks.setdefault(key, threading.Lock()):  # mods of one repo read its releases once
+            if key not in self._releases:
+                out = []
+                for page in range(1, 11):
+                    batch = self.api(f"repos/{owner}/{repo}/releases?per_page=100&page={page}") or []
+                    out += batch
+                    if len(batch) < 100:
+                        break
+                self._releases[key] = out
+            return self._releases[key]
 
     def raw(self, owner: str, repo: str, ref: str, path: str, limit: int = MAX_TEXT * 4) -> bytes | None:
         url = f"https://raw.githubusercontent.com/{owner}/{repo}/{urllib.parse.quote(ref, safe='')}/" + \
@@ -907,9 +912,10 @@ def version_scan(entry: dict, v: dict, gh: GitHub, hold: dict) -> tuple[list[str
         # Never downloaded, so it would wait "not scanned yet" forever: held for a person instead.
         hold["cache"][key] = {"sha256": hashes, "labels": [], "danger": [TOO_BIG]}
         return [], [TOO_BIG]
-    if hold["scans"] <= 0:
-        return None
-    hold["scans"] -= 1
+    with SCAN_BUDGET:
+        if hold["scans"] <= 0:
+            return None
+        hold["scans"] -= 1
     try:
         found = scan_release(entry["repo"], v["tag"], v["platforms"], gh.http)
     except (NetError, OSError, ValueError):
@@ -919,6 +925,9 @@ def version_scan(entry: dict, v: dict, gh: GitHub, hold: dict) -> tuple[list[str
     labels, danger = trust.findings(found)
     hold["cache"][key] = {"sha256": hashes, "labels": labels, "danger": danger}
     return labels, danger
+
+
+SCAN_BUDGET = threading.Lock()  # mods are built at once (WORKERS)
 
 
 def attested(entry: dict, v: dict, gh: GitHub) -> str | None:
@@ -1736,9 +1745,26 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
                 if x == e["id"]:
                     errors.append(f"{e['where']}: {key} itself")
     mods, totals, by_id = {}, {}, {e["id"]: e for e in entries}
-    for e in entries:
+
+    def one(e: dict):
+        """build_mod in a worker: its warnings are kept and logged in the entries' order."""
+        notes: list[str] = []
         try:
-            mod, downloads = build_mod(e, gh, prev_mods.get(e["id"]), log, hold, revoked)
+            return build_mod(e, gh, prev_mods.get(e["id"]), notes.append, hold, revoked), notes, None
+        except Exception as err:  # noqa: BLE001 - raised again below, in order
+            return None, notes, err
+
+    with ThreadPoolExecutor(WORKERS) as pool:
+        built = list(pool.map(one, entries))
+    order = {e["id"]: i for i, e in enumerate(entries)}
+    hold["review"].sort(key=lambda r: order.get(r["id"], len(order)))
+    for e, (result, notes, failure) in zip(entries, built):
+        for note in notes:
+            log(note)
+        try:
+            if failure is not None:
+                raise failure
+            mod, downloads = result
         except RepoGone as err:
             old = prev_mods.get(e["id"])
             runs = int((old or {}).get("unreachable", 0)) + 1

@@ -72,6 +72,9 @@ cmdline_tools_sha1=004febf4fc1c08a429c3a8bb9811ce5b48c69652
 # A line that stands out in the log: the time, then what starts.
 say() { printf '\n== %s  %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
+# The machine's CPU count, for tests run at once.
+cpus() { nproc 2> /dev/null || sysctl -n hw.ncpu 2> /dev/null || echo 4; }
+
 # Files removed when the step ends, however it ends.
 cleanup_paths=()
 on_exit_remove() { cleanup_paths+=("$@"); }
