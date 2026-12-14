@@ -12,6 +12,11 @@
 cmake_minimum_required(VERSION 3.20)
 project(rac1_mods LANGUAGES C CXX)
 
+# Sources are UTF-8, as Clang and GCC read them. MSVC needs to be told, or a U'Á' is an error.
+if(MSVC)
+  add_compile_options(/utf-8)
+endif()
+
 # The SDK: the release sdk.lock pins, which tools/fetch_sdk.py puts in .sdk/. OPENRAC_SDK=<dir> (an
 # unpacked SDK, or sdk/ in a checkout of OpenRAC) or OpenRACMod_DIR=<dir>/cmake build against another.
 # An explicit OpenRACMod_DIR wins; otherwise the SDK is found from OPENRAC_SDK or from sdk.lock.
