@@ -570,7 +570,10 @@ static void check_gold_bolt_progression(void) {
             CHECK(l->hard == 0
                   && l->any == (BIT(ITEM_BOMB_GLOVE) | BIT(ITEM_DEVASTATOR) | BIT(ITEM_VISIBOMB)));
         if (!strcmp(l->name, "Drek's Fleet: gold bolt 2"))
-            CHECK(l->soft == BIT(ITEM_HELI_PACK) && (l->hard & BIT(ITEM_HOLOGUISE)));
+            CHECK(l->soft == 0 && l->hard == (BIT(ITEM_PILOTS_HELMET) | BIT(ITEM_SWINGSHOT)
+                  | BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_HOLOGUISE)));
+        if (!strcmp(l->name, "Hoven: gold bolt 2"))
+            CHECK(l->hard == BIT(ITEM_HYDRODISPLACER) && l->soft == 0);
         const int marked = !strcmp(l->name, "Rilgar: gold bolt 2") || !strcmp(l->name, "Orxon: gold bolt 1")
                            || !strcmp(l->name, "Gemlik: gold bolt") || !strcmp(l->name, "Oltanis: gold bolt 1");
         CHECK(!!(l->flags & LOCF_NO_PROGRESSION) == marked);

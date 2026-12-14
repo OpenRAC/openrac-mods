@@ -400,7 +400,8 @@ const rando_location rando_locations[] = {
         DEVAST | HYDROPACK
     ),
     GOLDBOLT("Hoven: gold bolt 1", LEVEL_HOVEN, 0, 39, 0, 0, 0, 0),
-    GOLDBOLT("Hoven: gold bolt 2", LEVEL_HOVEN, 1, 39, 0, HELI | HYDRO | O2, 0, 0),
+    // The water cave's bolt, as Panda291's RAC1 world has it: the Hydrodisplacer alone.
+    GOLDBOLT("Hoven: gold bolt 2", LEVEL_HOVEN, 1, 39, 0, HYDRO, 0, 0),
 
     // Gemlik Base: its walls are walked with the Magneboots. "Those pulsing towers control the
     // force fields. In order to knock them all out, you're going to need the Gadgetron Devastator
@@ -498,10 +499,11 @@ const rando_location rando_locations[] = {
     ),
     GOLDBOLT("Drek's Fleet: gold bolt 1", LEVEL_FLEET, 0, 52, 0, HYDROPACK | O2, 0, 0),
     GOLDBOLT(
+        // The side path with the robot guards, as Panda291's RAC1 world has it.
         "Drek's Fleet: gold bolt 2",
         LEVEL_FLEET, 1, 52, 0,
-        O2 | SWING | MAGNE | HOLO,
-        HELI, 0
+        HELMET | SWING | MAGNE | HOLO,
+        0, 0
     ),
 
     // Veldin, again: "Save Ratchet's planet".

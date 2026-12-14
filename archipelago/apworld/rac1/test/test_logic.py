@@ -679,6 +679,20 @@ class TestEdwinaHydrodisplacer(RAC1TestBase):
         self.collect_by_name("Hydrodisplacer")
         self.assertTrue(self.can_reach_location("Hoven: gold bolt 2"))
 
+    def test_hoven_gold_bolt_2_needs_only_hydrodisplacer(self) -> None:
+        if "Hoven: gold bolt 2" not in {location.name for location in self.multiworld.get_locations(self.player)}:
+            return
+        self.collect_by_name(["Hoven Coordinates", "Hydrodisplacer"])
+        self.assertTrue(self.can_reach_location("Hoven: gold bolt 2"))
+
+    def test_fleet_gold_bolt_2_needs_pilots_helmet(self) -> None:
+        if "Drek's Fleet: gold bolt 2" not in {location.name for location in self.multiworld.get_locations(self.player)}:
+            return
+        self.collect_by_name(["Drek's Fleet Coordinates", "Swingshot", "Magneboots", "Hologuise"])
+        self.assertFalse(self.can_reach_location("Drek's Fleet: gold bolt 2"))
+        self.collect_by_name("Pilot's Helmet")
+        self.assertTrue(self.can_reach_location("Drek's Fleet: gold bolt 2"))
+
     def test_edwina_requires_hydrodisplacer(self) -> None:
         self.collect_by_name(["Hoven Coordinates", "Heli-Pack"])
         self.assertFalse(self.can_reach_location("Hoven: Edwina"))
