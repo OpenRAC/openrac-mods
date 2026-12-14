@@ -15,6 +15,10 @@ Forms (by label): mod-submission, mod-removal, mod-revoke (maintainers only). li
 form any more (authors keep their listing in openrac-listing.json); issues that have it still work.
 The issue text is read from the event file only and is never run: it goes into files, JSON and
 command arguments, not into a shell. Stdlib only, plus `git` and `gh` for the write steps.
+
+With BOT_FORGE set (Crow CI, tools/forge_issues.py), `gh` is tools/forge_gh.py: the issues stay on
+GitHub and the pull requests are on Forgejo. A pull request says "From GH-N"; forge_issues.py
+closes issue N once it is merged.
 """
 from __future__ import annotations
 
@@ -33,7 +37,6 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import alert  # noqa: E402
 import binary_scan  # noqa: E402
 import build_index as b  # noqa: E402
 import media  # noqa: E402
@@ -51,9 +54,11 @@ MAINTAINERS = "@OpenRAC/maintainers"
 MARKER = "<!-- openrac-listing-bot -->"
 SITE = "https://openrac.dev/mods/"
 WRITERS = {"admin", "maintain", "write"}
-MAINTAIN = {"admin", "maintain"}
+MAINTAIN = {"admin", "maintain", "owner"}
 MAX_OPEN_SUBMISSIONS = 3
 ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9A-Za-z-]+")
+# Crow CI: issues on GitHub, pull requests on Forgejo (tools/forge_gh.py).
+ON_FORGE = bool(os.environ.get("BOT_FORGE"))
 
 # Each form's headings (the templates' labels) to field ids.
 COMMON = {"Short description": "description", "Tags": "tags", "Impact": "impact", "AI assistance": "ai",
@@ -198,6 +203,8 @@ class Bot:
         return all(i["ok"] for i in self.items)
 
     def permission(self, owner: str, repo: str, user: str) -> str:
+        if ON_FORGE and f"{owner}/{repo}".lower() == REPO_SLUG.lower():
+            return own_permission(user)
         if user.lower() == owner.lower():
             return "admin"
         try:
@@ -730,7 +737,21 @@ def render(result: dict, pr_url: str | None = None, run: str = "") -> str:
 # The write half: git and gh
 # ------------------------------------------------------------------------------------------------
 
+def own_permission(user: str) -> str:
+    """USER's rights on this repository on GitHub, asked as the GitHub App: the read token may not."""
+    out = run_cmd(["gh", "api", f"repos/{{owner}}/{{repo}}/collaborators/{user}/permission"], check=False)
+    try:
+        d = json.loads(out or "{}") or {}
+    except ValueError:
+        return "none"
+    if not isinstance(d, dict):
+        return "none"
+    return d.get("role_name") or d.get("permission") or "none"
+
+
 def run_cmd(args: list[str], input: str | None = None, check: bool = True) -> str:
+    if ON_FORGE and args[:1] == ["gh"]:
+        args = [sys.executable, str(Path(__file__).resolve().parent / "forge_gh.py"), *args[1:]]
     r = subprocess.run(args, input=input, capture_output=True, text=True, check=False)
     if check and r.returncode:
         raise subprocess.CalledProcessError(r.returncode, args, r.stdout, r.stderr)
@@ -781,7 +802,8 @@ def apply(result: dict, files: Path, repo: Path, run=run_cmd, run_id: str = "") 
         run(git + ["commit", "-m", f"feat(index): {result['title']}"[:100]])
         run(git + ["push", "--force", "origin", f"HEAD:refs/heads/{branch}"])
         prs = json.loads(run(["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "url"]) or "[]")
-        body = f"From #{issue}, checked by the listing bot. {MAINTAINERS}, please review.\n\nCloses #{issue}"
+        body = (f"From GH-{issue}, checked by the listing bot. {MAINTAINERS}, please review." if ON_FORGE else
+                f"From #{issue}, checked by the listing bot. {MAINTAINERS}, please review.\n\nCloses #{issue}")
         if result.get("confirm"):
             body += f"\n\n{result['confirm']}"
         if prs:
@@ -832,7 +854,7 @@ def push_master(repo: Path, paths: list[str], message: str, branch: str, run=run
         return prs[0]["url"]
     body = "Opened by the index bot: master did not take a direct push."
     if closes:
-        body += f"\n\nCloses #{closes}"
+        body = f"From GH-{closes}. {body}" if ON_FORGE else f"{body}\n\nCloses #{closes}"
     return run(["gh", "pr", "create", "--base", "master", "--head", branch, "--title", message,
                 "--body", body]).strip()
 
@@ -1054,9 +1076,7 @@ def held(data: dict, run=run_cmd, http=None) -> int:
             if same[0]["state"] != "OPEN":
                 run(["gh", "issue", "reopen", str(same[0]["number"])])
         else:
-            url = run(["gh", "issue", "create", "--title", title, "--label", "held", "--body-file", "-"],
-                      input=body).strip()
-            alert.main(["alert", f"A mod version is held for review: {url}"])
+            run(["gh", "issue", "create", "--title", title, "--label", "held", "--body-file", "-"], input=body)
     if (data.get("policy") or {}).get("review") == "scan":
         open_reviews = json.loads(run(["gh", "issue", "list", "--label", "mod-review", "--state", "open",
                                        "--json", "number"]) or "[]")

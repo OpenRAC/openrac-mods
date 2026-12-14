@@ -1,0 +1,104 @@
+# Every tool CI uses, at fixed versions, from conda-forge (and PyPI where noted): `pixi install
+# --locked` puts it in one folder, the same on every agent (.crow/README.md). Deleting the folder
+# removes it all.
+#
+# Not here, as no package may carry them: Apple's compilers and SDK (Xcode's Command Line Tools) on
+# macOS, Visual Studio's compiler and the Windows SDK on Windows, and the Android SDK and NDK. CI
+# installs the smallest set of each when missing (.crow/scripts/lib.sh).
+[workspace]
+name = "openrac-mods"
+channels = ["conda-forge"]
+# Linux at Ubuntu 22.04's glibc, the oldest system a player's launcher runs on.
+platforms = [
+    { name = "linux-x64", subdir = "linux-64", glibc = "2.35" },
+    { name = "macos-arm64", subdir = "osx-arm64", macos = "13.0" },
+    "win-64",
+]
+
+[dependencies]
+python = "3.12.*"
+cmake = "3.31.*"
+ninja = "1.13.*"
+git = "*"
+curl = "*"
+openssl = "*"
+
+[target.unix.dependencies]
+# Windows has its own (Git for Windows' bash).
+tar = "*"
+unzip = "*"
+
+[target.linux.dependencies]
+# GCC 12 with glibc 2.28's headers: a mod needs only the libstdc++ and glibc that Ubuntu 22.04
+# has (ci.sh checks the symbol versions of each library).
+gcc = "12.*"
+gxx = "12.*"
+sysroot_linux-64 = "2.28.*"
+binutils = "*"
+shellcheck = "0.11.*"
+
+# Android: the SDK's sdkmanager needs Java. Its own environment: the NDK brings the compiler, and
+# the Linux compiler's flags must not reach it.
+[feature.android]
+platforms = ["linux-x64"]
+
+[feature.android.dependencies]
+python = "3.12.*"
+cmake = "3.31.*"
+ninja = "1.13.*"
+git = "*"
+curl = "*"
+unzip = "*"
+openjdk = "21.*"
+
+# The mod index (.crow/index.yaml): pictures and the signature. Linux only.
+[feature.index]
+platforms = ["linux-x64"]
+
+[feature.index.dependencies]
+libvips = "8.19.*"
+libheif = "*"
+
+[feature.index.pypi-dependencies]
+py-minisign = "==0.21.1"
+
+# The Archipelago world's tests, inside Archipelago 0.6.8 (its requirements.txt), on its oldest
+# and newest Python (.crow/apworld.yaml).
+[feature.ap]
+platforms = ["linux-x64"]
+
+[feature.ap.dependencies]
+git = "*"
+
+[feature.ap.pypi-dependencies]
+colorama = "==0.4.6"
+websockets = "==13.1"
+pyyaml = "==6.0.3"
+jellyfish = "==1.2.1"
+jinja2 = "==3.1.6"
+schema = "==0.7.8"
+kivy = "==2.3.1"
+bsdiff4 = "==1.2.6"
+platformdirs = "==4.10.1"
+certifi = "==2026.2.25"
+cython = "==3.2.4"
+cymem = "==2.0.13"
+orjson = "==3.11.7"
+typing-extensions = "==4.15.0"
+pyshortcuts = "==1.9.7"
+pathspec = "==1.0.4"
+kivymd = { git = "https://github.com/kivymd/KivyMD", rev = "5ff9d0d" }
+pymem = "==1.14.0"
+pytest = "==8.4.2"
+
+[feature.py311.dependencies]
+python = "3.11.*"
+
+[feature.py313.dependencies]
+python = "3.13.*"
+
+[environments]
+android = { features = ["android"], no-default-feature = true }
+index = ["index"]
+ap311 = { features = ["ap", "py311"], no-default-feature = true }
+ap313 = { features = ["ap", "py313"], no-default-feature = true }

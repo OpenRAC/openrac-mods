@@ -354,6 +354,9 @@ void host_capture_mouse(openrac_mod*, int capture) {
     g_host->capture = capture;
 }
 
+// The host table the loaded mod keeps using: it must outlive every load.
+openrac_api g_api{};
+
 // Returns the host table over the test's memory.
 openrac_api make_api() {
     openrac_api api{};
@@ -634,8 +637,8 @@ void test_the_library_loads_on_each_disc_and_refuses_another_game(const char* li
         g_host->version = version;
         g_host->functions.clear();
         g_host->taken = 0;
-        const openrac_api api = make_api();
-        CHECK(load(&api, reinterpret_cast<openrac_mod*>(1)) == 0);
+        g_api = make_api();
+        CHECK(load(&g_api, reinterpret_cast<openrac_mod*>(1)) == 0);
         CHECK(g_host->failed.empty());
         CHECK(g_host->taken == (OPENRAC_INPUT_KEYBOARD | OPENRAC_INPUT_MOUSE));
         CHECK(g_host->pad != nullptr && g_host->camera_hook != nullptr);
@@ -653,8 +656,8 @@ void test_the_library_loads_on_each_disc_and_refuses_another_game(const char* li
         g_host->failed.clear();
         CHECK(load(&other, reinterpret_cast<openrac_mod*>(1)) != 0 && !g_host->failed.empty());
         g_host->failed.clear();
-        const openrac_api api = make_api();
-        CHECK(load(&api, reinterpret_cast<openrac_mod*>(1)) == 0);
+        g_api = make_api();
+        CHECK(load(&g_api, reinterpret_cast<openrac_mod*>(1)) == 0);
     }
 }
 
