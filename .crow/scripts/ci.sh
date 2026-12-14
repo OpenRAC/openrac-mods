@@ -72,6 +72,41 @@ touches() {
     return 1
 }
 
+# The native mod folders a batch must build and test, ";"-separated: the changed ones and those
+# whose CMakeLists.txt uses one of them (../<folder>/). "all" when it is not a batch or a change is
+# outside the mod folders (the top CMakeLists.txt, sdk.lock, CI scripts, tools, pixi); empty when
+# no native mod changed.
+batch_mods() {
+    batch || { echo all; return 0; }
+    local files file top folder
+    files=$(changed_files) || { echo "could not list the batch's changes" >&2; exit 1; }
+    declare -A changed=()
+    while IFS= read -r file; do
+        [ -n "$file" ] || continue
+        top=${file%%/*}
+        if [ "$top" = "$file" ] || [ ! -f "$top/openrac-mod.json" ]; then
+            case $file in
+                # Read by no build.
+                .crow/build.yaml | tools/*sdk.py) ;;
+                *.md | index/* | trust/* | docs/* | tools/* | .forgejo/* | .github/* | .crow/*.yaml) continue ;;
+            esac
+            echo all
+            return 0
+        fi
+        changed[$top]=1
+    done <<< "$files"
+    for folder in */; do
+        folder=${folder%/}
+        [ -f "$folder/CMakeLists.txt" ] || continue
+        for top in "${!changed[@]}"; do
+            grep -q "\.\./$top/" "$folder/CMakeLists.txt" && changed[$folder]=1
+        done
+    done
+    for folder in "${!changed[@]}"; do
+        [ -f "$folder/CMakeLists.txt" ] && echo "$folder"
+    done | sort | paste -sd';' -
+}
+
 # The release plan of this pipeline (tools/mod_release.py plan): every job makes it again from
 # the same commit and settings, so they all agree. Nothing to release: an empty list.
 release_plan() {
@@ -213,10 +248,17 @@ job_build() {
         folders=$(releases_of native | awk '{ print $2 }' | paste -sd';' -)
         [ -n "$folders" ] || { say "the release has no native mod"; return 0; }
         { dry_run || [ -n "${GITHUB_APP_ID:-}" ]; } || { echo "a release needs the secrets github_app_id and github_app_key" >&2; exit 1; }
-    elif ! touches '*/src/*' '*/tests/*' '*/CMakeLists.txt' 'CMakeLists.txt' '*/openrac-mod.json' 'sdk.lock' \
-        '*/include/*' '*/data/*' '.crow/build.yaml' '.crow/scripts/*' 'tools/*sdk.py' 'pixi.*'; then
-        say "no native mod changed: not needed"
-        return 0
+    else
+        # A batch builds and tests only the native mods it changed, and those that use them.
+        folders=$(batch_mods)
+        if [ -z "$folders" ]; then
+            say "no native mod changed: not needed"
+            return 0
+        elif [ "$folders" = all ]; then
+            folders=""
+        else
+            say "only the changed mods and those that use them: $folders"
+        fi
     fi
     rm -rf dist build-*
     case $system in

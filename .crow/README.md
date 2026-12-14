@@ -46,7 +46,10 @@ A Linux library may need only glibc 2.35 and the libstdc++ of GCC 12 (Ubuntu 22.
 checks it. Linux arm64 and Windows arm64 are not built.
 
 A batch runs only what its change can affect. `ci.sh` compares the batch with the `master` commit
-it starts from; a check that is not needed ends green with "not needed". The workflows have no
+it starts from; a check that is not needed ends green with "not needed". `build` builds and tests
+only the native mods the batch changed, and those whose `CMakeLists.txt` uses one of them
+(`../<folder>/`, like `archipelago` uses `item-randomizer`). A change outside the mod folders (the
+top `CMakeLists.txt`, `sdk.lock`, CI scripts, pixi) builds every mod. The workflows have no
 `path` filters: Forgejo's push event lists only a few of a push's commits.
 
 ## Releasing a mod
