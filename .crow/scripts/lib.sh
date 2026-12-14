@@ -254,8 +254,24 @@ setup_pixi() {
             exit 1
         fi
     fi
+    # A job killed while pixi linked files can leave a package listed as installed with files
+    # missing. pixi install trusts its list; pixi reinstall puts them back. A cache must never fail
+    # a job. Twice: a damaged Python goes back first, then it checks the rest.
+    local broken env packages round
+    for round in 1 2; do
+        broken=$(pixi_missing "$dir/$exe") || broken=""
+        [ -n "$broken" ] || break
+        # One line per environment: the packages, then pixi's own messages only when it fails.
+        while read -r env packages; do
+            echo "pixi environment $env: files missing, installing again: $packages"
+            # shellcheck disable=SC2086 # one word per package
+            "$dir/$exe" reinstall --locked --quiet -e "$env" $packages > "$log" 2>&1 \
+                || { cat "$log" >&2; echo "pixi could not install $packages again." >&2; exit 1; }
+        done <<< "$broken"
+    done
     touch "$envs"
-    if [ -n "$server" ] && [ "$restored" = false ]; then
+    # A pull request only reads the server.
+    if [ -n "$server" ] && [ "$restored" = false ] && [ "${CI_PIPELINE_EVENT:-}" != pull_request ]; then
         if tar -cf "$out/pixi-env.tar" -C "$envs" . \
             && curl -sSf -m 1800 -T "$out/pixi-env.tar" "$server/pixi/$tar_name" > /dev/null; then
             echo "pixi environment saved to $server"
@@ -294,6 +310,35 @@ setup_pixi() {
             [ -e "$prefix/python3.exe" ] || cp "$prefix/python.exe" "$prefix/python3.exe"
             ;;
     esac
+}
+
+# The packages of this checkout's pixi environments that miss a file they installed, one
+# "ENVIRONMENT PACKAGE..." line per environment; nothing when all are whole. Only this checkout's
+# environments: the cache may hold another checkout's, which pixi reinstall here cannot fix.
+pixi_missing() {
+    local prefix python
+    "$1" info --json | sed -n 's/^ *"prefix": "\(.*\)",\{0,1\}$/\1/p' | while IFS= read -r prefix; do
+        prefix=${prefix//\\\\/\\}
+        if command -v cygpath > /dev/null; then prefix=$(cygpath -u "$prefix"); fi
+        [ -d "$prefix/conda-meta" ] || continue
+        python=$prefix/bin/python3
+        [ -x "$python" ] || python=$prefix/python.exe
+        # Its own Python is the one damaged: that goes back first, the rest on the next run.
+        [ -x "$python" ] || { echo "$(basename "$prefix") python"; continue; }
+        "$python" - "$prefix" << 'EOF'
+import glob, json, os, sys
+prefix = sys.argv[1]
+broken = []
+for meta in sorted(glob.glob(os.path.join(prefix, "conda-meta", "*.json"))):
+    with open(meta, encoding="utf-8") as file:
+        record = json.load(file)
+    files = record.get("files") or [p["_path"] for p in record.get("paths_data", {}).get("paths", [])]
+    if any(not os.path.lexists(os.path.join(prefix, f)) for f in files):
+        broken.append(record["name"])
+if broken:
+    print(os.path.basename(os.path.normpath(prefix)), *broken)
+EOF
+    done
 }
 
 # curl and certificates to fetch pixi with. A plain Ubuntu image has neither; it is a throwaway

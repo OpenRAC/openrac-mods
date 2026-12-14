@@ -30,7 +30,11 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_retry  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SEMVER = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?"
@@ -53,14 +57,22 @@ def remote_git(*args: str) -> str:
     """git against Forgejo, signed in when FORGEJO_REPO_TOKEN is set: OpenRAC's repositories are
     for signed-in users only. The token goes in a header through the environment, never argv."""
     token = os.environ.get("FORGEJO_REPO_TOKEN")
-    if not token:
-        return git(*args)
     env = dict(os.environ)
-    n = int(env.get("GIT_CONFIG_COUNT", "0"))
-    env[f"GIT_CONFIG_KEY_{n}"] = "http.extraHeader"
-    env[f"GIT_CONFIG_VALUE_{n}"] = "Authorization: Basic " + base64.b64encode(f"ci:{token}".encode()).decode()
-    env["GIT_CONFIG_COUNT"] = str(n + 1)
-    return git(*args, env=env)
+    if token:
+        n = int(env.get("GIT_CONFIG_COUNT", "0"))
+        env[f"GIT_CONFIG_KEY_{n}"] = "http.extraHeader"
+        env[f"GIT_CONFIG_VALUE_{n}"] = "Authorization: Basic " + base64.b64encode(f"ci:{token}".encode()).decode()
+        env["GIT_CONFIG_COUNT"] = str(n + 1)
+    # Again after a network failure (ci_retry.py), not after a missing ref.
+    for wait in [*ci_retry.waits(), None]:
+        try:
+            return git(*args, env=env)
+        except subprocess.CalledProcessError as error:
+            if wait is None or not ci_retry.GIT_NETWORK.search(error.stderr or ""):
+                raise
+            print(f"git: network failure; again in {wait:g}s", file=sys.stderr)
+            time.sleep(wait)
+    return ""  # not reached
 
 
 def semver_key(version: str):

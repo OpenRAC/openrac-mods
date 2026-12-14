@@ -204,9 +204,10 @@ def gh_pr(rest: list[str], stdin: str) -> int:
     p.add_argument("--squash", action="store_true")
     args = p.parse_args(rest)
     if action == "list":
-        found = forge.request("GET", forge.repo_path("pulls", args.base, args.head), ok_missing=True)
-        open_ = found and (args.state == "all" or found.get("state") == args.state)
-        print(json.dumps([{"url": found["html_url"], "number": found["number"]}] if open_ else []))
+        if args.state != "open":
+            raise Failed("gh pr list: only --state open is done here")
+        found = forge.open_pull(args.base, args.head)
+        print(json.dumps([{"url": found["html_url"], "number": found["number"]}] if found else []))
     elif action == "create":
         made = forge.request("POST", forge.repo_path("pulls"), body={
             "head": args.head, "base": args.base, "title": args.title or "", "body": args.body or ""})

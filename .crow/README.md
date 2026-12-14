@@ -5,7 +5,10 @@ live on GitHub Releases, where the launcher and openrac.dev read them. Forgejo k
 files. Forgejo's push mirror copies branches and tags to GitHub.
 
 Every job is one step that runs `.crow/scripts/ci.sh JOB`. Tools come from `pixi.toml` at the
-versions `pixi.lock` pins (`setup_pixi` in `scripts/lib.sh`).
+versions `pixi.lock` pins (`setup_pixi` in `scripts/lib.sh`). Every image, the clone plugin too,
+is pinned by digest, and pixi by SHA-256. A package whose files went missing (a killed job) is
+installed again. Network calls to Forgejo and GitHub are tried again on a network failure
+(`tools/ci_retry.py`); a call that may have changed something is never sent twice.
 
 ## What runs when
 

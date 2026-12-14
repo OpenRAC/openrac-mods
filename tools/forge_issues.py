@@ -40,6 +40,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_retry  # noqa: E402
 import forge  # noqa: E402
 import forge_gh  # noqa: E402
 import github_release as gh  # noqa: E402
@@ -73,7 +74,8 @@ def git(*args: str) -> str:
 def fresh_master() -> None:
     """The newest master, clean: each issue starts from it, as a new checkout would."""
     git("remote", "set-url", "origin", forge.repo_url())
-    git("fetch", "-q", "origin", "+refs/heads/master:refs/remotes/origin/master")
+    if ci_retry.git(["git", "-C", str(ROOT), "fetch", "-q", "origin", "+refs/heads/master:refs/remotes/origin/master"]):
+        raise forge.ForgeError("could not fetch master")
     git("checkout", "-q", "-f", "-B", "master", "refs/remotes/origin/master")
     git("clean", "-q", "-fd", "--", "index", "trust")
 
