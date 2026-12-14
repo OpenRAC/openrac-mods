@@ -4,7 +4,8 @@
 > **openrac-mods has moved to [git.openrac.dev](https://git.openrac.dev/OpenRAC/openrac-mods)**
 >
 > - **This GitHub repository** stays up to date, but it is a read-only mirror
-> - **Pull requests and mod submissions:** [sign in](https://git.openrac.dev/user/login) with your Discord or GitHub account
+> - **Pull requests:** [sign in](https://git.openrac.dev/user/login) with your Discord or GitHub account
+> - **Mod submissions** stay on [GitHub Issues](https://github.com/OpenRAC/openrac-mods/issues/new/choose)
 > - **Downloads** stay on [GitHub Releases](https://github.com/OpenRAC/openrac-mods/releases)
 
 Mods for [OpenRAC](https://github.com/OpenRAC/OpenRAC)'s native PC port of
@@ -195,11 +196,13 @@ by Crow CI ([`.crow/index.yaml`](.crow/index.yaml)) and signed.
   updated, never over a value the player chose. A change of mods or settings is
   a new pack version.
 
-- **Without git**: the [Submit a mod](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new?template=.forgejo%2FISSUE_TEMPLATE%2Fsubmit-mod.yml)
+- **Without git**: the [Submit a mod](https://github.com/OpenRAC/openrac-mods/issues/new?template=submit-mod.yml)
   issue form. A bot checks it, takes the pictures you add, and opens the pull
-  request, within the hour. *Remove my mod* works the same way. You need write
-  access to the mod's repository. A maintainer checks that and merges the pull
-  request. At most 3 open submissions per account;
+  request on git.openrac.dev, within the hour. *Remove my mod* works the same
+  way. You need write access to the mod's repository. If you own the repository
+  (your own account, not an organization), the pull request merges by itself
+  once its checks pass; otherwise a maintainer decides. At most 3 open
+  submissions per account;
   ids and names with "OpenRAC" are only for the mods of this repository.
 - **Your listing lives in your repo**: `openrac-listing.json` next to your
   `openrac-mod.json` takes the same fields as `listing.json` (not `id` or
@@ -261,13 +264,15 @@ older launchers never see.
 |---|---|---|
 | `review` | `"scan"` | `"approve"`: external native versions wait for `approved` on a review issue (`index/approved.json`) |
 | `community` | `false` | new Not checked mods go to `community.json` |
-| `selfMerge` | `true` | a listing PR merges by itself when its author owns the mod's repository (never on Forgejo: a maintainer merges) |
+| `selfMerge` | `true` | a listing PR merges by itself when its author owns the mod's repository |
 | `slimIndex` | `false` | readme and changelogs only in `details-<id>.json` |
 | `picks` | `true` | the weekly picks |
 | `provenanceRequired` | `false` | an external native version must be built by CI |
 
-- The bot runs on Crow CI as the Forgejo user `openrac-ci`. Uploads to GitHub go
-  through OpenRAC's GitHub App. The set-up and secrets are in `.crow/README.md`.
+- The bot runs on Crow CI. It answers GitHub issues as OpenRAC's GitHub App and
+  opens the pull requests on Forgejo as `openrac-ci`. Once a pull request is
+  merged, the bot closes its issue within the hour. The set-up and secrets are in
+  `.crow/README.md`.
 - If publishing fails, the bot opens an `index-broken` issue (and closes it once a
   publish works again).
 

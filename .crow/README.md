@@ -86,34 +86,40 @@ pictures with no network, signs `index.json`, `community.json` and `maps.json` w
 uploads them to the `index` pre-release on GitHub. It publishes nothing when the live index has
 the same or a newer serial (another run was first). Then it opens or updates the review and held
 issues, and makes missing GitHub Discussions. A failure keeps the last good index and opens or adds
-to the `index-broken` issue on Forgejo; the next good run closes it.
+to the `index-broken` issue on GitHub; the next good run closes it.
 
 The tag `index` must stay on Forgejo: the push mirror deletes GitHub tags that Forgejo lacks.
 
 ## The listing bot
 
-Crow has no issue event. `bot` runs every hour and on a manual run. It reads the open issues on
-Forgejo (`tools/forge_issues.py`) and hands each to `tools/submit_bot.py`:
+Issues stay on GitHub; the code and its pull requests are on Forgejo. Crow has no issue event, so
+`bot` runs every hour and on a manual run. It reads the open issues on GitHub
+(`tools/forge_issues.py`) and hands each to `tools/submit_bot.py`:
 
 - a form (by its label or its title, `Submit:`, `Remove:`, `Revoke:`): checks it, opens the pull
   request, writes the checklist comment;
 - `approved` on a review issue, `cleared` or `revoke` on a held issue: writes the list to
   `master`.
 
-An issue is answered once. The bot's comment keeps a hidden key of what it answered. Editing the
-form, or labelling it again, makes the bot answer it again. `ISSUE=<number>` answers one issue at
-once.
+An issue is answered once. The bot's checklist comment keeps a hidden key of what it answered; the
+bot writes no other comments than the GitHub workflow did. Editing the form, or labelling it again,
+makes the bot answer it again. `ISSUE=<number>` answers one issue at once.
 
-A Forgejo account proves nothing about a GitHub account. So the bot never merges a submission by
-itself: a maintainer checks that the author may push to the mod's repository, then merges. Only
-those with admin rights on the repository on Forgejo count as maintainers for labels.
+The pull request's body starts `From GH-<issue>`. Forgejo can't close a GitHub issue, so each run
+closes the issues whose pull request was merged (no comment, as GitHub's `Closes #N` did).
+
+On GitHub, the bot is OpenRAC's GitHub App (`openrac-bot[bot]`, the App's logo); on Forgejo it is
+the user `openrac-ci`. Maintainers for labels are those with admin or maintain rights on
+`OpenRAC/openrac-mods` on GitHub. A submission merges by itself when its GitHub author owns the
+mod's repository (policy `selfMerge`).
 
 ## Set-up
 
 ### Forgejo
 
-- Issues on. The server admin must remove `repo.issues` from `[repository] DISABLED_REPO_UNITS`
-  in `app.ini` first; until then the switch in the settings does nothing.
+- External issue tracker: `https://github.com/OpenRAC/openrac-mods/issues`, format
+  `https://github.com/{user}/{repo}/issues/{index}`, regular expression `GH-(\d+)`. Then
+  `GH-12` in a pull request links GitHub's issue 12.
 - The push mirror to GitHub with "sync when commits are pushed".
 - `master` protected: push allowed for `openrac-ci`, required status `queue`, apply to
   administrators. "Allow manual merge" on (the queue squashes each pull request and marks it
@@ -135,7 +141,7 @@ gets no token and fetches nothing: the clone holds what it needs.
 | Secret | Events | Used by |
 |---|---|---|
 | `forgejo_repo_token` (organization) | push, tag, cron, manual | releases (also the builds' release step), `index`, `bot`: the `openrac-ci` bot's token (repository and issue read and write, user read) |
-| `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents and Discussions read and write |
+| `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`, `bot`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents, Issues and Discussions read and write |
 | `github_read_token` | push, tag, cron, manual | `tools`, `index`, `bot`: a GitHub token with no rights: a classic token with no scope ticked and no expiry, or a fine-grained one with "Public repositories (read-only)". It lifts the API limit. It may reach a batch's code, so give it nothing else |
 | `mod_index_minisign_key`, `mod_index_minisign_password` | push, tag, cron, manual | `index`: the minisign secret key file's text and its password |
 

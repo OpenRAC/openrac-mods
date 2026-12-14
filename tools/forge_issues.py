@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
-"""The listing bot's issues on Forgejo, for Crow CI, which has no issue event (.crow/bot.yaml).
+"""The listing bot for Crow CI, which has no issue event (.crow/bot.yaml).
 
     forge_issues.py bot [--issue N]   the forms and maintainers' labels: one issue, or every open one
     forge_issues.py broken RUN_URL    open or add to the index-broken issue (a failed index build)
     forge_issues.py fixed RUN_URL     close the index-broken issue (a good index build)
+    forge_issues.py merged            close the issues whose pull request was merged
     forge_issues.py discussions FILE...  the GitHub Discussion of each listed mod (submit_bot.py)
 
+The issues are on GitHub (OpenRAC/openrac-mods), the code and its pull requests on Forgejo.
 bot reads each open issue as GitHub's issue event would have given it and hands it to
 submit_bot.py: a form (by label or title) to check and apply, an `approved` label on a review
 issue, `cleared` or `revoke` on a held issue. An issue is done once: the bot's comment keeps a
 hidden key of what it answered (the form's text and labels, or the label's event), and the next
 run skips it until the author edits the form or a maintainer labels it again. --issue N answers
-issue N whatever its key says.
+issue N whatever its key says. Forgejo can't close a GitHub issue, so each run also closes the
+issues whose pull request (its body starts "From GH-N") was merged, with no comment, as GitHub's
+"Closes #N" did.
 
-The token is FORGEJO_REPO_TOKEN (the openrac-ci bot); git gets it in an HTTP header for this
-process only. Stdlib only.
+GitHub calls go through the GitHub App (GITHUB_APP_ID, GITHUB_APP_KEY), Forgejo calls and git
+through FORGEJO_REPO_TOKEN (the openrac-ci bot); git gets it in an HTTP header for this process
+only. Stdlib only.
 """
 
 from __future__ import annotations
@@ -26,23 +31,23 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import traceback
 from pathlib import Path
 
-os.environ["BOT_FORGE"] = "1"
-os.environ.setdefault("BOT_NAME", "OpenRAC CI")
-os.environ.setdefault("BOT_EMAIL", "ci@openrac.dev")
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge  # noqa: E402
 import forge_gh  # noqa: E402
+import github_release as gh  # noqa: E402
 import submit_bot as bot  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SEEN = "<!-- openrac-seen:"
 LABELS = {"approved": "mod-review", "cleared": "held", "revoke": "held"}
+FROM = re.compile(r"From GH-(\d+)\b")
 
 
 def git_auth() -> None:
@@ -70,17 +75,13 @@ def fresh_master() -> None:
 
 
 def me() -> str:
-    return forge.request("GET", "user")["login"]
+    """The GitHub App's login on GitHub: only its own comments hold keys that count."""
+    app = gh.call("GET", "app", gh.app_jwt(os.environ.get("GITHUB_APP_ID", ""), os.environ.get("GITHUB_APP_KEY", "")))
+    return f"{app['slug']}[bot]"
 
 
 def comments(number: int) -> list[dict]:
-    found, page = [], 1
-    while True:
-        batch = forge.request("GET", forge.repo_path("issues", number, "comments") + f"?limit=50&page={page}") or []
-        found += batch
-        if len(batch) < 50:
-            return found
-        page += 1
+    return forge_gh.pages(f"repos/{forge_gh.REPO}/issues/{number}/comments")
 
 
 def seen(number: int, key: str, login: str) -> bool:
@@ -89,14 +90,13 @@ def seen(number: int, key: str, login: str) -> bool:
 
 
 def mark(number: int, key: str, login: str) -> None:
-    """The key in the bot's newest comment on the issue (a new one if it has none)."""
+    """The key, hidden, in the bot's newest comment on the issue. The bot adds no comment of its own
+    for it: with none (nothing to say), the issue is answered again next time, which changes nothing."""
     mine = [c for c in comments(number) if (c.get("user") or {}).get("login") == login]
     tag = f"\n{SEEN}{key} -->"
     if mine:
-        forge.request("PATCH", forge.repo_path("issues", "comments", mine[-1]["id"]),
-                      body={"body": (mine[-1].get("body") or "") + tag})
-    else:
-        forge.request("POST", forge.repo_path("issues", number, "comments"), body={"body": tag.strip()})
+        forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{mine[-1]['id']}",
+                        body={"body": (mine[-1].get("body") or "") + tag})
 
 
 def as_event(issue: dict, action: str = "opened", label: str | None = None, sender: str | None = None) -> dict:
@@ -104,7 +104,7 @@ def as_event(issue: dict, action: str = "opened", label: str | None = None, send
     event = {"action": action, "issue": {
         "number": issue["number"], "title": issue.get("title") or "", "body": issue.get("body") or "",
         "state": issue.get("state") or "open", "labels": [{"name": l["name"]} for l in issue.get("labels") or []],
-        "user": {"login": (issue.get("user") or {}).get("login", ""), "id": None}}}
+        "user": {"login": (issue.get("user") or {}).get("login", ""), "id": (issue.get("user") or {}).get("id")}}}
     if label:
         event["label"] = {"name": label}
         event["sender"] = {"login": sender or ""}
@@ -117,16 +117,12 @@ def form_key(issue: dict) -> str:
 
 
 def last_label(number: int, name: str) -> dict | None:
-    """The newest timeline event that added label NAME."""
-    found, page = None, 1
-    while True:
-        batch = forge.request("GET", forge.repo_path("issues", number, "timeline") + f"?limit=50&page={page}") or []
-        for item in batch:
-            if item.get("type") == "label" and (item.get("label") or {}).get("name") == name and item.get("body") == "1":
-                found = item
-        if len(batch) < 50:
-            return found
-        page += 1
+    """The newest issue event that added label NAME."""
+    found = None
+    for item in forge_gh.pages(f"repos/{forge_gh.REPO}/issues/{number}/events"):
+        if item.get("event") == "labeled" and (item.get("label") or {}).get("name") == name:
+            found = item
+    return found
 
 
 def answer_form(issue: dict, run_id: str) -> None:
@@ -153,12 +149,12 @@ def run_bot(only: int | None) -> int:
     login = me()
     run_id = os.environ.get("CI_PIPELINE_NUMBER", "?")
     if only is not None:
-        wanted = [forge.request("GET", forge.repo_path("issues", only))]
+        wanted = [forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{only}")]
     else:
         wanted = forge_gh.issues("open", None, None)
     failed = 0
     for issue in wanted:
-        if issue.get("pull_request") or issue.get("state") != "open":
+        if "pull_request" in issue or issue.get("state") != "open":
             continue
         number = issue["number"]
         names = {l["name"] for l in issue.get("labels") or []}
@@ -172,10 +168,10 @@ def run_bot(only: int | None) -> int:
                 if only is None and seen(number, key, login):
                     continue
                 fresh_master()
-                sender = ((added or {}).get("user") or {}).get("login", "")
+                sender = ((added or {}).get("actor") or {}).get("login", "")
                 print(f"#{number}: {label} by {sender or '?'}")
                 bot.main(["approve", "--event", write_event(as_event(issue, "labeled", label, sender))])
-                if forge.request("GET", forge.repo_path("issues", number)).get("state") == "open":
+                if forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{number}").get("state") == "open":
                     mark(number, key, login)
             # A form: new, or edited since the bot answered it.
             title = (issue.get("title") or "").strip().lower()
@@ -191,7 +187,31 @@ def run_bot(only: int | None) -> int:
             traceback.print_exc()
             failed += 1
     fresh_master()
+    try:
+        merged()
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+        failed += 1
     return 1 if failed else 0
+
+
+def merged() -> int:
+    """Close the GitHub issue of each pull request the bot opened that was merged. The newest 50
+    closed pull requests are enough for an hourly run; ISSUE=N runs close the rest later."""
+    bot_login = forge.request("GET", "user")["login"]
+    pulls = forge.request("GET", forge.repo_path("pulls") + "?state=closed&sort=recentupdate&limit=50") or []
+    for pull in pulls:
+        found = FROM.match(pull.get("body") or "")
+        if not pull.get("merged") or not found or (pull.get("user") or {}).get("login") != bot_login:
+            continue
+        number = int(found.group(1))
+        issue = forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{number}", ok_missing=True)
+        if not issue or issue.get("state") != "open" or "pull_request" in issue:
+            continue
+        print(f"#{number}: merged in {pull['html_url']}")
+        forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/{number}",
+                        body={"state": "closed", "state_reason": "completed"})
+    return 0
 
 
 def write_event(event: dict) -> str:
@@ -207,18 +227,17 @@ def broken(run_url: str) -> int:
     body = f"The mod index build failed: {run_url}. The last good index.json stays live."
     found = forge_gh.issues("open", "index-broken", None)
     if found:
-        forge.request("POST", forge.repo_path("issues", found[0]["number"], "comments"), body={"body": body})
+        forge_gh.comment(found[0]["number"], body)
         return 0
-    forge.request("POST", forge.repo_path("issues"), body={
-        "title": "The mod index build failed", "body": body, "labels": forge_gh.label_ids(["index-broken"])})
+    forge_gh.github("POST", f"repos/{forge_gh.REPO}/issues", body={
+        "title": "The mod index build failed", "body": body, "labels": ["index-broken"]})
     return 0
 
 
 def fixed(run_url: str) -> int:
     for issue in forge_gh.issues("open", "index-broken", None):
-        forge.request("POST", forge.repo_path("issues", issue["number"], "comments"),
-                      body={"body": f"Published again: {run_url}"})
-        forge.request("PATCH", forge.repo_path("issues", issue["number"]), body={"state": "closed"})
+        forge_gh.comment(issue["number"], f"Published again: {run_url}")
+        forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/{issue['number']}", body={"state": "closed"})
     return 0
 
 
@@ -239,7 +258,13 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("broken").add_argument("run_url", nargs="?", default="")
     commands.add_parser("fixed").add_argument("run_url", nargs="?", default="")
     commands.add_parser("discussions").add_argument("files", nargs="+")
+    commands.add_parser("merged")
     args = parser.parse_args(argv)
+    # submit_bot.py's `gh` is forge_gh.py.
+    os.environ["BOT_FORGE"] = "1"
+    bot.ON_FORGE = True
+    bot.BOT_NAME = os.environ.get("BOT_NAME") or "OpenRAC CI"
+    bot.BOT_EMAIL = os.environ.get("BOT_EMAIL") or "ci@openrac.dev"
     try:
         if args.command == "bot":
             return run_bot(args.issue)
@@ -247,8 +272,10 @@ def main(argv: list[str] | None = None) -> int:
             return broken(args.run_url)
         if args.command == "discussions":
             return discussions(args.files)
+        if args.command == "merged":
+            return merged()
         return fixed(args.run_url)
-    except forge.ForgeError as error:
+    except (forge.ForgeError, gh.GitHubError) as error:
         print(f"forge_issues: {error}", file=sys.stderr)
         return 1
 
