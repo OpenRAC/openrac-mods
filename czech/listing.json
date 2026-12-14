@@ -1,0 +1,30 @@
+{
+  "description": "Ratchet & Clank in Czech: menus, HUD, vendor, help messages, every scene's subtitles, the flight and story captions, with the Czech letters drawn in the game's own font. PAL v2.00, PAL v1.00 and NTSC-U. Also a how-to for translating into other languages.",
+  "tags": [
+    "ui",
+    "accessibility"
+  ],
+  "impact": [
+    "cosmetic"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/OpenRAC/openrac-mods/issues"
+  },
+  "recommends": [],
+  "suggests": [],
+  "aliases": [
+    "cestina",
+    "čeština",
+    "czech translation",
+    "translation",
+    "localization"
+  ],
+  "featured": false,
+  "media": {
+    "icon": null,
+    "banner": null,
+    "screenshots": [],
+    "videos": []
+  }
+}

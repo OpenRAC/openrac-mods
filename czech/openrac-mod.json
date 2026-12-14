@@ -1,0 +1,29 @@
+{
+  "format": 2,
+  "id": "czech",
+  "name": "Čeština (Czech translation)",
+  "version": "0.1.0",
+  "author": "Lynder063",
+  "description": "Ratchet & Clank in Czech: every text the game shows (menus, the HUD, the vendor, help messages and the travel scenes' subtitles), with the Czech letters (č ď ě ň ř š ť ů ž ý) drawn in the game's own font. A text not translated yet shows as the game's. Play with the game's language set to English.",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/OpenRAC/openrac-mods/tree/master/czech",
+  "api": "1.43",
+  "multiplayer": "cosmetic",
+  "games": {
+    "rac1": [
+      "pal",
+      "pal1",
+      "ntsc"
+    ]
+  },
+  "hooks": [],
+  "settings": [
+    {
+      "key": "dump",
+      "name": "Developer: write the game's texts",
+      "type": "bool",
+      "default": false,
+      "description": "For translators: instead of the Czech texts, the game's own are written to rac1-<disc>.pot in the mod's data folder, the help messages when a level loads and each subtitle when it shows. The file is your disc's text: keep it to yourself."
+    }
+  ]
+}

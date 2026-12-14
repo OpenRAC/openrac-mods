@@ -40,6 +40,7 @@ STYLE = ROOT / ".clang-format"
 TREES = (
     "ammo-max",
     "cheats",
+    "czech",
     "difficulty-mod",
     "dualsense",
     "item-randomizer",
