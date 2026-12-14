@@ -1,0 +1,23 @@
+{
+  "id": "rac2-masb",
+  "repo": "https://github.com/slimcognitohimself/slim-gc-masb",
+  "path": "",
+  "description": "Slay enough Space Tourists on Todano and the cut security finally shows up: at the last warning, MASB appear to give you a swift death. https://youtu.be/hEf2uj1E_Dk?t=94",
+  "tags": [
+    "gameplay"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/rac2-masb/2a833bd7b2c0.png"
+      },
+      {
+        "src": "index/media/rac2-masb/2a833bd7b2c0.png"
+      }
+    ]
+  }
+}
