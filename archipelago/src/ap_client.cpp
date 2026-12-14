@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <memory>
@@ -87,7 +88,10 @@ public:
                c.password != nullptr ? c.password : "",
                c.uuid != nullptr ? c.uuid : ""}
           ),
-          book_path_(c.data_dir != nullptr && *c.data_dir != 0 ? std::string(c.data_dir) + "/save-slots.tsv" : "") {
+          book_path_(c.data_dir != nullptr && *c.data_dir != 0 ? std::string(c.data_dir) + "/save-slots.tsv" : ""),
+          page_path_(store_path(c.data_dir, "received.json")),
+          playthrough_path_(store_path(c.data_dir, "playthrough.json")),
+          spoiler_dir_(spoiler_dir(c.spoiler_dir)) {
         read_book();
         thread_ = std::thread([this] { run(); });
     }
@@ -238,8 +242,12 @@ private:
                 }
 
                 talk();
+                {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    session_.on_close();
+                }
+                write_page();  // shows the link down
                 std::lock_guard<std::mutex> lock(mutex_);
-                session_.on_close();
 
                 // A refusal is final until the settings change (the game's next start).
                 if (session_.refused()) {
@@ -292,6 +300,147 @@ private:
                     return;
                 }
             }
+
+            write_page();
+            write_playthrough();
+        }
+    }
+
+    // A file of the page's store (ui/index.html reads "received" and "playthrough" with storeGet):
+    // the launcher keeps a mod page's store in <data home>/mod-tools/<id>, beside the mod's own
+    // <data home>/mod-data/<id> (launcher/core/src/mod_tools.rs). OPENRAC_MOD_TOOLS_DIR names the
+    // folder outright (tests).
+    static std::string store_path(const char* data_dir, const char* name) {
+        namespace fs = std::filesystem;
+        std::error_code error;
+        fs::path dir;
+        const char* own = std::getenv("OPENRAC_MOD_TOOLS_DIR");
+
+        if (own != nullptr && *own != 0) {
+            dir = fs::path(own);
+        } else if (data_dir != nullptr && *data_dir != 0) {
+            fs::path mine = fs::path(data_dir);
+            if (!mine.has_filename()) {
+                mine = mine.parent_path();  // a trailing separator
+            }
+            const fs::path home = mine.parent_path().parent_path();
+            if (home.empty()) {
+                return "";
+            }
+            dir = home / "mod-tools" / "archipelago";
+        } else {
+            return "";
+        }
+
+        fs::create_directories(dir, error);
+        return (dir / name).string();
+    }
+
+    // The folder the room's spoiler is looked for in: the setting, else where an installed
+    // Archipelago puts the games it makes (%PROGRAMDATA%\Archipelago\output); "" for none.
+    static std::string spoiler_dir(const char* setting) {
+        std::string dir = setting != nullptr ? setting : "";
+        // Spaces and quotes around it are a pasting slip.
+        const auto first = dir.find_first_not_of(" \t\"");
+        const auto last = dir.find_last_not_of(" \t\"");
+        dir = first == std::string::npos ? std::string() : dir.substr(first, last - first + 1);
+        if (!dir.empty()) {
+            return dir;
+        }
+#ifdef _WIN32
+        const char* program_data = std::getenv("PROGRAMDATA");
+        if (program_data != nullptr && *program_data != 0) {
+            return (std::filesystem::path(program_data) / "Archipelago" / "output").string();
+        }
+#endif
+        return "";
+    }
+
+    // Once a room: its spoiler looked for, as the Archipelago host leaves it (<output>/AP_<room>/
+    // AP_<room>_Spoiler.txt, or the file beside the folder), and its Playthrough section stored
+    // for the page, or that none was found and where it was looked for.
+    void write_playthrough() {
+        namespace fs = std::filesystem;
+        if (playthrough_path_.empty()) {
+            return;
+        }
+
+        std::string room;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            room = session_.room();
+        }
+        if (room.empty() || room == playthrough_room_) {
+            return;
+        }
+        playthrough_room_ = room;
+
+        std::string file, section;
+        bool found = false;
+        if (!spoiler_dir_.empty()) {
+            const std::string name = "AP_" + room + "_Spoiler.txt";
+            const fs::path dir(spoiler_dir_);
+            for (const fs::path& candidate : {dir / ("AP_" + room) / name, dir / name}) {
+                std::ifstream in(candidate, std::ios::binary);
+                if (!in) {
+                    continue;
+                }
+                std::ostringstream text;
+                text << in.rdbuf();
+                section = ap::playthrough_section(text.str());
+                file = candidate.string();
+                found = true;
+                break;
+            }
+        }
+
+        const std::string text = ap::playthrough_page(room, file, spoiler_dir_, found ? &section : nullptr);
+        const std::string temporary = playthrough_path_ + ".part";
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << text;
+            if (!out) {
+                return;
+            }
+        }
+        std::error_code error;
+        fs::rename(temporary, playthrough_path_, error);
+    }
+
+    // The page's file written again when what it shows changed, through a file put in its place.
+    // On the client's thread, never the game's: the JSON is made under the lock, written outside.
+    void write_page() {
+        if (page_path_.empty()) {
+            return;
+        }
+
+        std::string text;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (session_.page_generation() == page_generation_) {
+                return;
+            }
+            page_generation_ = session_.page_generation();
+            text = session_.page();
+        }
+
+        if (text == page_text_) {
+            return;
+        }
+
+        const std::string temporary = page_path_ + ".part";
+        {
+            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+            out << text;
+            if (!out) {
+                return;
+            }
+        }
+
+        std::error_code error;
+        std::filesystem::rename(temporary, page_path_, error);
+        if (!error) {
+            page_text_ = std::move(text);
         }
     }
 
@@ -342,6 +491,12 @@ private:
     std::string last_error_;
     std::atomic<bool> running_{true};
     std::string book_path_;
+    std::string page_path_;            // the page's store file; "" for none
+    std::uint32_t page_generation_ = 0;  // the session's when the page was last made
+    std::string page_text_;            // what the file holds
+    std::string playthrough_path_;     // the page's playthrough store file; "" for none
+    std::string spoiler_dir_;          // where the room's spoiler is looked for; "" for nowhere
+    std::string playthrough_room_;     // the room whose playthrough was last looked for
     std::thread thread_;  // last: started once the rest is made
 };
 

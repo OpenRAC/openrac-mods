@@ -114,10 +114,27 @@ public:
 
     int slot() const { return slot_; }
 
+    // The mod's page in the launcher (ui/index.html): the room, the items this slot received (each
+    // with who sent it and from where) and what each of its locations holds, as the JSON the page
+    // reads from its store. page_generation() changes whenever any of it may have.
+    std::string page() const;
+    std::uint32_t page_generation() const { return page_generation_; }
+
+    // The room's seed name (RoomInfo), "" until the server sends it. A room the Archipelago host
+    // serves sits in <output>/AP_<seed name>/, its spoiler AP_<seed name>_Spoiler.txt there.
+    const std::string& room() const { return seed_name_; }
+
 private:
     struct Player {
         std::string alias;
         std::string game;
+    };
+
+    // An item the server sent this slot: from `location` of `player`'s world.
+    struct Received {
+        std::int64_t item;
+        std::int64_t location;
+        int player;
     };
 
     void on_packet(const nlohmann::json& packet, std::vector<std::string>& out);
@@ -142,7 +159,9 @@ private:
     int team_ = 0;
 
     std::vector<std::int64_t> items_;
+    std::vector<Received> received_;  // items_, with where each came from
     std::uint32_t generation_ = 0;
+    std::uint32_t page_generation_ = 0;
     std::set<std::int64_t> pending_;  // checks not yet sent on this connection
     std::set<std::int64_t> found_;    // every check made, sent again on each connection
     std::set<std::int64_t> live_;     // the checks made in play (not read from a save)
@@ -169,5 +188,15 @@ private:
     std::map<std::int64_t, std::pair<std::int64_t, int>> scouted_;
     std::deque<std::string> messages_;
 };
+
+// The Playthrough section of an Archipelago spoiler log (its "N: {" ... "}" lines, without the
+// "Playthrough:" heading), "" when it has none; at most max_bytes, cut at a line's end.
+std::string playthrough_section(const std::string& spoiler, std::size_t max_bytes = 900000);
+
+// The page's playthrough store (ui/page.js reads it with storeGet("playthrough")):
+// {version: 1, room, file, looked, text}: the spoiler file it came from ("" for none found), the
+// folder it was looked for in, and its Playthrough section (null when no spoiler was found).
+std::string playthrough_page(const std::string& room, const std::string& file,
+                             const std::string& looked, const std::string* section);
 
 }  // namespace ap

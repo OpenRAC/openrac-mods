@@ -130,6 +130,7 @@ void Session::check(std::int64_t location, std::vector<std::string>& out) {
     }
 
     live_.insert(location);
+    ++page_generation_;
 
     // Known already: sent before (or waiting to be).
     if (!found_.insert(location).second) {
@@ -286,7 +287,9 @@ void Session::flush(std::vector<std::string>& out) {
 
 std::string Session::player_name(int slot) const {
     const auto it = players_.find(slot);
-    return it != players_.end() ? it->second.alias : "player " + std::to_string(slot);
+    // A slot the server named without an alias (slot_info alone) is still "player N".
+    return it != players_.end() && !it->second.alias.empty() ? it->second.alias
+                                                             : "player " + std::to_string(slot);
 }
 
 std::string Session::item_name(std::int64_t item, int owner) const {
@@ -405,6 +408,55 @@ void Session::on_message(const std::string& text, std::vector<std::string>& out)
             on_packet(p, out);
         }
     }
+
+    // Any packet may change what the page shows (an item, a name, a check made elsewhere).
+    ++page_generation_;
+}
+
+std::string Session::page() const {
+    // The newest items, when a long game has had more than the page can hold (the launcher's store
+    // takes 1 MB).
+    constexpr std::size_t kMaxReceived = 4000;
+    json received = json::array();
+    const std::size_t from = received_.size() > kMaxReceived ? received_.size() - kMaxReceived : 0;
+
+    for (std::size_t i = from; i < received_.size(); ++i) {
+        const Received& r = received_[i];
+        // Player 0 is the server: the starting inventory, or an item given by a command.
+        const std::string sender =
+            r.player == slot_ ? "you" : r.player == 0 ? "the server" : player_name(r.player);
+        json entry = {{"n", i + 1}, {"item", item_name(r.item, slot_)}, {"from", sender}};
+        if (r.location >= 0 && r.player != 0) {
+            entry["where"] = location_name(r.location, r.player);
+        }
+        received.push_back(std::move(entry));
+    }
+
+    // Each of this slot's locations the server named, what it holds and whether it was checked.
+    json locations = json::array();
+    for (const std::int64_t location : room_) {
+        json entry = {
+            {"where", location_name(location, slot_)},
+            {"checked", checked_.count(location) != 0 || found_.count(location) != 0}
+        };
+        const auto it = scouted_.find(location);
+        if (it != scouted_.end()) {
+            entry["item"] = item_name(it->second.first, it->second.second);
+            if (it->second.second != slot_) {
+                entry["for"] = player_name(it->second.second);
+            }
+        }
+        locations.push_back(std::move(entry));
+    }
+
+    return json{
+        {"version", 1},
+        {"room", seed_name_},
+        {"slot", slot_ >= 0 ? player_name(slot_) : config_.slot},
+        {"connected", connected_},
+        {"received", std::move(received)},
+        {"locations", std::move(locations)}
+    }.dump();
 }
 
 void Session::on_packet(const json& p, std::vector<std::string>& out) {
@@ -573,13 +625,17 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
         // The whole list starts again.
         if (index == 0) {
             items_.clear();
+            received_.clear();
         }
 
-        // Each item's id, in order.
+        // Each item's id, in order, and where it came from.
         if (items != p.end() && items->is_array()) {
             for (const json& item : *items) {
                 if (item.is_object()) {
                     items_.push_back(int_of(item, "item", -1));
+                    received_.push_back(
+                        {items_.back(), int_of(item, "location", -1), int(int_of(item, "player", -1))}
+                    );
                 }
             }
         }
@@ -662,6 +718,62 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
             add_message(render(*data));
         }
     }
+}
+
+std::string playthrough_section(const std::string& spoiler, std::size_t max_bytes) {
+    std::string out;
+    std::size_t at = 0;
+    bool inside = false;
+
+    while (at < spoiler.size()) {
+        std::size_t end = spoiler.find('\n', at);
+        if (end == std::string::npos) {
+            end = spoiler.size();
+        }
+        std::string line = spoiler.substr(at, end - at);
+        at = end + 1;
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+
+        if (!inside) {
+            inside = line == "Playthrough:";
+            continue;
+        }
+
+        // The section ends at the next heading: a line at the margin that is not a step's "N: {"
+        // or its closing "}".
+        const bool step = !line.empty() && line.back() == '{'
+                          && line.find_first_not_of("0123456789") == line.find(':')
+                          && line.find(':') > 0;
+        if (!line.empty() && line[0] != ' ' && line[0] != '\t' && !step && line != "}") {
+            break;
+        }
+        if (out.size() + line.size() + 1 > max_bytes) {
+            break;
+        }
+        out += line;
+        out += '\n';
+    }
+
+    // No blank lines at either end.
+    const std::size_t first = out.find_first_not_of('\n');
+    if (first == std::string::npos) {
+        return "";
+    }
+    out.erase(0, first);
+    while (out.size() >= 2 && out[out.size() - 1] == '\n' && out[out.size() - 2] == '\n') {
+        out.pop_back();
+    }
+    return out;
+}
+
+std::string playthrough_page(const std::string& room, const std::string& file,
+                             const std::string& looked, const std::string* section) {
+    json page = {{"version", 1}, {"room", room}, {"file", file}, {"looked", looked}};
+    page["text"] = section != nullptr ? json(*section) : json(nullptr);
+    // A spoiler in another encoding is not refused: bad bytes are replaced.
+    return page.dump(-1, ' ', false, json::error_handler_t::replace);
 }
 
 }  // namespace ap

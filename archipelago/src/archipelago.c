@@ -84,7 +84,7 @@
 #define SWAP_FORCE_OWNED (-2)
 
 #define MOD_ID "archipelago"
-#define MOD_VERSION "2.5.15"
+#define MOD_VERSION "2.6.0"
 
 OPENRAC_MOD_DEFINE(MOD_ID, MOD_VERSION)
 
@@ -1763,6 +1763,7 @@ OPENRAC_MOD_EXPORT int openrac_mod_load(const openrac_api* api, openrac_mod* mod
                 && api->data_dir != NULL
             ? api->data_dir(mod)
             : NULL,
+        api->setting_string(mod, "spoiler_folder"),
     };
     char line[256];
     snprintf(

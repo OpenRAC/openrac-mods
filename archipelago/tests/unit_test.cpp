@@ -308,6 +308,31 @@ void test_session() {
     );
     expect(!s.next_message(line), "another slot's line is not shown");
 
+    // The page: the room, each item received with its sender and place, each location's reward.
+    {
+        const std::uint32_t before = s.page_generation();
+        s.on_message(R"([{"cmd":"RoomUpdate","checked_locations":[1380122625]}])", out);
+        expect(s.page_generation() != before, "a packet changes the page's generation");
+        const json page = json::parse(s.page());
+        expect(page.at("version") == 1 && page.at("slot") == "Ratchet" && page.at("connected") == true,
+               "the page names the slot");
+        const json& got = page.at("received");
+        expect(got.size() == 2, "the page lists both items received");
+        expect(got[0].at("n") == 1 && got[0].at("item") == "Swingshot" && got[0].at("from") == "Link"
+                   && got[0].at("where") == "Chest",
+               "an item from another world names its sender and place");
+        expect(got[1].at("from") == "you" && got[1].at("item") == "item 1380122637",
+               "an item from this world is from you");
+        const json& places = page.at("locations");
+        expect(places.size() == 2, "the page lists the slot's locations");
+        expect(places[0].at("item") == "Sword" && places[0].at("for") == "Link"
+                   && places[0].at("checked") == true,
+               "a location holding another's item, checked");
+        expect(places[1].at("item") == "Swingshot" && !places[1].contains("for")
+                   && places[1].at("checked") == false,
+               "a location holding this slot's item, not checked");
+    }
+
     // The goal; a refusal stops it.
     s.goal(out);
     expect(commands(out) == std::vector<std::string>{"StatusUpdate"}, "the goal");
@@ -573,6 +598,31 @@ void test_items_menu() {
 
 }  // namespace
 
+// The Playthrough section of a spoiler log, and the page's store of it.
+void test_playthrough() {
+    const std::string spoiler =
+        "Archipelago Version 0.6.7  -  Seed: 1\r\n\r\nLocations:\r\n\r\nVeldin: a: B\r\n\r\n"
+        "Playthrough:\r\n\r\n0: {\r\n\r\n}\r\n1: {\r\n  Veldin: the way to Novalis: Novalis Coordinates (NPC)\r\n}\r\n"
+        "2: {\r\n  Novalis: gold bolt 1 (Ratchet): Sword (Link)\r\n}\r\n\r\nPaths:\r\n\r\nVictory: x\r\n";
+    const std::string section = ap::playthrough_section(spoiler);
+    expect(section.rfind("0: {\n", 0) == 0, "the section starts at its first step");
+    expect(section.find("  Veldin: the way to Novalis: Novalis Coordinates (NPC)\n") != std::string::npos,
+           "a step's places are kept");
+    expect(section.find("Paths") == std::string::npos && section.back() == '\n'
+               && section.substr(section.size() - 3) == "\n}\n",
+           "the section ends before the next heading");
+    expect(section.find('\r') == std::string::npos, "line ends are plain");
+    expect(ap::playthrough_section("Locations:\nA: B\n").empty(), "no section, nothing");
+    expect(ap::playthrough_section(spoiler, 20).size() <= 20, "the section is cut to its room");
+
+    const json found = json::parse(ap::playthrough_page("123", "C:/out/AP_123/AP_123_Spoiler.txt", "C:/out", &section));
+    expect(found.at("version") == 1 && found.at("room") == "123" && found.at("text") == section,
+           "the page's store holds the section");
+    const json none = json::parse(ap::playthrough_page("123", "", "C:/out", nullptr));
+    expect(none.at("text").is_null() && none.at("looked") == "C:/out" && none.at("file") == "",
+           "no spoiler: where it was looked for");
+}
+
 int main() {
     int animation_item=-1;
     expect(ap_acquisition_kind(AP_BASE+AP_GOLD_BOLT_OFFSET,1,&animation_item)==AP_ACQUIRE_GOLD,
@@ -597,6 +647,7 @@ int main() {
     test_inflate();
     test_ids();
     test_session();
+    test_playthrough();
     test_save();
     test_starting_planet();
     test_new_game_plus();
