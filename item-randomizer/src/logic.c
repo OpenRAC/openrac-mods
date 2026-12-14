@@ -346,7 +346,8 @@ const rando_location rando_locations[] = {
 
     // Gaspar: "Find the Pilot's Helmet".
     VENDOR("Gaspar: the vendor's Walloper", LEVEL_GASPAR, ITEM_WALLOPER, 27, LOCF_PRICEY),
-    GIVE_G("Gaspar: the Pilot's Helmet's pickup", LEVEL_GASPAR, ITEM_PILOTS_HELMET, 27, 0, HELI, 0),
+    // As Panda291's RAC1 world has it: no Heli-Pack.
+    GIVE_G("Gaspar: the Pilot's Helmet's pickup", LEVEL_GASPAR, ITEM_PILOTS_HELMET, 27, 0, 0, 0),
     GOLDBOLT("Gaspar: gold bolt 1", LEVEL_GASPAR, 0, 28),
     GOLDBOLT("Gaspar: gold bolt 2", LEVEL_GASPAR, 1, 28),
 
@@ -366,20 +367,22 @@ const rando_location rando_locations[] = {
     // this plane", "Destroy Blarg ships for O2 Mask": the mask takes all of them. The Persuader
     // trade consumes the player's real Raritanium even when its reward is shuffled.
     VENDOR("Pokitaru: the vendor's Decoy Glove", LEVEL_POKITARU, ITEM_DECOY_GLOVE, 30, LOCF_PRICEY),
-    GIVE_G("Pokitaru: Bob", LEVEL_POKITARU, ITEM_THRUSTER_PACK, 30, 0, HELI, 0),
+    // Bob, and the Persuader below, as Panda291's RAC1 world has them: no Heli-Pack.
+    GIVE_G("Pokitaru: Bob", LEVEL_POKITARU, ITEM_THRUSTER_PACK, 30, 0, 0, 0),
     GIVE_G(
         "Pokitaru: the resort owner", LEVEL_POKITARU, ITEM_O2_MASK, 31, 0, THRUST | HELMET | HELI, 0
     ),
     {"Pokitaru: the Persuader", LOC_SPECIAL, LEVEL_POKITARU, 5, POOL_ITEMS,
-     ITEM(ITEM_PERSUADER), 36, 0, SPECIAL_BIT(SPECIAL_RARITANIUM) | HELI | TRESP | HYDRO, 0, 0, 0},
+     ITEM(ITEM_PERSUADER), 36, 0, SPECIAL_BIT(SPECIAL_RARITANIUM) | TRESP | HYDRO, 0, 0, 0},
     GOLDBOLT("Pokitaru: gold bolt", LEVEL_POKITARU, 0, 33),
 
     // Hoven: "With this Hydro-Pack, Ratchet can travel more quickly underwater. Get it, you'll need
     // it." "You need a Devastator to take out that helicopter!" (play expects it; the game's hint,
     // not a wall).
     VENDOR("Hoven: the vendor's Drone Device", LEVEL_HOVEN, ITEM_DRONE_DEVICE, 37, LOCF_PRICEY),
-    // The flooded route to Edwina requires the Hydrodisplacer at every difficulty.
-    GIVE_G("Hoven: Edwina", LEVEL_HOVEN, ITEM_HYDRO_PACK, 37, 0, HYDRO | HELI, 0),
+    // The flooded route to Edwina requires the Hydrodisplacer at every difficulty; as Panda291's
+    // RAC1 world has it, no Heli-Pack.
+    GIVE_G("Hoven: Edwina", LEVEL_HOVEN, ITEM_HYDRO_PACK, 37, 0, HYDRO, 0),
     FIXED(
         "Hoven: the coordinates of Gemlik",
         LEVEL_HOVEN,
@@ -394,15 +397,16 @@ const rando_location rando_locations[] = {
 
     // Gemlik Base: its walls are walked with the Magneboots. "Those pulsing towers control the
     // force fields. In order to knock them all out, you're going to need the Gadgetron Devastator
-    // or the Visibomb Gun." "Shoot down Captain Qwark" in a fighter: the Pilot's Helmet.
+    // or the Visibomb Gun." The Qwark fight as Panda291's RAC1 world has it: the Trespasser, and
+    // no Pilot's Helmet.
     FIXED_X(
         "Gemlik: the coordinates of Oltanis",
         LEVEL_GEMLIK,
         PLANET(LEVEL_OLTANIS),
         40,
         0,
-        MAGNE | HELMET | WALK,
-        TRESP,
+        MAGNE | TRESP | WALK,
+        0,
         DEVAST | VISI,
         0
     ),
@@ -471,15 +475,16 @@ const rando_location rando_locations[] = {
     GOLDBOLT("Kalebo III: gold bolt 2", LEVEL_KALEBO, 1, 49),
 
     // Drek's Fleet: the CodeBot's water route needs Hydro-Pack and O2 Mask.
-    // Fleet access always needs Hologuise, including Expert logic.
+    // Fleet access always needs Hologuise, including Expert logic. The infobot as Panda291's RAC1
+    // world has it: the Pilot's Helmet, and no O2 Mask.
     INFOBOT(
         "Drek's Fleet: the infobot",
         LEVEL_FLEET,
         3,
         LEVEL_VELDIN2,
         51,
-        MAGNE | O2 | SWING | HOLO,
-        HELI | HYDROPACK
+        MAGNE | HELMET | SWING | HOLO,
+        0
     ),
     GOLDBOLT("Drek's Fleet: gold bolt 1", LEVEL_FLEET, 0, 52),
     GOLDBOLT("Drek's Fleet: gold bolt 2", LEVEL_FLEET, 1, 52),
@@ -489,7 +494,8 @@ const rando_location rando_locations[] = {
     GOLDBOLT("Veldin (return): gold bolt 2", LEVEL_VELDIN2, 1, 53),
     GOLDBOLT("Veldin (return): gold bolt 3", LEVEL_VELDIN2, 2, 53),
     FIXED(
-        "Veldin (return): Drek", LEVEL_VELDIN2, NONE, 54, LOCF_GOAL, MAGNE | TRESP | HYDRO | THRUST | WALK, O2
+        // As Panda291's RAC1 world has it: no Heli-Pack.
+        "Veldin (return): Drek", LEVEL_VELDIN2, NONE, 54, LOCF_GOAL, MAGNE | TRESP | HYDRO | THRUST | SWING, O2
     ),
 #ifdef ITEM_RANDOMIZER_EXTENDED_POOLS
     {"Gold weapon case: Bomb Glove",
