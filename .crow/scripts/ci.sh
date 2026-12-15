@@ -27,6 +27,13 @@ arg=${2:-}
 # shellcheck source=.crow/scripts/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+# The jobs need bash 4.3 or newer. macOS has only 3.2: the tools from pixi.lock bring a newer
+# one, which then runs this job from the start.
+if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 403 )); then
+    setup_pixi
+    exec "$CONDA_PREFIX/bin/bash" "$0" "$@"
+fi
+
 event=${CI_PIPELINE_EVENT:-manual}
 branch=${CI_COMMIT_BRANCH:-}
 gh_release() { python3 tools/github_release.py "$@"; }

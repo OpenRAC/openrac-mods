@@ -15,6 +15,10 @@ openrac_add_mod(item_randomizer MANIFEST openrac-mod.json SOURCES src/mod.c src/
 target_compile_definitions(item_randomizer PRIVATE ITEM_RANDOMIZER_EXTENDED_POOLS=1)
 
 target_include_directories(item_randomizer PRIVATE src src/rac2)
+# The maths library (sinf, cosf) is separate on Unix.
+if(UNIX)
+  target_link_libraries(item_randomizer PRIVATE m)
+endif()
 set_target_properties(item_randomizer PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
 # Warnings on, for compilers that take these flags.
 if(NOT MSVC)

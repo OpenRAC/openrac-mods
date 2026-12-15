@@ -43,7 +43,7 @@ if [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ] && ! throwaway_vm; then
     user_home=$(eval echo "~$(id -un)" 2> /dev/null || true)
     if [ -d "$user_home" ]; then
         host_dirs+=("$user_home/.cache/openrac-ci")
-        mkdir -p "${host_dirs[-1]}" 2> /dev/null || true
+        mkdir -p "${host_dirs[${#host_dirs[@]} - 1]}" 2> /dev/null || true
     fi
     unset user_home
 fi
@@ -127,7 +127,8 @@ retry() {
 held_locks=()
 lock() {
     local name=$1 dir host pid since now
-    if command -v flock > /dev/null; then
+    # exec {fd}> needs bash 4.1; ci.sh may still be on macOS's 3.2 here.
+    if command -v flock > /dev/null && (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 401 )); then
         exec {fd}> "$cache/.$name.lock"
         flock "$fd"
         held_locks+=("fd:$fd")
@@ -140,7 +141,7 @@ lock() {
         # over only once it is two hours old (a run that died).
         host='' pid='' since=''
         read -r host pid since 2> /dev/null < "$dir/pid" || true
-        printf -v now '%(%s)T' -1
+        now=$(date +%s)
         if { [ "$host" = "$HOSTNAME" ] && [ -n "$pid" ] && ! kill -0 "$pid" 2> /dev/null; } \
             || { [[ $since =~ ^[0-9]+$ ]] && [ $((now - since)) -gt 7200 ]; }; then
             echo "taking over $name's lock from process ${pid:-?} on ${host:-?}, which is gone"
@@ -149,7 +150,7 @@ lock() {
         fi
         sleep 2
     done
-    printf '%s %s %(%s)T\n' "$HOSTNAME" $$ -1 > "$dir/pid"
+    printf '%s %s %s\n' "$HOSTNAME" $$ "$(date +%s)" > "$dir/pid"
     held_locks+=("dir:$dir")
 }
 

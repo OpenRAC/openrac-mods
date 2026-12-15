@@ -27,6 +27,8 @@ openssl = "*"
 # Windows has its own (Git for Windows' bash).
 tar = "*"
 unzip = "*"
+# The jobs need bash 4.3 or newer; macOS has only 3.2 (ci.sh).
+bash = "5.*"
 
 [target.linux.dependencies]
 # GCC 12 with glibc 2.28's headers: a mod needs only the libstdc++ and glibc that Ubuntu 22.04
