@@ -25,6 +25,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -37,6 +38,7 @@ import github_release as gh  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 TAG = "index"
 LIVE = f"https://github.com/{gh.REPO}/releases/download/{TAG}/"
+READ_BACK = (0, 5, 10, 20, 30, 60)  # seconds to wait before each read of the live index
 COMMENTS = {"index.json": "OpenRAC mod index, serial {}",
             "community.json": "OpenRAC community mod index, serial {}",
             "maps.json": "OpenRAC map index, serial {}"}
@@ -156,16 +158,16 @@ def main(argv: list[str]) -> int:
                  "maps.json.minisig", "stats.json", "media-cache.json", "index.json", "index.json.minisig"):
         if (out / name).is_file():
             put(out / name)
-    # Read back what players get.
+    # Read back what players get. GitHub's download links can serve the old file for a moment.
     with tempfile.TemporaryDirectory() as temporary:
         back = Path(temporary)
-        for name in ("index.json", "index.json.minisig"):
-            data = live(name)
-            if data is None:
-                print(f"{name} is not live after the upload", file=sys.stderr)
-                return 1
-            (back / name).write_bytes(data)
-        if (back / "index.json").read_bytes() != (out / "index.json").read_bytes():
+        for wait in READ_BACK:
+            time.sleep(wait)
+            for name in ("index.json", "index.json.minisig"):
+                (back / name).write_bytes(live(name) or b"")
+            if all((back / n).read_bytes() == (out / n).read_bytes() for n in ("index.json", "index.json.minisig")):
+                break
+        else:
             print("the live index.json is not the one uploaded (a cache, or another run): check it", file=sys.stderr)
             return 1
         minisign.PublicKey.from_file(ROOT / "index" / "minisign.pub").verify(
