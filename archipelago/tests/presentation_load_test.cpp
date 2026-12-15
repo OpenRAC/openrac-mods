@@ -728,7 +728,6 @@ void serve(socket_t listener) {
                             connected[0]["missing_locations"].push_back(ap_npc_id(i));
                         }
                     }
-                    send_all(c, server_frame(connected.dump()));
                     if (g_visual_mode) {
                         const auto pyro = location_id(LOC_VENDOR, LEVEL_NOVALIS, ITEM_PYROCITOR);
                         const auto bolt = location_id(LOC_GOLD, LEVEL_NOVALIS, 0);
@@ -830,8 +829,12 @@ void serve(socket_t listener) {
                                      {"player", 2}}}
                                )}}}
                         );
-                        send_all(c, server_frame(info.dump()));
+                        // One message with Connected: the scouts are in once its items are.
+                        for (const json& m : info) {
+                            connected.push_back(m);
+                        }
                     }
+                    send_all(c, server_frame(connected.dump()));
                     g_connected = true;
                 } else if (cmd == "LocationChecks") {
                     for (const json& id : p.at("locations")) {
