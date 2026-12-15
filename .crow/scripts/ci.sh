@@ -118,6 +118,8 @@ release_plan() {
 releases_of() {
     python3 - "$out/release.json" "$1" <<'PY'
 import json, sys
+# Windows' Python ends lines with \r\n: bash would keep the \r as part of the tag.
+sys.stdout.reconfigure(newline="\n")
 plan = json.load(open(sys.argv[1]))
 for r in plan["releases"]:
     if r["type"] == sys.argv[2]:
