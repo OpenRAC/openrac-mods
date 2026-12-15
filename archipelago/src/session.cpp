@@ -146,6 +146,8 @@ void Session::start_game(bool fresh, std::vector<std::string>& out) {
     foreign_ = false;
     save_judged_ = save_waiting_ = false;
     save_slot_ = unbound_ = -1;
+    save_room_ = {};
+    has_save_room_ = false;
     save_.clear(); live_.clear(); found_.clear(); pending_.clear();
     goal_ = goal_sent_ = false;
     // Discard unsent progress from the previous game, retaining connection packets.
@@ -187,6 +189,38 @@ void Session::save_written(int card_slot) {
     }
 }
 
+void Session::save_room(const std::string& seed, const std::string& slot) {
+    save_room_ = {seed, slot};
+    has_save_room_ = !seed.empty();
+}
+
+bool Session::game_room(std::string& seed, std::string& slot) const {
+    if (!connected_ || seed_name_.empty() || foreign_ || !(fresh_game_ || save_judged_)) {
+        return false;
+    }
+
+    seed = seed_name_;
+    slot = config_.slot;
+    return true;
+}
+
+std::string Session::room_text(const std::string& seed, const std::string& slot) {
+    return json{{"seed", seed}, {"slot", slot}}.dump();
+}
+
+bool Session::parse_room_text(const std::string& text, std::string& seed, std::string& slot) {
+    const json data = json::parse(text, nullptr, false);
+
+    if (!data.is_object() || !data.contains("seed") || !data["seed"].is_string()
+        || !data.contains("slot") || !data["slot"].is_string()) {
+        return false;
+    }
+
+    seed = data["seed"].get<std::string>();
+    slot = data["slot"].get<std::string>();
+    return !seed.empty();
+}
+
 // The memory card slot holds this room's game now.
 void Session::bind(int card_slot) {
     if (card_slot < 0 || seed_name_.empty()) {
@@ -223,11 +257,22 @@ void Session::judge_save(std::vector<std::string>& out) {
         lacking |= save_.count(id) == 0;
     }
 
-    // The book's word first: the slot's room, when it is known; else the checks.
+    // The save's own word first: the room its data names, which goes wherever the save goes. Then
+    // the book's: the slot's room on this machine, when it is known. Else the checks.
+    const std::pair<std::string, std::string> mine{seed_name_, config_.slot};
     const auto known = book_.slots.find(save_slot_);
     const bool booked = save_slot_ >= 0 && known != book_.slots.end() && !seed_name_.empty();
-    const bool foreign =
-        !fresh_game_ && (booked ? known->second != std::make_pair(seed_name_, config_.slot) : extra && lacking);
+    bool foreign = false;
+
+    if (fresh_game_) {
+        foreign = false;
+    } else if (has_save_room_ && !seed_name_.empty()) {
+        foreign = save_room_ != mine;
+    } else if (booked) {
+        foreign = known->second != mine;
+    } else {
+        foreign = extra && lacking;
+    }
 
     if (foreign && !foreign_) {
         add_message("Archipelago: this save is not this seed's: its checks are not sent");

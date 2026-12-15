@@ -51,7 +51,8 @@ public:
 
     // The locations the loaded save has had, at a level start, and its memory card slot (-1: none
     // known, a new game or a port without it). They are sent unless the save is another seed's:
-    // the book says its slot holds another room's game, or, with no word in the book, it has checks
+    // its own data names another room (save_room), or, without that, the book says its slot holds
+    // another room's game, or, with no word in the book either, it has checks
     // the server never saw from this slot and lacks some it saw. Judged when connected (now, or on
     // the connection); a save of this room's is then written in the book.
     void save_loaded(const std::vector<std::int64_t>& had, int card_slot, std::vector<std::string>& out);
@@ -59,6 +60,20 @@ public:
     // The game in progress was just saved into memory card slot `card_slot`: that slot now holds
     // this room's game (unless the game in progress is another seed's).
     void save_written(int card_slot);
+
+    // The room the loaded save says it belongs to, from the data the port keeps beside the save
+    // (interface 1.16): its seed name and slot name. Given before save_loaded, it outranks the
+    // book, which only knows this machine's memory card slots. start_game forgets it.
+    void save_room(const std::string& seed, const std::string& slot);
+
+    // The room the game in progress belongs to, for the port to keep with its saves: true, with
+    // this room's seed and slot names, once connected and the game is known to be this room's (a
+    // new game, or a save judged this seed's); false otherwise, and for another seed's game.
+    bool game_room(std::string& seed, std::string& slot) const;
+
+    // The save data's text for a room, and back; false for text that is not one.
+    static std::string room_text(const std::string& seed, const std::string& slot);
+    static bool parse_room_text(const std::string& text, std::string& seed, std::string& slot);
 
     // Only a real NewGameInit may replace another seed after a successful overwrite.
     void start_game(bool fresh, std::vector<std::string>& out);
@@ -179,6 +194,8 @@ private:
     bool shuffle_items_ = false;
     int save_slot_ = -1;     // the memory card slot of save_
     int unbound_ = -1;       // a slot saved into before the room's seed was known
+    std::pair<std::string, std::string> save_room_;  // the loaded save's own room (save_room)
+    bool has_save_room_ = false;
     std::string seed_name_;  // RoomInfo's seed_name
     Book book_;
     std::map<std::string, std::string> checksums_;  // each game's data package as loaded

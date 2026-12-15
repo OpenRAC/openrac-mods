@@ -26,6 +26,9 @@ static uint8_t* menu_max_health(void) { return byte_at(s_disc->level + 0x1Cu); }
 static int menu_special_held(int special) {
     return *menu_owned(special) || (special==SPECIAL_RARITANIUM && (s_menu_consumed & 1u));
 }
+/* menu_restore's `user` when the port calls it, after the tick the game in progress changed (a
+ * save loaded, a new game); null when menu_refresh does, at a level load. */
+#define MENU_SAVE_CHANGED ((void*)&s_menu_save)
 #ifdef MENU_ITEMS_EXTERNAL_STATE
 /* A mod has one save record (save_data_set replaces it): a mod that keeps other checks there
  * stores these with them, through its own menu_store and menu_restore. */
@@ -62,7 +65,7 @@ static int menu_init(void) {
     s_menu_save=menu_save_host(s_api);
     s_menu_running=-1; s_menu_shown=0; s_menu_load=0;
     menu_restore(NULL);
-    return !s_menu_save || s_menu_save->on_save_data(s_mod,menu_restore,NULL)==OPENRAC_HOOK_OK;
+    return !s_menu_save || s_menu_save->on_save_data(s_mod,menu_restore,MENU_SAVE_CHANGED)==OPENRAC_HOOK_OK;
 }
 static void menu_give_special(int special) {
     if (special<0 || special>=SPECIAL_COUNT) return;

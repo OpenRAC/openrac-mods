@@ -61,6 +61,16 @@ void ap_client_save_loaded(const int64_t* had, size_t n, int card_slot);
 void ap_client_save_written(int card_slot);
 void ap_client_start_game(int fresh);
 
+/* The data the port kept beside the loaded save for this mod (interface 1.16), `n` bytes: the
+ * room the save belongs to, which then decides whether it is this seed's. Given after
+ * ap_client_start_game and before ap_client_save_loaded; text that names no room is ignored. */
+void ap_client_save_room(const void* data, size_t n);
+
+/* The data for the port to keep with the game in progress's saves: the room's text into `out`
+ * when the game is this room's, its length returned; 0 when it is not known to be (or `size` is
+ * too small), and then nothing is to be set. */
+size_t ap_client_game_room(char* out, size_t size);
+
 /* Every item the server has sent this slot so far, in its order: at most `max` into `out`.
  * Returns how many there are (more than max when out was too small). *generation (when not null)
  * changes whenever the list does, so the caller can tell when it needs to look again. */
