@@ -56,6 +56,35 @@ static void gold_progression_codes(void) {
     CHECK(!rando_decode(bad, &back));
 }
 
+/* Both games share the seed codec: combined prefixes must fit without losing either setting. */
+static void combined_game_codes(void) {
+    rando_settings s = {0}, back = {0};
+    struct {
+        char text[RANDO_CODE_SIZE];
+        unsigned char guard;
+    } code;
+    s.seed = 0x123456789Aull;
+    s.pools = POOL_ALL;
+    s.keep_start = 1;
+    s.random_start = 1;
+    s.start_weapons = RANDO_START_WEAPONS_NON_BROKEN;
+    s.gold_progression = 1;
+    s.rac2_code = 1;
+    for (int options = 0; options <= 255; ++options) {
+        s.rac2 = (uint8_t)options;
+        code.guard = 0xA5;
+        rando_encode(&s, code.text);
+        CHECK(code.guard == 0xA5 && strlen(code.text) == RANDO_CODE_SIZE - 1);
+        CHECK(strncmp(code.text + 4, "R:N:G:", 6) == 0);
+        CHECK(rando_decode(code.text, &back) && same(&s, &back));
+        CHECK(back.random_start == 1 && back.rac2_code == 1 && back.rac2 == options);
+    }
+    /* A RAC1 code clears any previous RAC2 prefix settings in the destination. */
+    s.rac2_code = 0;
+    rando_encode(&s, code.text);
+    CHECK(rando_decode(code.text, &back) && back.rac2_code == 0 && back.rac2 == 0);
+}
+
 /* Random starting weapons: an N: or U: prefix (after R:) on the unchanged payload; a code with
  * one and a shuffled start is not a code. */
 static void starting_weapon_codes(void) {
@@ -130,6 +159,7 @@ int main(void) {
     a_code_places_the_same_everywhere();
     starting_weapon_codes();
     gold_progression_codes();
+    combined_game_codes();
     /* Round trips: every pool set, both start choices, each difficulty, seeds across 40 bits. */
     rando_rng r = {1};
     int codes = 0;

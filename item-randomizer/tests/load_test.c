@@ -934,7 +934,7 @@ int main(int argc, char** argv) {
     query(&info);
     /* The interface its manifest names (1.14), whatever the SDK it was built with. */
     CHECK(info.api_major == OPENRAC_MOD_API_MAJOR && info.api_minor == 14);
-    CHECK(strcmp(info.id, "item-randomizer") == 0 && strcmp(info.version, "2.6.20") == 0);
+    CHECK(strcmp(info.id, "item-randomizer") == 0 && strcmp(info.version, "2.7.0") == 0);
 
     s_memory = calloc(1, MEMORY_SIZE);
     CHECK(s_memory != NULL);
@@ -1045,6 +1045,21 @@ int main(int argc, char** argv) {
     s_unlock_hook = (openrac_rac1_Planet_Unlock)hook_named("Planet_Unlock");
     CHECK(give && helga && infobot && build && count && init && s_unlock_hook);
     s_give_hook = give;
+
+    /* Native UnlockPlanet appends a map entry: repeated unlocks must not append duplicates. */
+    {
+        const int planet = LEVEL_GASPAR;
+        const uint8_t flag = s_memory[D->planets + planet];
+        const int unlocks = s_unlocks;
+        s_memory[D->planets + planet] = 0;
+        s_unlock_hook(planet);
+        s_unlock_hook(planet);
+        s_unlock_hook(-1);
+        s_unlock_hook(RANDO_PLANET_COUNT);
+        CHECK(s_unlocks == unlocks + 1 && s_memory[D->planets + planet] == 1);
+        s_memory[D->planets + planet] = flag;
+        s_unlocks = unlocks;
+    }
 
     /* On Kerwan, in play. */
     const int32_t kerwan = LEVEL_KERWAN;

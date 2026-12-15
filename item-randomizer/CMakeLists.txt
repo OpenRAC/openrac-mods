@@ -13,6 +13,11 @@ set(item_randomizer_core src/logic.c src/seed.c src/solver.c src/config.c src/pa
 openrac_add_mod(item_randomizer MANIFEST openrac-mod.json SOURCES src/mod.c src/item_randomizer.c src/rac2/rac2.c
                 ${item_randomizer_core})
 target_compile_definitions(item_randomizer PRIVATE ITEM_RANDOMIZER_EXTENDED_POOLS=1)
+# The mod's page in the launcher (the manifest's "tool"): what the player has received, and the
+# spoiler log.
+get_target_property(item_randomizer_package item_randomizer OPENRAC_MOD_PACKAGE_DIR)
+file(COPY ui DESTINATION "${item_randomizer_package}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ui/index.html ui/received.js ui/received.css)
 
 target_include_directories(item_randomizer PRIVATE src src/rac2)
 # The maths library (sinf, cosf) is separate on Unix.
@@ -54,14 +59,16 @@ if(BUILD_TESTING)
   set_target_properties(item_randomizer_rac2_solver_test PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
   target_link_libraries(item_randomizer_rac2_solver_test PRIVATE item_randomizer_core)
   add_test(NAME item_randomizer_rac2_solver COMMAND item_randomizer_rac2_solver_test 300 1)
+  # RAC2_LOGIC.md is made from src/rac2/locations2.inc: it must say what the table does.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME item_randomizer_rac2_logic_doc
+             COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/rac2_logic.py doc --check)
+  endif()
 
   # Many seeds of every setting, each checked beatable: tests/solver_test.c with a count and a
-  # first seed. 5000 seeds in 8 parts, labelled "parallel": CI runs them at once.
-  foreach(part RANGE 7)
-    math(EXPR first "1000 + ${part}")
-    add_test(NAME item_randomizer_solver_sweep_${part} COMMAND item_randomizer_solver_test 625 ${first})
-    set_tests_properties(item_randomizer_solver_sweep_${part} PROPERTIES LABELS parallel)
-  endforeach()
+  # first seed.
+  add_test(NAME item_randomizer_solver_sweep COMMAND item_randomizer_solver_test 5000 1000)
 
   # The library as the port loads it, against a host table and game memory of the test's own.
   add_executable(item_randomizer_load_test tests/load_test.c)
@@ -274,4 +281,28 @@ if(BUILD_TESTING)
     target_compile_options(item_randomizer_random_start_runtime_test PRIVATE -UNDEBUG)
   endif()
   add_test(NAME item_randomizer_random_start_runtime COMMAND item_randomizer_random_start_runtime_test)
+endif()
+
+# Only the asset generator is distributable. Generated meshes and textures stay on the player's machine.
+get_target_property(reward_package item_randomizer OPENRAC_MOD_PACKAGE_DIR)
+file(COPY tools/reward_models DESTINATION "${reward_package}/tools"
+     PATTERN "__pycache__" EXCLUDE PATTERN "*.pyc" EXCLUDE)
+
+if(BUILD_TESTING)
+  add_executable(item_randomizer_reward_models_test tests/reward_models_test.c)
+  target_link_libraries(item_randomizer_reward_models_test PRIVATE OpenRAC::mod)
+  if(MSVC)
+    target_compile_options(item_randomizer_reward_models_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(item_randomizer_reward_models_test PRIVATE -UNDEBUG)
+    target_link_libraries(item_randomizer_reward_models_test PRIVATE m)
+  endif()
+  add_test(NAME item_randomizer_reward_models_test COMMAND item_randomizer_reward_models_test)
+endif()
+
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME item_randomizer_reward_generator COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/reward_asset_generator_test.py")
+  endif()
 endif()

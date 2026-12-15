@@ -1,0 +1,4 @@
+
+# Built only from the player's disc; never commit or distribute.
+/reward-models/
+/tools/reward_models/__pycache__/
