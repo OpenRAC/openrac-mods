@@ -2,6 +2,19 @@
 
 What changed in each version, newest first. The rules as they are now are in [details.md](details.md).
 
+## 0.6.24
+
+- **The Clank Zapper, the Walloper and the Black Sheepinator earn their XP.** The game gives a
+  kill's XP to the weapon it names in the enemy's health record, and it names the wrong one for
+  these three at the versions NG++ levels on, which the game itself never needed XP for: the
+  Clank Shocker's beam matches only the Clank Zapper's first version, so its kills went to another
+  item; the Walloper's punches earned nothing; and the Black Sheepinator's dark sheep never name the
+  Sheepinator (the white sheep do), so a turned enemy's XP went to whichever weapon hit it last.
+  NG++ now names the Clank Zapper or the Walloper when its hit was the enemy's last (within about
+  two seconds, as the game remembers an attacker), and the Sheepinator when a dark sheep takes the
+  enemy's place, just before the game's award, which then gives the usual amount. The Zodiac's
+  and the perks' own credit still win over it, and another weapon's later hit keeps its kill.
+
 ## 0.6.23
 
 - **The Ice Gun is a stream of liquid nitrogen, not meteors.** Up Your Arsenal's Lava Gun is a

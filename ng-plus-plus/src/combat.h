@@ -9,6 +9,7 @@
 
 #include <cstdint>
 
+#include "kill_credit.h"
 #include "openrac/mod.hpp"
 #include "weapons.h"
 
@@ -100,7 +101,17 @@ public:
     // the weapon in the hero's hand; -1 for none.
     int fired_item(std::uint32_t request) const;
 
+    // Each tick: the clock of the hits that name a kill (kill_credit.h).
+    void tick(std::uint32_t tick);
+
 private:
+    // 0.6.24: names the weapon of the death of `moby` (recorded with `flags` and `arg`) in its
+    // health record when the game would name another (kill_credit.h).
+    void credit_miscredited(std::uint32_t moby, std::int32_t flags, std::int32_t arg);
+
+    // Returns how long a hit names a kill, in the game's ticks.
+    std::uint32_t credit_ticks() const;
+
     // Adds the Zodiac's gain since `before` (its raw experience) to the tuning's summary.
     void count_zodiac_award(std::int32_t before);
 
@@ -112,6 +123,8 @@ private:
     Armour* m_armour = nullptr;
     WeaponTuning* m_tuning = nullptr;
     SpaceMissions* m_space = nullptr;
+    KillCredit m_kills;        // The last hits of the weapons the game credits wrongly.
+    std::uint32_t m_tick = 0;  // The mod's tick.
 };
 
 }  // namespace ng_plus_plus

@@ -11,11 +11,14 @@
 
 #include "armour.h"
 #include "elites.h"
+#include "kill_credit.h"
+#include "moby_scan.h"
 #include "perk_rules.h"
 #include "perks.h"
 #include "tuning.h"
 #include "tuning_rules.h"
 #include "space_missions.h"
+#include "zodiac_credit.h"
 
 namespace ng_plus_plus {
 
@@ -48,6 +51,9 @@ void Combat::post_hit_with(PostHitFn original, std::uint32_t victim, std::uint32
     } else if (on_other) {
         item = fired_item(request);
         const Kind kind = item >= 0 && item < kItems ? kind_of(item) : Kind::None;
+
+        // The last hit names the kill of a weapon the game credits wrongly (kill_credit.h).
+        m_kills.hit(victim, item, m_tick);
 
         // The tier of the weapon that dealt the hit.
         if (item >= 0 && item < kItems) {
@@ -125,6 +131,10 @@ void Combat::record_death(
         m_perks->death(moby);
     }
 
+    // A kill the game names another weapon for: the Clank Zapper's, the Walloper's, the Black
+    // Sheepinator's (0.6.24). Before the Zodiac's, whose marks name their own weapon over it.
+    credit_miscredited(moby, flags, arg);
+
     // What the Zodiac's pulse or reach took names the Zodiac, so its kill's experience is its own.
     if (m_tuning != nullptr) {
         m_tuning->credit_kill(moby);
@@ -162,6 +172,42 @@ void Combat::record_death(
     }
 
     count_zodiac_award(zodiac_before);
+}
+
+void Combat::tick(std::uint32_t tick) {
+    m_tick = tick;
+    m_kills.prune(tick, credit_ticks());
+}
+
+std::uint32_t Combat::credit_ticks() const {
+    return static_cast<std::uint32_t>(m_weapons.view().ticks(kKillCreditSixtieths));
+}
+
+void Combat::credit_miscredited(std::uint32_t moby, std::int32_t flags, std::int32_t arg) {
+    const GameView& view = m_weapons.view();
+    const MobyScan scan(view);
+    int item = m_kills.take(moby, m_tick, credit_ticks());
+
+    // The Black Sheepinator's turn: its dark sheep is made where the enemy stood just before the
+    // death is recorded, and nothing names the Sheepinator.
+    if (item < 0 && sheep_turn_death(flags, arg) && view.owned(kSheepinatorItem)
+        && MobyScan::find_at(view, kDarkSheepClass, scan.position(moby)) != 0) {
+        item = kSheepinatorItem;
+    }
+
+    // The game's own credit.
+    if (item < 0) {
+        return;
+    }
+
+    const std::uint32_t record = scan.health_record(moby);
+
+    // No health record: the award names no weapon either.
+    if (record == 0) {
+        return;
+    }
+
+    view.memory().write(record + kHealthWeapon, static_cast<std::uint8_t>(item));
 }
 
 void Combat::count_zodiac_award(std::int32_t before) {
