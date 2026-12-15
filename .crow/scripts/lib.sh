@@ -478,8 +478,13 @@ setup_android_sdk() {
 
 # Visual Studio's compiler environment (vcvars64.bat) in this shell: cl, link and the SDK.
 msvc_environment() {
-    local vs line path bat=$out/vcvars.bat
+    local vs line path name bat=$out/vcvars.bat skip=()
     vs=$(msvc_path)
+    # `set` prints a value with line breaks (the PEM key github_app_key) one line at a time, and
+    # reading it back would cut the value to its first line. cmd gets no such variables, so they stay.
+    for name in $(compgen -e); do
+        [[ ${!name} != *$'\n'* ]] || skip+=(-u "$name")
+    done
     # A batch file of its own: quotes around a path with spaces, passed from bash to cmd /c, reach
     # cmd escaped (\"...\") and it reads them as part of the name.
     printf '@echo off\r\ncall "%s\\VC\\Auxiliary\\Build\\vcvars64.bat" > nul || exit /b 1\r\nset\r\n' \
@@ -493,6 +498,6 @@ msvc_environment() {
                 ;;
             *=*) export "${line%%=*}=${line#*=}" 2> /dev/null || true ;;
         esac
-    done < <(cmd //d //c "$(cygpath -w "$bat")")
+    done < <(env "${skip[@]}" cmd //d //c "$(cygpath -w "$bat")")
     command -v cl > /dev/null || { echo "vcvars64.bat gave no cl.exe (Visual Studio: $vs)" >&2; exit 1; }
 }
