@@ -419,6 +419,53 @@ int host_replaying() {
     return 0;
 }
 
+// The port's play status (needed for play_notice) and the events' card shown last.
+int host_play_status(openrac_play_status*) {
+    return OPENRAC_HOOK_OK;
+}
+
+std::string g_notice;
+std::vector<std::string> g_notices;  // each card shown, "" for one taken away
+
+int host_notice(openrac_mod*, const char* text) {
+    g_notice = text ? text : "";
+    g_notices.push_back(g_notice);
+    return OPENRAC_HOOK_OK;
+}
+
+// What the card or line for an event says: the event's name on a port with cards (SDK 1.43), else
+// "Chaos: " and its whole text; -1 for "back to normal".
+std::string shown(int event) {
+#if defined(OPENRAC_CARD_BOLT)
+    if (event < 0) {
+        return "Chaos: Back to normal";
+    }
+    const std::string name = difficulty::kEvents[event].name;
+    return "Chaos: " + name.substr(0, name.find(": "));
+#else
+    return event < 0 ? "Chaos: back to normal" : std::string("Chaos: ") + difficulty::kEvents[event].name;
+#endif
+}
+
+#if defined(OPENRAC_CARD_BOLT)
+// A card (SDK 1.43): its title as the line, a change of title only; its bar as sent last.
+float g_card_bar = -1.0f;
+
+int host_card(openrac_mod*, const char* key, const openrac_card* card) {
+    const std::string title = card != nullptr && card->title != nullptr ? card->title : "";
+    if (key == nullptr || std::string(key) != "event"
+        || (card != nullptr && card->icon != OPENRAC_CARD_BOLT)) {
+        return OPENRAC_E_UNKNOWN;
+    }
+    g_card_bar = card != nullptr ? card->progress : -1.0f;
+    if (title != g_notice) {
+        g_notice = title;
+        g_notices.push_back(title);
+    }
+    return OPENRAC_OK;
+}
+#endif
+
 openrac_api make_api(const char* game, const char* version) {
     openrac_api api;
     std::memset(&api, 0, sizeof api);
@@ -438,6 +485,11 @@ openrac_api make_api(const char* game, const char* version) {
     api.setting_string = setting_string;
     api.hook = host_hook;
     api.on_frame = host_on_frame;
+    api.play_status = host_play_status;
+    api.play_notice = host_notice;
+#if defined(OPENRAC_CARD_BOLT)
+    api.play_card = host_card;
+#endif
     api.on_pad = host_on_pad;
     api.function = host_function;
     api.function_at = host_function_at;
@@ -599,7 +651,7 @@ int main(int argc, char** argv) {
     query(&info);
     // The interface its manifest names (1.12), whatever the SDK it was built with.
     CHECK(info.api_major == OPENRAC_MOD_API_MAJOR && info.api_minor == 12);
-    CHECK(std::strcmp(info.id, "difficulty") == 0 && std::strcmp(info.version, "1.5.3") == 0);
+    CHECK(std::strcmp(info.id, "difficulty") == 0 && std::strcmp(info.version, "1.6.0") == 0);
     g_mem = static_cast<std::uint8_t*>(std::calloc(1, kMemory));
     CHECK(g_mem != nullptr);
     g_handle = reinterpret_cast<openrac_mod*>(&info);
@@ -967,6 +1019,8 @@ int main(int argc, char** argv) {
     // A member, with its own sliders at 1.0 here: the host's count makes no copies of its own and
     // leaves nothing out, and its bolts are the host's, not this game's.
     g_floats.clear();
+    g_bools = {{"chaos_notice", 1}};
+    g_notices.clear();
     CHECK(load_with("pal"));
     load_gameplay = (LoadFn)hook("rac1.level.load_gameplay");
     record_death =
@@ -1006,14 +1060,37 @@ int main(int argc, char** argv) {
         return g_bolts_seen[0];
     };
     CHECK(bolts_now() == 80);
-    for (int i = 0; i < 1700; ++i) {
+#if defined(OPENRAC_CARD_BOLT)
+    // The card's bar: full as the host's event comes, half after half an event's time (0.05 s a
+    // frame), empty past it.
+    g_frame(g_frame_user);
+    CHECK(g_card_bar > 0.99f);
+    for (int i = 0; i < 449; ++i) {
         g_frame(g_frame_user);
     }
-    CHECK(bolts_now() == 80);
-    for (int i = 0; i < 200; ++i) {
+    CHECK(g_card_bar > 0.49f && g_card_bar < 0.51f);
+    const int played = 450;
+#else
+    const int played = 0;
+#endif
+    for (int i = played; i < 1700; ++i) {
         g_frame(g_frame_user);
     }
-    CHECK(bolts_now() == 30);
+    // The member's card names the host's event.
+    CHECK(bolts_now() == 80 && g_notice == shown(6));
+    // Ended here: "back to normal" for a few seconds (0.05 s a frame), then no card.
+    for (int i = 0; i < 200 && g_notices.size() < 2; ++i) {
+        g_frame(g_frame_user);
+    }
+    CHECK(bolts_now() == 30 && g_notice == shown(-1));
+    for (int i = 0; i < 70; ++i) {
+        g_frame(g_frame_user);
+    }
+    CHECK(g_notice == shown(-1));
+    for (int i = 0; i < 20; ++i) {
+        g_frame(g_frame_user);
+    }
+    CHECK(g_notice.empty() && g_notices.size() == 3);
     g_rules_fn(g_rules_user, host_bytes.data(), static_cast<std::uint32_t>(host_bytes.size()));
     // The host left and this game took over (0 bytes, not null): it publishes the party's rules as
     // its own and makes the copies from the next level on.

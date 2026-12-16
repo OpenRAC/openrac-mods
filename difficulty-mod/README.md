@@ -98,8 +98,9 @@ The full table, slider by slider:
 |---|---|---|
 | Chaos | off | Each level rolls its own value for every slider left at 1.0, from the seed (the Chaos preset switches it on) |
 | Seed | blank | For Chaos (and the events): the 8-character code the log shows (`seed 0A1B2C3D`) plays the same rolls again, and any other word gives its own. Blank: a new seed at each start, shown in the log |
-| Chaos events | off | Every few minutes of play, one of these for 45 seconds: **Turbo Ratchet** (1.5 times as fast), **Slow motion** (the enemies at half speed), **Frenzy** (the enemies 1.5 times as fast), **Double time** (both), **Glass cannon** (twice the damage both ways), **Iron hide** (half the damage to Ratchet), **Bolt rain** (three times the bolts), **Ammo famine** (twice the ammo a shot), **Trigger happy** (a quarter), **Nanotech surge** (three times the health pickups). The log says when one starts and ends. With any preset |
+| Chaos events | off | Every few minutes of play, one of these for 45 seconds: **Turbo Ratchet** (1.5 times as fast), **Slow motion** (the enemies at half speed), **Frenzy** (the enemies 1.5 times as fast), **Double time** (both), **Glass cannon** (twice the damage both ways), **Iron hide** (half the damage to Ratchet), **Bolt rain** (three times the bolts), **Ammo famine** (twice the ammo a shot), **Trigger happy** (a quarter), **Nanotech surge** (three times the health pickups). A card at the top of the screen names the event on, and says "back to normal" when it ends (and the log). With any preset |
 | Minutes between events | 3 | |
+| Show event notifications | on | The card at the top of the screen that names the chaos event on |
 | Trace | off | For bug reports: each level's values and every max health change in the game's log |
 
 With Chaos, each level's values come from the seed and the level alone, so

@@ -38,6 +38,7 @@
 //                       is hashed; blank takes a new seed at each start (shown in the log)
 //   chaos_events        every few minutes of play, a random event for 45 seconds (rules.h: Event)
 //   chaos_minutes       the minutes of play between events
+//   chaos_notice        the event on, on a card at the top of the screen (openrac_api.play_notice)
 //   trace               more lines in the log: each level's values, max health changes
 //
 // In a party (multiplayer's README, Mods in a party) the host's rules count: this game publishes
@@ -1816,14 +1817,19 @@ void on_frame() {
         check_copies();
     }
 
+    // The seconds of play this frame: none out of play.
+    double played = 0.0;
+
     // Chaos events are on (or a party's host's event may be on) and the game is in play: the clock
     // runs on play time only.
     if ((state().session.events_on || state().session.follow) && in_play()) {
         const double dt = get<float>(exe(state().disc->tick) + kTickSeconds);
-        difficulty::advance_events(
-            state().session, dt > 0.0 && dt < kMaxFrameSeconds ? dt : kFallbackFrameSeconds
-        );
+        played = dt > 0.0 && dt < kMaxFrameSeconds ? dt : kFallbackFrameSeconds;
+        difficulty::advance_events(state().session, played);
     }
+
+    // The event on, on the card at the top of the screen.
+    difficulty::update_notice(state().session, played);
 
     keep_max_health();
 }

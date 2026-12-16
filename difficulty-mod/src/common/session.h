@@ -31,6 +31,7 @@ struct Session {
     std::uint64_t own_seed = 0;  // This game's own, kept while it plays by a party's.
     bool trace = false;          // More lines in the log.
     bool events_on = false;      // The timed events' switch.
+    bool notice_on = true;       // The events' card at the top of the screen (chaos_notice).
 
     // What plays on the level loaded, and with the event on.
     Values level = retail();   // The level's values, without the event.
@@ -45,6 +46,11 @@ struct Session {
     double event_held = 0.0;
     // It took over as the party's host (the old host left), playing on by the party's rules.
     bool took_over = false;
+
+    // The events' card: its text now ("" for none), and the seconds "back to normal" stays up.
+    std::string notice;
+    int notice_step = -1;  // The bar's step on the card (-1: none).
+    double back_left = 0.0;
 
     // The knobs this game honours (rules.h: a bit each): the log names only these, and the events
     // of others are never picked.
@@ -68,6 +74,11 @@ std::uint64_t level_values(Session& session, int level);
 // plays, is published to a party's members, and logged. Does nothing with the events off. In a
 // party's member the host decides the events: only one on far longer than an event lasts is ended.
 void advance_events(Session& session, double dt);
+
+// The events' card after `dt` seconds of play: the event on by name, "back to normal" a few
+// seconds after one ends, else none. Shown at the top of the screen (openrac_api.play_notice) only
+// when it changes, and only with the chaos_notice setting on.
+void update_notice(Session& session, double dt);
 
 // The values as one log line: each honoured slider's name and value, two decimals each.
 std::string describe(const Session& session, const Values& values);
