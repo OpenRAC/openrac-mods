@@ -181,6 +181,18 @@ int GameView::armour() const {
     return memory().read<std::int16_t>(at(m_disc.progress) + kProgressArmour);
 }
 
+int GameView::nanotech_boosts() const {
+    int found = 0;
+
+    for (int boost = 0; boost < kNanotechBoosts; ++boost) {
+        const openrac::gaddr flag =
+            at(m_disc.progress) + kProgressBoosts + static_cast<std::uint32_t>(boost);
+        found += memory().read<std::uint8_t>(flag) != 0 ? 1 : 0;
+    }
+
+    return found;
+}
+
 std::int32_t GameView::hero_health() const {
     return memory().read<std::int32_t>(at(m_disc.hero) + kHeroHealth);
 }

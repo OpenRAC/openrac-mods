@@ -56,7 +56,7 @@ Twenty kills in a row with one tiered weapon give ten seconds of overdrive.
   more off every hit.
 - **Ship**: Slim Cognito's Ship Shack sells eight ship weapon tiers for raritanium. Each one hits
   harder and fires faster.
-- Every two weapons at Omega give Ratchet one more health step.
+- Every two weapons at Omega give Ratchet one more health step, up to the game's most of 80.
 
 ## Challenge mode
 
