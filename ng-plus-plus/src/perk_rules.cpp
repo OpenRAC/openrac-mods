@@ -805,7 +805,13 @@ bool weapon_tint_moves(int item, int level) {
 }
 
 int max_level(int item) {
-    return item == kArmourItem ? kArmourTiers : step_count(kind_of(item));
+    // The armour's and the ship's tiers are kept in item bytes of their own, which no weapon has:
+    // a save loaded keeps them (a cut to the item's steps took the ship's back to none).
+    if (item == kArmourItem) {
+        return kArmourTiers;
+    }
+
+    return item == kShipItem ? kShipTiers : step_count(kind_of(item));
 }
 
 float armour_damage(int tier) {

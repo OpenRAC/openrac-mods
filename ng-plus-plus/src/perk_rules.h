@@ -343,6 +343,11 @@ constexpr bool armour_paints_menu(int worn_armour, int shown_tier) {
 // item 55), so the weapons' rules never see it.
 inline constexpr int kArmourItem = 55;
 
+// The item byte NG++'s book keeps the ship's weapon tier in (ship_upgrades.h): the Charge Boots',
+// which have no tiers of their own, and the ship's tiers past its last upgrade, Alpha to Omega.
+inline constexpr int kShipItem = 54;
+inline constexpr int kShipTiers = 8;
+
 // The armour's price ladder's base: about what the game's best armour costs in challenge mode.
 inline constexpr std::int32_t kArmourBase = 600'000;
 

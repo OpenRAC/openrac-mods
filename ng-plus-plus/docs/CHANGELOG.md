@@ -4,6 +4,14 @@ What changed in each version, newest first. The rules as they are now are in [de
 
 ## 0.6.24
 
+- **A ship weapon tier bought at the Ship Shack stays after a save is loaded.** The tier was booked
+  with the save in `tiers.txt`, but a save loaded cuts each item byte to what that item can reach,
+  and the ship's byte (the Charge Boots', which have no tiers) was cut to none: after the game was
+  started again and the save loaded, the ship was back to the game's own weapons and Alpha was on
+  sale again. The ship's byte now keeps all eight tiers, as the armour's does. A tier already lost
+  this way does not come back: the load also booked the cut tier in `tiers.txt`. Buy it again, or
+  set it with the launcher's save editor (**Ship weapons tier**).
+
 - **The Clank Zapper, the Walloper and the Black Sheepinator earn their XP.** The game gives a
   kill's XP to the weapon it names in the enemy's health record, and it names the wrong one for
   these three at the versions NG++ levels on, which the game itself never needed XP for: the
