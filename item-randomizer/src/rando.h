@@ -146,7 +146,7 @@ const char* rando_special_name(int item);
 #define LOCF_COSTLY 0x01u /* bought for more bolts than a player has early on */
 #define LOCF_GOAL 0x02u   /* beating the game: what every seed must reach */
 #define LOCF_PRICEY 0x04u /* a purchase a player saves up for: out of "relaxed"'s progression */
-#define LOCF_NO_PROGRESSION 0x08u /* a gold bolt kept out of relaxed's and standard's progression */
+#define LOCF_NO_PROGRESSION 0x08u /* a gold bolt kept out of progression but on expert (no row since Panda291's rules) */
 
 typedef struct rando_location {
     const char* name;     /* for the spoiler log: "Kerwan: Helga" */
@@ -157,10 +157,11 @@ typedef struct rando_location {
     rando_reward vanilla; /* what the game gives there */
     uint16_t step;        /* the order the game's own route reaches it in */
     uint8_t flags;        /* LOCF_* */
-    uint64_t hard;        /* items it cannot be had without (every difficulty) */
-    uint64_t soft;        /* items the game's route has there and play expects (not "expert") */
-    uint64_t any;         /* at least one of these items, when not 0 (every difficulty) */
-    uint32_t planets;     /* 1 << level of each other planet it takes (every difficulty) */
+    uint64_t hard;        /* items it cannot be had without */
+    uint64_t soft;        /* unused: the logic has one level (0 in every row) */
+    uint64_t any;         /* at least one of these items, when not 0 */
+    uint32_t planets;     /* 1 << level of each other planet it takes */
+    uint64_t any2;        /* and at least one of these too, when not 0 */
 } rando_location;
 
 extern const rando_location rando_locations[];
@@ -276,8 +277,8 @@ typedef struct rando_plan {
 
 /* Whether a location is shuffled with these settings. */
 int rando_location_shuffled(const rando_settings* s, const rando_location* l);
-/* The items a location needs with this difficulty: expert its `hard`, the others `hard` and
- * `soft` (relaxed differs in where progression goes: solver.c). */
+/* The items a location needs: its `hard`, at every difficulty (the difficulties differ only in
+ * where progression goes: solver.c). */
 uint64_t rando_requirement(int difficulty, size_t location);
 
 /* How many shuffled locations of plan cannot be had even at the end of the game; 0 for a placement

@@ -87,6 +87,13 @@ int ap_client_new_game_plus(void);
 int ap_client_shuffle_gold_weapons(void);
 int ap_client_npc_infobots(void);
 int ap_client_shuffle_items(void);
+/* A number option of the slot data (pack_size_gold_bolts, pack_size_bolts, metal_bolt_multiplier,
+ * enable_bolt_multiplier, progressive_weapons, progressive_packs, progressive_nanotech): -1 until
+ * known as above, or when the room's APWorld has none. */
+int ap_client_option(const char* name);
+/* The item id the `index`th copy of a progressive item gives, by the slot data's order
+ * ("pack_order", "nanotech_order"); -1 for none. */
+int64_t ap_client_order(const char* name, int index);
 /* Scouted purchase reward and recipient, for the gold-case preview. */
 int ap_client_location_hint(int64_t location, char* out, size_t size);
 int ap_client_location_presentation(int64_t location, int64_t* item, int* same_game, char* out, size_t size);

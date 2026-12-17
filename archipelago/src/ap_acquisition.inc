@@ -259,6 +259,18 @@ static int acquisition_infobot(uint32_t moby, int row) {
     return 1;
 }
 
+/* An NPC's spawned infobot (Blarg's shuttle's, carrying Rilgar's coordinates) whose NPC gave its
+ * place's reward already: touched, it plays that reward's sequence in place of its own planet's
+ * movie, and goes. */
+static int acquisition_npc_infobot(uint32_t moby, int row) {
+    if (!s_acquisition_api || OPENRAC_GREF(s_api, uint8_t, moby + 0x20) != 8) {
+        return 0;
+    }
+    acquisition_queue(row);
+    acquisition_remove(moby);
+    return 1;
+}
+
 static void acquisition_gold(uint32_t moby) {
     const int64_t id = moby_location(moby);
     int row = -1, kind, item;
@@ -289,6 +301,57 @@ static void acquisition_gold(uint32_t moby) {
     s_acquisition_gold(moby);
 }
 
+/* A pickup's own script (the Trespasser's and Blarg's Hydrodisplacer's, the Pilot's Helmet's) shows a
+ * banner of its own, ShowBanner with the place's vanilla item, apart from GiveItem's. The first
+ * banner the game shows after the place is had, within PICKUP_BANNER_WINDOW ticks in control, names
+ * what the place held instead, as the server's scout gives it. */
+#define PICKUP_BANNER_WINDOW 300
+#define PICKUP_BANNER_HOLD 6
+static char s_pickup_banner_text[BANNER_TEXT_SIZE];
+static int s_pickup_banner_armed;
+static int s_pickup_banner_window;
+static int s_pickup_banner_hold;
+static int32_t s_pickup_banner_last;
+static uint32_t s_pickup_banner_load;
+
+static void pickup_banner_write(void) {
+    memcpy(level_byte_at(s_disc->banner_text), s_pickup_banner_text, strlen(s_pickup_banner_text) + 1);
+}
+
+static void pickup_banner_arm(int row) {
+    char name[BANNER_TEXT_SIZE - 3];
+    if (!ap_client_location_hint(ap_location_id(&rando_locations[row]), name, sizeof name)) {
+        return; /* no scout back: the game's own banner */
+    }
+    snprintf(s_pickup_banner_text, sizeof s_pickup_banner_text, "%c%s%c", 0x0C, name, 0x08);
+    s_pickup_banner_armed = 1;
+    s_pickup_banner_window = PICKUP_BANNER_WINDOW;
+    s_pickup_banner_hold = 0;
+    play_phase(&s_pickup_banner_load);
+}
+
+/* Each tick: a new banner (its ticks went up) while armed is written over, and again for
+ * PICKUP_BANNER_HOLD ticks after. */
+static void pickup_banner_tick(int phase, uint32_t load) {
+    const int32_t ticks = get32(level_byte_at(s_disc->banner_ticks));
+    if (load != s_pickup_banner_load) {
+        s_pickup_banner_armed = s_pickup_banner_hold = 0;
+    }
+    if (s_pickup_banner_hold > 0) {
+        --s_pickup_banner_hold;
+        if (ticks > 0) pickup_banner_write();
+    } else if (s_pickup_banner_armed) {
+        if (ticks > s_pickup_banner_last) {
+            pickup_banner_write();
+            s_pickup_banner_armed = 0;
+            s_pickup_banner_hold = PICKUP_BANNER_HOLD;
+        } else if (phase == OPENRAC_PLAY_PLAYING && --s_pickup_banner_window <= 0) {
+            s_pickup_banner_armed = 0;
+        }
+    }
+    s_pickup_banner_last = ticks;
+}
+
 static void acquisition_run(uint32_t moby, void (*original)(uint32_t)) {
     const uint32_t previous = s_acquisition_source;
     const int previous_row = s_acquisition_source_row;
@@ -305,7 +368,12 @@ static void acquisition_run(uint32_t moby, void (*original)(uint32_t)) {
             }
         }
     }
+    const int row = s_acquisition_source_row;
+    const int seen_before = row >= 0 && s_seen[row];
     original(moby);
+    if (row >= 0 && !seen_before && s_seen[row] && rando_locations[row].kind == LOC_GIVE) {
+        pickup_banner_arm(row);
+    }
     s_acquisition_source = previous;
     s_acquisition_source_row = previous_row;
 }

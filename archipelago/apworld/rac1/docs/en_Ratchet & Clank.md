@@ -21,12 +21,13 @@ The place gives nothing, and a line at the top of the screen says what was found
 
 ## What does the logic expect?
 
-The `logic` option. **Standard**: a place counts only with the gadgets the game's own route has
-there, and an expensive purchase holds no progression. **Relaxed**: the same, and no progression in
-a purchase to save up for. **Expert**: only what a place cannot be done without counts. In every
-logic, a gold bolt holds no progression. Every location's rule is in the world's `data.py`.
+Panda291's RAC1 world's rules (https://github.com/Panda291/Archipelago/tree/main/worlds/rac1), one
+logic for every player: each place needs its own items, and for some one jumping pack or one weapon
+of a kind. A purchase of 7,500 bolts or more also needs the bolts (the `vendor_logic` option): the
+Metal Detector with somewhere to dig, or enough planets' bolts. A gold bolt holds progression only
+with `gold_bolt_progression`. Every location's rule is in the world's `data.py` and `rules.py`.
 
-With few places for progression (vendor slots off, or Relaxed logic), this world keeps its own
+With few places for progression (vendor slots off, or gold bolts kept out of it), this world keeps its own
 progression among its own locations, so generation can't run out of places. Its other items still
 go to the multiworld.
 

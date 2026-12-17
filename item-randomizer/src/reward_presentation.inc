@@ -810,6 +810,7 @@ static uint32_t message_presentation(int32_t id) {
                 const char* buy = strstr(text, "Buy ");
                 const size_t prefix = buy && buy - text < 16 ? (size_t)(buy - text) : 0;
                 snprintf(prompt, sizeof prompt, "%.*s%s", (int)prefix, text, body);
+                npc_reward_wrap_at(prompt, PURCHASE_PROMPT_COLUMNS);  /* a long name: two lines */
                 const uint32_t address = s_visual_api->guest_text(s_mod, prompt);
                 return address ? address : original;
             }
@@ -853,6 +854,8 @@ static uint32_t message_presentation(int32_t id) {
         snprintf(
             replacement, sizeof replacement, "%.*sBuy %s%s", (int)(buy - text), text, escaped, cost
         );
+        /* A purchase prompt (not the vendor's details panel) wraps a long name. */
+        if (!s_draw_vendor_details) npc_reward_wrap_at(replacement, PURCHASE_PROMPT_COLUMNS);
         const uint32_t address = s_visual_api->guest_text(s_mod, replacement);
         return address ? address : original;
     }

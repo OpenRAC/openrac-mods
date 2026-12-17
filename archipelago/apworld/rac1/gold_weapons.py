@@ -10,5 +10,5 @@ GOLD_ITEMS = tuple(ItemData(0x52430300 + i, "Gold " + BASE_ITEMS[i].name, "Weapo
                             BASE_ITEMS[i].progression) for i in GOLD_BASE_IDS)
 GOLD_LOCATION_ROWS = [LocationData(
     "Gold weapon case: " + BASE_ITEMS[i].name, 0x52550000 + i, "gold_vendor", "Novalis",
-    "shuffle_gold_weapons", "Gold " + BASE_ITEMS[i].name, (), (), (), (), True, True, False)
+    "shuffle_gold_weapons", "Gold " + BASE_ITEMS[i].name, (), (), (), (), (), True, True, False)
     for i in GOLD_BASE_IDS]

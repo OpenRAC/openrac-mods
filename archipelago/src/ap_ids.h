@@ -35,6 +35,13 @@ extern "C" {
 #define AP_LOCATION_OFFSET 0x10000
 #define AP_SKILL_KIND 0x10 /* past rando.h's LOC_*, which may grow */
 
+/* The APWorld's own items (items.py): a bolt pack, the progressive pack and nanotech, and one
+ * progressive item per weapon with a gold version (+ its item id). */
+#define AP_BOLT_PACK (AP_BASE + 0x500)
+#define AP_PROGRESSIVE_PACK (AP_BASE + 0x501)
+#define AP_PROGRESSIVE_NANOTECH (AP_BASE + 0x502)
+#define AP_PROGRESSIVE_WEAPON (AP_BASE + 0x600)
+
 /* The id of a reward as an item of the multiworld; -1 for none. */
 static inline int64_t ap_item_id(rando_reward r) {
     switch (r.kind) {

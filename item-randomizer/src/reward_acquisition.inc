@@ -292,6 +292,18 @@ static int acquisition_infobot(uint32_t moby, int row) {
     return 1;
 }
 
+/* An NPC's spawned infobot (Blarg's shuttle's, carrying Rilgar's coordinates) whose NPC gave its
+ * place's reward already: touched, it plays that reward's sequence in place of its own planet's
+ * movie, and goes. */
+static int acquisition_npc_infobot(uint32_t moby, int row) {
+    if (!s_acquisition_api || OPENRAC_GREF(s_api, uint8_t, moby + 0x20) != 8) {
+        return 0;
+    }
+    acquisition_queue(row);
+    acquisition_remove(moby);
+    return 1;
+}
+
 static void acquisition_gold(uint32_t moby) {
     const int64_t id = moby_location(moby);
     int row = -1, kind, item;
@@ -338,7 +350,9 @@ static void acquisition_run(uint32_t moby, void (*original)(uint32_t)) {
             }
         }
     }
+    ++s_pickup_script;  /* its own banner: item_randomizer.c's pickup_banner_tick */
     original(moby);
+    --s_pickup_script;
     s_acquisition_source = previous;
     s_acquisition_source_row = previous_row;
 }

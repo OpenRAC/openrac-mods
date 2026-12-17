@@ -201,6 +201,16 @@ public:
         return session_.shuffle_items();
     }
 
+    int option(const char* name) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return session_.option(name);
+    }
+
+    std::int64_t order(const char* name, int index) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return session_.order(name, index);
+    }
+
     int npc_infobots() {
         std::lock_guard<std::mutex> lock(mutex_);
         return session_.npc_infobots();
@@ -611,6 +621,8 @@ int ap_client_new_game_plus(void) {
 }
 
 int ap_client_shuffle_items(void) { return g_client ? g_client->shuffle_items() : -1; }
+int ap_client_option(const char* name) { return g_client && name ? g_client->option(name) : -1; }
+int64_t ap_client_order(const char* name, int index) { return g_client && name ? g_client->order(name, index) : -1; }
 
 int ap_client_npc_infobots(void) { return g_client ? g_client->npc_infobots() : -1; }
 

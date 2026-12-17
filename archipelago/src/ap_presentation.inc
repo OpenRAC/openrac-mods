@@ -76,6 +76,36 @@ static int reward_class(int64_t location, char* label, size_t size, int* icon, i
             return special;
         }
     }
+    if (same) {
+        /* A progressive item looks like what it gives next: a progressive weapon its weapon (the
+         * name says which), a progressive pack or nanotech the next of the slot data's order. */
+        const int64_t weapon = id - AP_PROGRESSIVE_WEAPON;
+        if (weapon >= 0 && weapon < RANDO_ITEM_COUNT) {
+            id = AP_BASE + weapon;
+        } else if (id == AP_PROGRESSIVE_PACK || id == AP_PROGRESSIVE_NANOTECH) {
+            const int pack = id == AP_PROGRESSIVE_PACK;
+            const int count = pack ? s_received_progressive_packs : s_received_progressive_nanotech;
+            const int last = pack ? 2 : 1;
+            const int64_t next = ap_client_order(pack ? "pack_order" : "nanotech_order",
+                                                 count < last ? count : last);
+            if (next < 0) {
+                return 0x46E;
+            }
+            id = next;
+            const rando_reward r = ap_reward_of(id);
+            if (r.kind == REWARD_SPECIAL) {
+                const int special = special_item_visual(rando_special_name(r.value), icon, frame);
+                if (special >= 0) {
+                    return special;
+                }
+            }
+        } else if (id == AP_BOLT_PACK) {
+            /* A bolt pack: the bolt the game drops (class 0x0D, spawn_bolt_by_value's 1). */
+            *icon = 0x754F;
+            *frame = 0;
+            return 0x0D;
+        }
+    }
     const rando_reward reward = ap_reward_of(id);
     const int gold = ap_gold_weapon_base(id);
     *icon = 0x754F;
@@ -353,6 +383,9 @@ static int native_vendor_reward(void) {
     }
     if (special_item_vendor_reference(label) >= 0) {
         return -1;
+    }
+    if (id - AP_PROGRESSIVE_WEAPON >= 0 && id - AP_PROGRESSIVE_WEAPON < RANDO_ITEM_COUNT) {
+        id = AP_BASE + (id - AP_PROGRESSIVE_WEAPON);  /* shown as its weapon */
     }
     const int gold_base = ap_gold_weapon_base(id);
     if (gold_base >= 0) {
@@ -774,6 +807,7 @@ static uint32_t message_presentation(int32_t id) {
                 const char* buy = strstr(text, "Buy ");
                 const size_t prefix = buy && buy - text < 16 ? (size_t)(buy - text) : 0;
                 snprintf(prompt, sizeof prompt, "%.*s%s", (int)prefix, text, body);
+                npc_reward_wrap_at(prompt, PURCHASE_PROMPT_COLUMNS);  /* a long name: two lines */
                 const uint32_t address = s_visual_api->guest_text(s_mod, prompt);
                 return address ? address : original;
             }
@@ -817,6 +851,8 @@ static uint32_t message_presentation(int32_t id) {
         snprintf(
             replacement, sizeof replacement, "%.*sBuy %s%s", (int)(buy - text), text, escaped, cost
         );
+        /* A purchase prompt (not the vendor's details panel) wraps a long name. */
+        if (!s_draw_vendor_details) npc_reward_wrap_at(replacement, PURCHASE_PROMPT_COLUMNS);
         const uint32_t address = s_visual_api->guest_text(s_mod, replacement);
         return address ? address : original;
     }

@@ -62,6 +62,13 @@ static int ap_client_location_hint(int64_t location, char* out, size_t size) {
 
 int main(void) {
     char text[192];
+    /* A purchase prompt fits 46 columns on one line, and a longer one breaks at a space. */
+    strcpy(text, "Buy Bolt Pack for 10,000 bolts + 4 Gold Bolts");
+    npc_reward_wrap_at(text, PURCHASE_PROMPT_COLUMNS);
+    assert(strchr(text, 1) == NULL);
+    strcpy(text, "Buy Progressive Decoy Glove for 10,000 bolts + 4 Gold Bolts");
+    npc_reward_wrap_at(text, PURCHASE_PROMPT_COLUMNS);
+    assert(strcmp(text, "Buy Progressive Decoy Glove for 10,000 bolts +\0014 Gold Bolts") == 0);
     const npc_reward_source* al = npc_reward_source_for(3, 909);
     assert(npc_reward_label(al, text, sizeof text));
     assert(strcmp(text, "Other Game Item for Player %s") == 0);

@@ -31,6 +31,7 @@
     "rac1.ammo.choose_drop",
     "rac1.vendor.open_menu",
     "rac1.gold_bolt.count_collected",
+    "rac1.moby.collect_bolt",
     "rac1.moby.infobot.update",
     "rac1.moby.moby1290.update",
     "rac1.moby.quest_giver.update",

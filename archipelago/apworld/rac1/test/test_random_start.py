@@ -30,7 +30,7 @@ class TestRandomStart(RAC1TestBase):
             items.add(location.item.name)
         rows = world.location_rows() + EVENT_ROWS
         self.assertTrue(any(row.planet == world.starting_planet
-                            and route_open(row, world.options.logic, items) for row in rows))
+                            and route_open(row, items) for row in rows))
         flight = world.get_location("Veldin: the way to Novalis")
         self.assertEqual(flight.item.name, world.starting_planet + " Coordinates")
         if world.starting_planet != "Novalis":
@@ -40,13 +40,13 @@ class TestRandomStart(RAC1TestBase):
                                  for item in items), 1)
 
 class TestRandomStartExpert(TestRandomStart):
-    options = {"random_starting_planet": True, "logic": "expert"}
+    options = {"random_starting_planet": True, "vendor_logic": "no_bolt_logic"}
 
 class TestRandomStartFixed(TestRandomStart):
     options = {"random_starting_planet": True, "shuffle_infobots": False}
 
 class TestVendorStart(TestRandomStart):
-    options = {"random_starting_planet": True, "logic": "standard"}
+    options = {"random_starting_planet": True}
 
     def world_setup(self, seed=None):
         def vendor_only(world):
@@ -55,12 +55,13 @@ class TestVendorStart(TestRandomStart):
             super().world_setup(seed)
 
     def test_reserved_key(self):
+        # Gaspar's helmet needs nothing but the planet, so a Gaspar start sets no key aside.
         self.assertEqual(self.world.starting_planet, "Gaspar")
-        self.assertEqual(self.world.starting_vendor_item, "Heli-Pack")
-        self.assertIsNotNone(self.world.starting_vendor)
+        self.assertIsNone(self.world.starting_vendor_item)
+        self.assertIsNone(self.world.starting_vendor)
 
 class TestRandomStartRelaxed(TestRandomStart):
-    options = {"random_starting_planet": True, "logic": "relaxed"}
+    options = {"random_starting_planet": True, "vendor_logic": "only_metal_detector"}
 
 class TestRandomStartVanilla(TestRandomStart):
     options = {"random_starting_planet": True, "shuffle_gadgets": False,

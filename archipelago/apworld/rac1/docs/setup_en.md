@@ -19,8 +19,11 @@
    name: Player1
    game: Ratchet & Clank
    Ratchet & Clank:
-     logic: standard
+     vendor_logic: all_bolts
      shuffle_gadgets: true
+     shuffle_packs: true
+     shuffle_helmets: true
+     shuffle_boots: true
      shuffle_items: false  # all nine entries in the Items category
      shuffle_weapons: true
      shuffle_vendor: true
@@ -31,6 +34,13 @@
      start_in_new_game_plus: false
      random_starting_planet: false
      shuffle_gold_weapons: false
+     pack_size_gold_bolts: 8
+     pack_size_bolts: 15000
+     enable_bolt_multiplier: 5
+     metal_bolt_multiplier: 35
+     progressive_weapons: normal
+     progressive_packs: vanilla
+     progressive_nanotech: vanilla
    ```
 
 2. In the launcher, set the mod's **Server** (the room's address), **Slot name** and **Password**.

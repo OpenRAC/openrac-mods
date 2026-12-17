@@ -115,14 +115,19 @@ static const char* item_group(rando_reward r, uint8_t pool) {
     return pool == POOL_ITEMS ? "Items" : pool == POOL_GADGETS ? "Gadgets" : "Weapons";
 }
 
-/* The items some rule asks for: the table's, and what a skill point's code tests. A gold bolt
- * may also ask for a weapon outside these (the Bomb Glove, the Taunter): rules.py leaves such an
- * item out of the rule, and keeps progression off a place whose rule needed one. */
+/* The items some rule asks for: every row's and every skill point's, of all three kinds, and the
+ * Metal Detector, which the APWorld's bolt logic asks for (rules.py's dig_spots). */
 static uint64_t progression_items(void) {
-    uint64_t items = rando_progression_items;
+    uint64_t items = rando_progression_items | BIT(ITEM_METAL_DETECTOR);
+
+    for (size_t i = 0; i < rando_location_count; ++i) {
+        const rando_location* l = &rando_locations[i];
+        items |= l->hard | l->any | l->any2;
+    }
 
     for (int i = 0; i < AP_SKILL_POINT_COUNT; ++i) {
-        items |= ap_skill_hard(&k_ap_skill_points[i]);
+        const ap_skill_point* s = &k_ap_skill_points[i];
+        items |= s->hard | s->any | s->any2;
     }
 
     return items;
@@ -218,6 +223,8 @@ static void dump(void) {
         put_mask(l->soft);
         printf(",\n        any=");
         put_mask(l->any);
+        printf(",\n        any2=");
+        put_mask(l->any2);
         printf(",\n        planets=(");
         int planets = 0;
 
@@ -249,8 +256,12 @@ static void dump(void) {
         put_string(rando_planet_name(s->level));
         printf(",\n        pool=\"shuffle_skill_points\",\n        vanilla=None,\n        hard=");
         put_mask(ap_skill_hard(s));
+        printf(",\n        soft=(),\n        any=");
+        put_mask(s->any);
+        printf(",\n        any2=");
+        put_mask(s->any2);
         printf(
-            ",\n        soft=(),\n        any=(),\n        planets=(),\n"
+            ",\n        planets=(),\n"
             "        costly=False,\n        pricey=False,\n        goal=False,\n    ),\n"
         );
     }

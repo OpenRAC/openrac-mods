@@ -32,7 +32,6 @@ static int is_progression(rando_reward r) {
 }
 
 /* Items the game's hints ask for: required except on expert (logic.c's soft). */
-static uint64_t soft(int d, uint64_t items) { return d == DIFFICULTY_EXPERT ? 0 : items; }
 
 static uint64_t plan_hash(const rando_plan* p) {
     uint64_t h = 0xCBF29CE484222325ull;
@@ -53,65 +52,50 @@ static void check_tables(void) {
     for (size_t i = 0; i < rando_location_count; ++i) {
         const rando_location* a = &rando_locations[i];
         CHECK(a->name != NULL && a->level < LEVEL_COUNT);
+        /* Panda291's rules: one logic for every difficulty (it only places the costly
+         * purchases), each row its hard items and one of each of its groups. */
         for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
-            const uint64_t heli = BIT(ITEM_HELI_PACK), swing = BIT(ITEM_SWINGSHOT);
+            const uint64_t swing = BIT(ITEM_SWINGSHOT);
+            const uint64_t jump = BIT(ITEM_HELI_PACK) | BIT(ITEM_THRUSTER_PACK);
             if (!strcmp(a->name, "Kalebo III: the Gadgetron CEO's race"))
-                CHECK(rando_requirement(d, i) == (BIT(ITEM_HOVERBOARD) | BIT(ITEM_GRINDBOOTS) | heli | swing));
+                CHECK(rando_requirement(d, i) == (BIT(ITEM_HOVERBOARD) | BIT(ITEM_GRINDBOOTS) | swing));
             if (!strcmp(a->name, "Kalebo III: the help desk"))
-                CHECK(rando_requirement(d, i) == (BIT(ITEM_GRINDBOOTS) | swing));
+                CHECK(rando_requirement(d, i) == BIT(ITEM_GRINDBOOTS));
             if (!strcmp(a->name, "Drek's Fleet: the infobot"))
-                CHECK(rando_requirement(d, i) == (BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_O2_MASK) | swing | BIT(ITEM_HOLOGUISE)
-                    | soft(d, heli | BIT(ITEM_HYDRO_PACK))));
+                CHECK(rando_requirement(d, i) == (BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_PILOTS_HELMET) | swing
+                    | BIT(ITEM_HOLOGUISE)));
             if (!strcmp(a->name, "Drek's Fleet: the CodeBot"))
                 CHECK(rando_requirement(d, i) == (BIT(ITEM_HYDRO_PACK) | BIT(ITEM_O2_MASK)));
             if (!strcmp(a->name, "Quartu: the Bolt Grabber's pickup"))
                 CHECK(rando_requirement(d, i) == (BIT(ITEM_HYDRO_PACK) | BIT(ITEM_O2_MASK)));
             if (!strcmp(a->name, "Veldin (return): Drek"))
                 CHECK(rando_requirement(d, i) == (BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_TRESPASSER)
-                    | BIT(ITEM_HYDRODISPLACER) | BIT(ITEM_THRUSTER_PACK) | heli | swing
-                    | (d == DIFFICULTY_EXPERT ? 0 : BIT(ITEM_O2_MASK))));
-        }
-
-        for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
-            if (!strcmp(a->name, "Oltanis: the PDA's seller")) CHECK(rando_requirement(d, i) == (BIT(ITEM_MAGNEBOOTS) | (d == DIFFICULTY_RELAXED ? BIT(ITEM_HELI_PACK) : 0)));
-            if (!strcmp(a->name, "Rilgar: the bouncer, the coordinates of Umbris")) CHECK(rando_requirement(d, i) == (BIT(ITEM_HELI_PACK) | BIT(ITEM_SWINGSHOT) | (d == DIFFICULTY_RELAXED ? BIT(ITEM_HYDRODISPLACER) : 0)));
-            if (!strcmp(a->name, "Oltanis: the Morph-o-Ray's pickup")) CHECK(rando_requirement(d, i) == (BIT(ITEM_SWINGSHOT)));
-            if (!strcmp(a->name, "Oltanis: Sam, the coordinates of Quartu")) CHECK(rando_requirement(d, i) == (BIT(ITEM_GRINDBOOTS) | BIT(ITEM_SWINGSHOT)));
-            if (!strcmp(a->name, "Quartu: the Bolt Grabber's pickup")) CHECK(rando_requirement(d, i) == (BIT(ITEM_HYDRO_PACK) | BIT(ITEM_O2_MASK)));
-            if (!strcmp(a->name, "Quartu: the scientist, the coordinates of Kalebo III")) CHECK(rando_requirement(d, i) == (BIT(ITEM_SWINGSHOT)));
-            if (!strcmp(a->name, "Quartu: in disguise, the coordinates of Drek's Fleet")) CHECK(rando_requirement(d, i) == (BIT(ITEM_HOLOGUISE) | BIT(ITEM_THRUSTER_PACK) | BIT(ITEM_HELI_PACK) | BIT(ITEM_SWINGSHOT) | soft(d, BIT(ITEM_HYDRO_PACK))));
-        }
-
-        for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
+                    | BIT(ITEM_HYDRODISPLACER) | BIT(ITEM_THRUSTER_PACK) | swing));
+            if (!strcmp(a->name, "Oltanis: the PDA's seller")) CHECK(rando_requirement(d, i) == BIT(ITEM_MAGNEBOOTS));
+            if (!strcmp(a->name, "Rilgar: the bouncer, the coordinates of Umbris")) {
+                CHECK(rando_requirement(d, i) == (swing | BIT(ITEM_HYDRODISPLACER)));
+                CHECK(a->any == jump);
+            }
+            if (!strcmp(a->name, "Oltanis: the Morph-o-Ray's pickup")) CHECK(rando_requirement(d, i) == swing);
+            if (!strcmp(a->name, "Oltanis: Sam, the coordinates of Quartu")) CHECK(rando_requirement(d, i) == BIT(ITEM_GRINDBOOTS));
+            if (!strcmp(a->name, "Quartu: the scientist, the coordinates of Kalebo III")) CHECK(rando_requirement(d, i) == swing);
+            if (!strcmp(a->name, "Quartu: in disguise, the coordinates of Drek's Fleet")) CHECK(rando_requirement(d, i) == (BIT(ITEM_HOLOGUISE) | BIT(ITEM_THRUSTER_PACK) | swing));
             if (!strcmp(a->name, "Hoven: the coordinates of Gemlik")) {
-                const uint64_t expected = BIT(ITEM_HELI_PACK)
-                    | soft(d, BIT(ITEM_DEVASTATOR) | BIT(ITEM_HYDRO_PACK));
-                CHECK(rando_requirement(d, i) == expected);
+                CHECK(rando_requirement(d, i) == 0);
+                CHECK(a->any == jump && (a->any2 & BIT(ITEM_BLASTER)));
             }
             if (!strcmp(a->name, "Hoven: the Foreman's Raritanium")) {
-                CHECK(rando_requirement(d, i) == (BIT(ITEM_HELI_PACK) | BIT(ITEM_SWINGSHOT)
-                    | soft(d, BIT(ITEM_HYDRO_PACK))));
+                CHECK(rando_requirement(d, i) == swing);
+                CHECK(a->any == jump);
             }
             if (!strcmp(a->name, "Gemlik: the coordinates of Oltanis")) {
-                CHECK(((rando_requirement(d, i) & BIT(ITEM_TRESPASSER)) != 0)
-                    == (d != DIFFICULTY_EXPERT));
+                CHECK(rando_requirement(d, i) & BIT(ITEM_TRESPASSER));
+                CHECK(!(rando_requirement(d, i) & BIT(ITEM_PILOTS_HELMET)));
+                CHECK(a->any2 == (BIT(ITEM_VISIBOMB) | BIT(ITEM_DEVASTATOR)));
             }
-        }
-
-        if (!strcmp(a->name, "Aridia: gold bolt 3")) {
-            for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
-                CHECK(rando_requirement(d, i) & BIT(ITEM_MAGNEBOOTS));
-            }
-        }
-        if (!strcmp(a->name, "Novalis: gold bolt 2")) {
-            for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
-                CHECK(rando_requirement(d, i) & BIT(ITEM_HYDRO_PACK));
-            }
-        }
-        if (!strcmp(a->name, "Hoven: gold bolt 2")) {
-            for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
-                CHECK(rando_requirement(d, i) & BIT(ITEM_HYDRODISPLACER));
-            }
+            if (!strcmp(a->name, "Aridia: gold bolt 3")) CHECK(rando_requirement(d, i) & BIT(ITEM_MAGNEBOOTS));
+            if (!strcmp(a->name, "Novalis: gold bolt 2")) CHECK(rando_requirement(d, i) & BIT(ITEM_HYDRO_PACK));
+            if (!strcmp(a->name, "Hoven: gold bolt 2")) CHECK(rando_requirement(d, i) & BIT(ITEM_HYDRODISPLACER));
         }
         goals += (a->flags & LOCF_GOAL) != 0;
         CHECK((a->kind == LOC_FIXED) == (a->pool == 0));
@@ -294,7 +278,7 @@ static void check_eudora_warp_pad(void) {
     int spheres[RANDO_MAX_LOCATIONS];
     for (size_t i = 0; i < rando_location_count; ++i) {
         const rando_location* l = &rando_locations[i];
-        if (!strcmp(l->name, "Eudora: the warp pad")) pickup = (int)i;
+        if (!strcmp(l->name, "Eudora: Suck Cannon Pickup")) pickup = (int)i;
         if (l->kind == LOC_START) start = (int)i;
         if (l->level == LEVEL_VELDIN && l->vanilla.kind == REWARD_PLANET
             && l->vanilla.value == LEVEL_NOVALIS) provider = (int)i;
@@ -428,7 +412,7 @@ static void check_batalia_routes(void) {
     }
 }
 
-/* Gaspar's helmet route needs Heli-Pack but no Swingshot. */
+/* Gaspar's helmet needs nothing but the planet (Panda291's RAC1 world: no Heli-Pack). */
 static void check_gaspar_helmet_route(void) {
     rando_plan p = {0};
     int target = -1, start = -1, provider = -1;
@@ -441,13 +425,13 @@ static void check_gaspar_helmet_route(void) {
             && l->vanilla.value == LEVEL_NOVALIS) provider = (int)i;
     }
     CHECK(target >= 0 && start >= 0 && provider >= 0);
-    p.reward[start] = (rando_reward){REWARD_PLANET, LEVEL_GASPAR};
     for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
         p.settings.difficulty = (uint8_t)d;
+        p.reward[start] = (rando_reward){REWARD_NONE, 0};
         p.reward[provider] = (rando_reward){REWARD_NONE, 0};
         rando_beatable(&p, spheres);
         CHECK(spheres[target] == -1);
-        p.reward[provider] = (rando_reward){REWARD_ITEM, ITEM_HELI_PACK};
+        p.reward[start] = (rando_reward){REWARD_PLANET, LEVEL_GASPAR};
         rando_beatable(&p, spheres);
         CHECK(spheres[target] >= 0);
     }
@@ -580,12 +564,15 @@ static void check_gold_bolt_progression(void) {
             CHECK(l->hard == (BIT(ITEM_SWINGSHOT) | SPECIAL_BIT(SPECIAL_CODEBOT)));
         if (!strcmp(l->name, "Novalis: gold bolt 3"))
             CHECK(l->hard == 0
-                  && l->any == (BIT(ITEM_BOMB_GLOVE) | BIT(ITEM_DEVASTATOR) | BIT(ITEM_VISIBOMB)));
+                  && l->any == (BIT(ITEM_BOMB_GLOVE) | BIT(ITEM_DEVASTATOR) | BIT(ITEM_VISIBOMB)
+                                | BIT(ITEM_MINE_GLOVE) | BIT(ITEM_RYNO)));
         if (!strcmp(l->name, "Drek's Fleet: gold bolt 2"))
-            CHECK(l->soft == BIT(ITEM_HELI_PACK) && (l->hard & BIT(ITEM_HOLOGUISE)));
-        const int marked = !strcmp(l->name, "Rilgar: gold bolt 2") || !strcmp(l->name, "Orxon: gold bolt 1")
-                           || !strcmp(l->name, "Gemlik: gold bolt") || !strcmp(l->name, "Oltanis: gold bolt 1");
-        CHECK(!!(l->flags & LOCF_NO_PROGRESSION) == marked);
+            CHECK(l->soft == 0 && l->hard == (BIT(ITEM_PILOTS_HELMET) | BIT(ITEM_SWINGSHOT)
+                  | BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_HOLOGUISE)));
+        if (!strcmp(l->name, "Hoven: gold bolt 2"))
+            CHECK(l->hard == BIT(ITEM_HYDRODISPLACER) && l->soft == 0);
+        /* Panda291's world marks no gold bolt: with the setting on, each may hold progression. */
+        CHECK(!(l->flags & LOCF_NO_PROGRESSION));
     }
     for (size_t i = 0; i < rando_location_count; ++i)
         if (!strcmp(rando_locations[i].name, "Drek's Fleet: the CodeBot"))
@@ -651,7 +638,7 @@ int main(int argc, char** argv) {
         (unsigned long long)plan_hash(&p),
         p.attempts
     );
-    CHECK(plan_hash(&p) == 0x90fce36b5c777277ull);
+    CHECK(plan_hash(&p) == 0x38d163b0c46f026full);
 
     /* Every setting, n seeds each. */
     long solved = 0;

@@ -96,16 +96,12 @@ static void check_disc(const char* path, const char* want) {
 static void check_words(void) {
 #define NEEDS(name, item) CHECK(rando_locations[named(name)].hard& BIT(item))
     CHECK(rando_locations[named("Aridia: Skid's agent, after the race")].hard & SPECIAL_BIT(SPECIAL_ZOOMERATOR));
-    CHECK(
-        rando_locations[named("Aridia: Skid's agent, after the race")].planets
-        & (1u << LEVEL_RILGAR)
-    );
     NEEDS("Aridia: the Trespasser's pickup", ITEM_SWINGSHOT);
     NEEDS("Eudora: the coordinates of Blarg", ITEM_TRESPASSER);
     NEEDS("Blarg: the Hydrodisplacer's pickup", ITEM_TRESPASSER);
     CHECK(rando_locations[named("Kerwan: Helga")].hard == 0);
-    NEEDS("Kerwan: the infobot", ITEM_SWINGSHOT);
-    NEEDS("Rilgar: the bouncer, the coordinates of Umbris", ITEM_HELI_PACK);
+    CHECK(rando_locations[named("Kerwan: the infobot")].any == (BIT(ITEM_HELI_PACK) | BIT(ITEM_THRUSTER_PACK)));
+    NEEDS("Rilgar: the bouncer, the coordinates of Umbris", ITEM_HYDRODISPLACER);
     CHECK(!(rando_locations[named("Rilgar: the bouncer, the coordinates of Umbris")].hard & BIT(ITEM_HOVERBOARD)));
     NEEDS("Umbris: the coordinates of Batalia", ITEM_HYDRODISPLACER);
     CHECK(rando_locations[named("Batalia: the commando, the coordinates of Orxon")].hard == 0);
@@ -115,7 +111,10 @@ static void check_words(void) {
     NEEDS("Orxon: Ratchet's infobot", ITEM_O2_MASK);
     CHECK(!(rando_locations[named("Hoven: the coordinates of Gemlik")].hard & BIT(ITEM_HYDRO_PACK)));
     NEEDS("Gemlik: the coordinates of Oltanis", ITEM_MAGNEBOOTS);
-    NEEDS("Gemlik: the coordinates of Oltanis", ITEM_PILOTS_HELMET);
+    NEEDS("Gemlik: the coordinates of Oltanis", ITEM_TRESPASSER);
+    CHECK(!(rando_locations[named("Gemlik: the coordinates of Oltanis")].hard & BIT(ITEM_PILOTS_HELMET)));
+    NEEDS("Drek's Fleet: the infobot", ITEM_PILOTS_HELMET);
+    CHECK(!(rando_locations[named("Drek's Fleet: the infobot")].hard & BIT(ITEM_O2_MASK)));
     NEEDS("Quartu: in disguise, the coordinates of Drek's Fleet", ITEM_HOLOGUISE);
     NEEDS("Quartu: in disguise, the coordinates of Drek's Fleet", ITEM_THRUSTER_PACK);
     NEEDS("Kalebo III: the Gadgetron CEO's race", ITEM_HOVERBOARD);
@@ -131,7 +130,7 @@ static void check_words(void) {
     CHECK(!(rando_locations[named("Drek's Fleet: the infobot")].hard & BIT(ITEM_HYDRO_PACK)));
 #undef NEEDS
     CHECK(
-        rando_locations[named("Gemlik: the coordinates of Oltanis")].any
+        rando_locations[named("Gemlik: the coordinates of Oltanis")].any2
         == (BIT(ITEM_DEVASTATOR) | BIT(ITEM_VISIBOMB))
     );
     /* Clank's part of Orxon asks for nothing. */

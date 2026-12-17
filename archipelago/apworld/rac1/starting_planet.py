@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 from .locations import EVENT_ROWS
-from .rules import holds_progression
+from .rules import PRICES, holds_progression
 
 SHIP_VENDORS = {"Eudora", "Gaspar", "Pokitaru", "Hoven"}
 
-def route_open(row, logic, items):
-    needs = set(row.hard) | (set(row.soft) if logic != 2 else set())
+def opens(row, items):
+    # Whether `items` hold all of the row's hard items and one of each of its groups.
+    return (set(row.hard) <= items and (not row.any or set(row.any) & items)
+            and (not row.any2 or set(row.any2) & items))
+
+def route_open(row, items):
     return (row.kind not in ("start", "vendor", "gold_vendor", "gold", "skill")
-            and not row.goal and not row.costly and not row.planets
-            and needs <= items and (not row.any or set(row.any) & items))
+            and not row.goal and not row.costly and not row.planets and opens(row, items))
 
 def can_begin_progression(world, planet, initial_items, reserved_vendor=None):
     # A fixed reward alone (for example Skid's Hoverboard with Items shuffle off)
@@ -18,15 +21,13 @@ def can_begin_progression(world, planet, initial_items, reserved_vendor=None):
     for _ in rows:
         changed = False
         for row in rows:
-            needs = set(row.hard) | (set(row.soft) if world.options.logic != 2 else set())
             if (row.name in seen or row.planet not in reachable
-                    or not set(row.planets) <= reachable or not needs <= items
-                    or (row.any and not set(row.any) & items)):
+                    or not set(row.planets) <= reachable or not opens(row, items)):
                 continue
             seen.add(row.name)
             changed = True
             if (row.pool and world.shuffled(row) and row.name != reserved_vendor
-                    and holds_progression(row, world.options.logic)):
+                    and holds_progression(row)):
                 return True
             if row.goal:
                 return True
@@ -57,18 +58,21 @@ def starting_candidates(world):
             if "Novalis" not in reachable:
                 continue
         routes = [row for row in rows if row.planet == planet]
-        if (any(route_open(row, world.options.logic, set()) for row in routes)
+        if (any(route_open(row, set()) for row in routes)
                 and can_begin_progression(world, planet, set())):
             candidates.append((planet, None, None))
             continue
         if planet not in SHIP_VENDORS:
             continue
+        # A purchase the bolt logic prices (rules.py) is not open at the start.
+        free = world.options.vendor_logic == world.options.vendor_logic.option_no_bolt_logic
         vendors = [row for row in routes if row.kind == "vendor"
-                   and world.shuffled(row) and holds_progression(row, world.options.logic)]
+                   and world.shuffled(row) and holds_progression(row)
+                   and (free or PRICES.get(row.name, 0) < 7500)]
         # Restrict this exception to actual local gadget/weapon items still in the pool.
         items = sorted({world.vanilla_item(row) for row in world.location_rows()
                         if world.shuffled(row) and row.kind in ("give", "vendor", "start")})
-        keys = [item for item in items if any(route_open(row, world.options.logic, {item}) for row in routes)]
+        keys = [item for item in items if any(route_open(row, {item}) for row in routes)]
         keys = [key for key in keys if vendors
                 and can_begin_progression(world, planet, {key}, vendors[0].name)]
         if vendors and keys:

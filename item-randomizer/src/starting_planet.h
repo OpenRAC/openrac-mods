@@ -15,7 +15,7 @@ static int start_route_open(int level, int difficulty, uint64_t items) {
         const rando_location* l = &rando_locations[i];
         if (l->level == level && start_route(l) && !l->planets
             && !(rando_requirement(difficulty, i) & ~items)
-            && (!l->any || (l->any & items))) return 1;
+            && (!l->any || (l->any & items)) && (!l->any2 || (l->any2 & items))) return 1;
     }
     return 0;
 }

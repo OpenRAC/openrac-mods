@@ -32,6 +32,7 @@
 #include "hooks.h"
 #include "openrac/openrac_mod.h"
 #include "galaxy_list.h"
+#include "special_check.h"
 #include "rando.h"
 
 /* ---- constants ---- */
@@ -104,6 +105,7 @@ static const openrac_api* s_api;
 static openrac_mod* s_mod;
 static const rando_disc* s_disc;
 static int acquisition_infobot(uint32_t moby,int row);
+static int acquisition_npc_infobot(uint32_t moby,int row);
 static void acquisition_run(uint32_t moby,void (*original)(uint32_t));
 static void acquisition_item(int row);
 static int acquisition_vendor(int row);
@@ -150,6 +152,9 @@ static float s_gold_hint_distance = 9.0f;
 static unsigned s_gold_hint_price;
 static uint8_t s_received_planet[LEVEL_COUNT];
 static int s_received_gold;
+/* The progressive packs and nanotech received: the next copy gives the next of their order. */
+static int s_received_progressive_packs;
+static int s_received_progressive_nanotech;
 static uint32_t s_generation = UINT32_MAX;
 
 /* The line at the top of the screen and the ticks it has left. */
@@ -242,13 +247,6 @@ static uint8_t* planet_flag(int planet) {
 }
 
 /* UnlockPlanet appends the destination to the ship's map list; don't append duplicates. */
-static void unlock_planet_once(int32_t planet) {
-    if (planet < 0 || planet >= LEVEL_COUNT || *planet_flag(planet)) {
-        return;
-    }
-    s_planet_unlock(planet);
-}
-
 /* Whether a level of the story is loaded (the levels past it are left as the game has them). */
 static int playing_level(void) {
     const int level = s_api->loaded_level() >= 0 ? current_level() : -1;
@@ -296,6 +294,7 @@ static uint8_t* gold_owned(int base) {
 
 #define MENU_ITEMS_EXTERNAL_STATE /* the record keeps the room too: menu_store, below */
 #include "menu_items_runtime.inc"
+#include "ap_bolts.inc"
 
 /* ---- locations ---- */
 
@@ -310,8 +309,8 @@ static int had(int location) {
 
     switch (l->kind) {
         case LOC_SPECIAL:
-            return menu_mode()==1 ? menu_had(l->key)
-                : (l->key==5 ? *owned(ITEM_PERSUADER)!=0 : *menu_owned(l->key)!=0);
+            return special_check_had(menu_mode(), menu_had(l->key),
+                                     l->key==5 ? *owned(ITEM_PERSUADER) : *menu_owned(l->key));
         case LOC_GIVE:
         case LOC_VENDOR:
         case LOC_START:
@@ -405,15 +404,16 @@ static void save_scope_leave(void) {
 
 /* UnlockPlanet writes the planet in the ship's list at the count of planet flags set
  * (galaxy_list.h): it runs with the real flags, never a swap's, or the list gets a hole. Inside a
- * save the swaps are real already. */
+ * save the swaps are real already. A planet already unlocked is not unlocked again: the list
+ * would hold it twice. */
 static void unlock_planet_real(int32_t planet) {
-    if (s_save_depth != 0 || s_swap_count == 0) {
-        s_planet_unlock(planet);
+    if (planet < 0 || planet >= LEVEL_COUNT) {
         return;
     }
-    swaps_suspend();
-    s_planet_unlock(planet);
-    swaps_resume();
+    const int suspend = s_save_depth == 0 && s_swap_count != 0;
+    if (suspend) swaps_suspend();
+    if (!*planet_flag(planet)) s_planet_unlock(planet);
+    if (suspend) swaps_resume();
 }
 static void save_prepare(int32_t buffer, int32_t slot) {
     save_scope_enter();
@@ -475,6 +475,8 @@ static void give_item(int item) {
     banner_put_back(&banner);
 }
 
+static void receive_id(int64_t id);
+
 /* The server's list read again when it changed: what this slot has been sent. */
 static void read_received(void) {
     static int64_t chunk[RECEIVED_CHUNK];
@@ -483,10 +485,14 @@ static void read_received(void) {
     uint32_t generation = 0;
     size_t n = ap_client_items(ids, capacity, &generation);
 
-    // Unchanged since the last look.
-    if (generation == s_generation) {
+    // Unchanged since the last look, and the options it reads by too (known once the save is
+    // judged).
+    static int options_seen = INT32_MIN;
+    const int options = ap_client_option("pack_size_gold_bolts") * 8 + ap_client_option("progressive_weapons");
+    if (generation == s_generation && options == options_seen) {
         return;
     }
+    options_seen = options;
 
     // More than fits: a buffer for them all (every item counts, however many the server sends).
     if (n > capacity) {
@@ -511,16 +517,51 @@ static void read_received(void) {
     memset(s_received_gold_weapon, 0, sizeof s_received_gold_weapon);
     memset(s_received_planet, 0, sizeof s_received_planet);
     s_received_gold = 0;
+    s_bolt_packs = 0;
+    int packs = 0, nanotech = 0;
+    uint8_t progressive[RANDO_ITEM_COUNT] = {0};
 
     // Each item by its kind.
     for (size_t i = 0; i < n; ++i) {
-        const int gold_base = ap_gold_weapon_base(ids[i]);
-        if (gold_base >= 0) {
-            s_received_gold_weapon[gold_base] = 1;
-            s_received_item[gold_base] = 1;
+        // The APWorld's bolt packs and progressive items (ap_ids.h).
+        if (ids[i] == AP_BOLT_PACK) { ++s_bolt_packs; continue; }
+        if (ids[i] == AP_PROGRESSIVE_PACK) { ++packs; continue; }
+        if (ids[i] == AP_PROGRESSIVE_NANOTECH) { ++nanotech; continue; }
+        const int64_t weapon = ids[i] - AP_PROGRESSIVE_WEAPON;
+        if (weapon >= 0 && weapon < RANDO_ITEM_COUNT) {
+            if (progressive[weapon] < 2) ++progressive[weapon];
             continue;
         }
-        const rando_reward r = ap_reward_of(ids[i]);
+        receive_id(ids[i]);
+    }
+
+    s_received_progressive_packs = packs;
+    s_received_progressive_nanotech = nanotech;
+    // A progressive pack or nanotech gives the next of the slot data's order; a progressive weapon
+    // the weapon, then its gold version.
+    for (int k = 0; k < packs; ++k) receive_id(ap_client_order("pack_order", k));
+    for (int k = 0; k < nanotech; ++k) receive_id(ap_client_order("nanotech_order", k));
+    for (int base = 0; base < RANDO_ITEM_COUNT; ++base) {
+        if (progressive[base] >= 1) s_received_item[base] = 1;
+        if (progressive[base] >= 2 && ap_gold_weapon_index(base) >= 0) s_received_gold_weapon[base] = 1;
+    }
+
+    // A gold bolt item is a pack of pack_size_gold_bolts gold bolts.
+    const int gold_pack = ap_client_option("pack_size_gold_bolts");
+    if (gold_pack > 1) s_received_gold *= gold_pack;
+}
+
+/* One item of the server's list, by its kind. */
+static void receive_id(int64_t id) {
+    {
+        const int gold_base = ap_gold_weapon_base(id);
+        if (gold_base >= 0) {
+            s_received_gold_weapon[gold_base] = 1;
+            // progressive_weapons vanilla: the gold weapon waits for its weapon.
+            if (ap_client_option("progressive_weapons") != 0) s_received_item[gold_base] = 1;
+            return;
+        }
+        const rando_reward r = ap_reward_of(id);
 
         if (r.kind == REWARD_SPECIAL) {
             s_received_special[r.value] = 1;
@@ -686,6 +727,21 @@ static void infobot_update(openrac_gaddr moby) {
     const openrac_gaddr pvars = OPENRAC_GREF(s_api, openrac_gaddr, moby + MOBY_PVARS);
     const int planet = location >= 0 && pvars != 0 ? i32_at(pvars + INFOBOT_PLANET) : -1;
 
+    // Blarg's shuttle spawns an infobot of Rilgar's coordinates, its mission not the location's: the
+    // shuttle (an NPC, ap_npc_infobots.inc) gave the check. Touched, it shows the reward's sequence.
+    if (location < 0 && level == LEVEL_BLARG && pvars != 0
+        && i32_at(pvars + INFOBOT_PLANET) == LEVEL_RILGAR && ap_client_npc_infobots() == 1) {
+        const int npc = ap_npc_index(LEVEL_BLARG, LEVEL_RILGAR);
+        for (size_t i = 0; npc >= 0 && i < rando_location_count; ++i) {
+            const rando_location* l = &rando_locations[i];
+            if (l->kind == LOC_FIXED && l->level == LEVEL_BLARG && l->vanilla.kind == REWARD_PLANET
+                && l->vanilla.value == LEVEL_RILGAR) {
+                if (had((int)i) && acquisition_npc_infobot(moby, (int)i)) return;
+                break;
+            }
+        }
+    }
+
     // Not one of the table's infobots: the game's own.
     if (location < 0 || planet != rando_locations[location].vanilla.value) {
         s_infobot_update(moby);
@@ -761,6 +817,8 @@ static void big_al_prompt_update(openrac_gaddr moby) {
 }
 static int return_ship_active(void) { return !s_from_title && !s_judge_wait && ap_client_new_game_plus() >= 0; }
 #include "return_ship.inc"
+#include "blarg_return.inc"
+#include "thruster_worn.inc"
 #include "novalis_ship.inc"
 
 static int aridia_reward_collected(void) {
@@ -824,9 +882,31 @@ static void ship_transition(int32_t mode) {
     }
 }
 
-/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask. */
+/* The Orxon mission Ratchet's infobot marks done ("Orxon: Ratchet's infobot"), and the gold bolt
+ * behind the Visibomb Gun ("Orxon: gold bolt 1"). */
+#define ORXON_RATCHET_MISSION 4
+#define ORXON_VISIBOMB_GOLD_BOLT 0
+
+/* Whether Ratchet may ride Clank's elevator: class 22 (update_hero_relocation_trigger) sends whoever
+ * lacks the O2 Mask up it, and turns it off for one who has the mask. Once Ratchet's infobot or the
+ * Visibomb's gold bolt is had, Ratchet rides it too. */
+static int orxon_ratchet_ride(void) {
+    if (current_level() != LEVEL_ORXON || !*owned(ITEM_O2_MASK) || *byte_at(s_disc->hero_clank) != 0) {
+        return 0;
+    }
+    const uint8_t infobot = *byte_at(
+        s_disc->triggers + (uint32_t)ORXON_RATCHET_MISSION + (uint32_t)LEVEL_ORXON * (uint32_t)TRIGGER_SLOTS
+    );
+    const uint8_t bolt = *byte_at(
+        s_disc->gold_bolts + (uint32_t)LEVEL_ORXON * (uint32_t)GOLD_BOLT_SLOTS + ORXON_VISIBOMB_GOLD_BOLT
+    );
+    return infobot == TRIGGER_DONE || bolt != 0;
+}
+
+/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask, and lets Ratchet
+ * ride Clank's elevator once orxon_ratchet_ride says. */
 static void orxon_start_update(openrac_gaddr moby) {
-    const int shown = orxon_clank_part_due();
+    const int shown = orxon_clank_part_due() || orxon_ratchet_ride();
 
     // Clank's start.
     if (shown) {
@@ -886,9 +966,13 @@ static int save_slot_now(void) {
  * menu's checks and the consumed Raritanium, then the room the game belongs to, as
  * ap_client_game_room gives its text. The room goes wherever the save goes, which the book (this
  * machine's memory card slots) cannot. A save from before the room was kept has the first
- * RECORD_HEAD bytes only. */
+ * RECORD_HEAD bytes only.
+ * RECORD_MAGIC2's record also keeps the bolt packs paid (ap_bolts.inc), a fourth word before the
+ * room. A RECORD_MAGIC record of exactly 16 bytes is the bolt packs' first form: no room. */
 #define RECORD_MAGIC 0x4D495431u
+#define RECORD_MAGIC2 0x4D495432u
 #define RECORD_HEAD 12u
+#define RECORD_HEAD2 16u
 static char s_record_room[512];
 static uint32_t s_record_room_size;
 
@@ -897,11 +981,11 @@ static void menu_store(void) {
         return;
     }
 
-    uint8_t data[RECORD_HEAD + sizeof s_record_room];
-    const uint32_t head[3] = {RECORD_MAGIC, s_menu_checks, s_menu_consumed};
+    uint8_t data[RECORD_HEAD2 + sizeof s_record_room];
+    const uint32_t head[4] = {RECORD_MAGIC2, s_menu_checks, s_menu_consumed, s_bolt_paid};
     memcpy(data, head, sizeof head);
-    memcpy(data + RECORD_HEAD, s_record_room, s_record_room_size);
-    s_menu_save->save_data_set(s_mod, data, RECORD_HEAD + s_record_room_size);
+    memcpy(data + RECORD_HEAD2, s_record_room, s_record_room_size);
+    s_menu_save->save_data_set(s_mod, data, RECORD_HEAD2 + s_record_room_size);
 }
 
 /* The record read again: at each level load (menu_refresh, user null), and by the port after the
@@ -909,23 +993,28 @@ static void menu_store(void) {
  * port's call is sure to see the loaded save's own record: its room then goes to the client, to
  * judge the save by. */
 static void menu_restore(void* user) {
-    uint8_t data[RECORD_HEAD + sizeof s_record_room];
-    uint32_t head[3] = {0};
+    uint8_t data[RECORD_HEAD2 + sizeof s_record_room];
+    uint32_t head[4] = {0};
     s_menu_checks = s_menu_consumed = 0;
+    s_bolt_paid = 0;
     s_record_room_size = 0;
     const uint32_t n = s_menu_save ? s_menu_save->save_data_get(s_mod, NULL, 0) : 0;
 
     if (n >= RECORD_HEAD && n <= sizeof data && s_menu_save->save_data_get(s_mod, data, n) == n) {
-        memcpy(head, data, sizeof head);
+        memcpy(head, data, n < sizeof head ? n : sizeof head);
     }
 
-    if (head[0] == RECORD_MAGIC) {
+    if (head[0] == RECORD_MAGIC || (head[0] == RECORD_MAGIC2 && n >= RECORD_HEAD2)) {
         if (!(head[1] & ~0x3Fu) && !(head[2] & ~1u)) {
             s_menu_checks = head[1];
             s_menu_consumed = head[2];
         }
-        s_record_room_size = n - RECORD_HEAD;
-        memcpy(s_record_room, data + RECORD_HEAD, s_record_room_size);
+        // The bolt packs paid: MAGIC2's fourth word, or a 16-byte MAGIC record's (no room).
+        const int paid_word = head[0] == RECORD_MAGIC2 || n == RECORD_HEAD2;
+        const uint32_t room_at = head[0] == RECORD_MAGIC2 ? RECORD_HEAD2 : paid_word ? n : RECORD_HEAD;
+        if (paid_word) s_bolt_paid = head[3];
+        s_record_room_size = n - room_at;
+        memcpy(s_record_room, data + room_at, s_record_room_size);
     }
 
     if (user == MENU_SAVE_CHANGED && save_slot_now() >= 0) {
@@ -1644,6 +1733,7 @@ static void each_tick(void* user) {
     presentation_tick(phase);
     novalis_ship_tick(phase, loads);
     return_ship_tick(phase, loads);
+    blarg_return_tick(phase, loads);
     random_start_tick(phase, loads);
     if (phase!=OPENRAC_PLAY_PLAYING) acquisition_tick(phase,loads);
 
@@ -1693,6 +1783,11 @@ static void each_tick(void* user) {
             continue;
         }
 
+        // A special place is not judged until the room's settings are known: s_seen stays.
+        if (rando_locations[i].kind == LOC_SPECIAL && !special_check_known(menu_mode())) {
+            continue;
+        }
+
         const int now = had((int)i);
 
         if (now && !s_seen[i]) {
@@ -1724,6 +1819,7 @@ static void each_tick(void* user) {
     // Gifts only with the player in control, not inside a scene or a menu.
     if (phase == OPENRAC_PLAY_PLAYING) {
         give_received();
+        if (!s_from_title && !s_judge_wait) bolt_pack_tick();
     }
     keep_galaxy_list(phase);
 
@@ -1734,6 +1830,7 @@ static void each_tick(void* user) {
     }
     guard_empty_vendor();
 
+    pickup_banner_tick(phase, loads);
     if (phase==OPENRAC_PLAY_PLAYING) acquisition_tick(phase,loads);
     // The goal, once.
     if (!s_goal && current_level() == LEVEL_VELDIN2 && drek_beaten(loads)) {
@@ -1786,6 +1883,7 @@ static void hero_update(void) {
     if (borrow) swap_push(owned(ITEM_HELI_PACK), SWAP_FORCE_OWNED);
     hoverboard_race_player(s_hero_update);
     if (borrow) swap_pop();
+    thruster_worn();
 }
 
 static int install_hooks(void) {
@@ -1797,6 +1895,11 @@ static int install_hooks(void) {
         s_mod, OPENRAC_RAC1_HOOK_GoldBolts_CountUnspent, OPENRAC_RAC1_SIG_GoldBolts_CountUnspent,
         (void*)count_unspent_hook, (void**)&s_count_unspent) == OPENRAC_HOOK_OK;
     s_gold_hook_warned = 0;
+    /* The bolt multipliers only: an OpenRAC without the hook keeps the game's own bolt values. */
+    if (s_api->hook(s_mod, OPENRAC_RAC1_HOOK_Moby_CollectBolt, OPENRAC_RAC1_SIG_Moby_CollectBolt,
+                    (void*)collect_bolt_hook, (void**)&s_collect_bolt) != OPENRAC_HOOK_OK) {
+        log_line(OPENRAC_LOG_WARN, "Bolt multipliers off: this OpenRAC lacks Moby_CollectBolt");
+    }
     if (!aridia_access_hooks() || !blarg_access_hooks() || !pickup_platform_hooks() || !kalebo_taxi_hooks() || !presentation_hooks() || !npc_infobot_hooks() || !acquisition_hooks()) return 0;
     /* The reward presentation, when it takes the dialog and text hooks, routes NPC prompts to
      * the NPC reward text itself; otherwise that text takes them on its own. */

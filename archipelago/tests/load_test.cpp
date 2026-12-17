@@ -107,7 +107,7 @@ int g_notice_clears;
 std::string g_server;
 bool g_new_game_plus;
 bool g_items_mode;
-uint32_t g_menu_data[3];
+uint32_t g_menu_data[4]; // magic, the checks, Raritanium, the bolt packs paid; then the room
 openrac_frame_fn g_menu_restore;
 int g_menu_source;
 uint32_t special_base() { return std::strcmp(D->version,"pal")==0 ? 0x13D490u : 0x13D388u; }
@@ -142,6 +142,11 @@ int32_t (*g_unspent)();
 std::uint8_t* at(std::uint32_t a) {
     return g_memory.data() + a;
 }
+
+// The bolt count (gBolts), and collect_bolt: a 5-bolt bolt picked up.
+std::uint32_t bolt_address() { return std::strcmp(D->version, "pal") == 0 ? 0x15EE98u : 0x15ED98u; }
+int32_t bolts_now() { int32_t v; std::memcpy(&v, at(bolt_address()), 4); return v; }
+void game_collect_bolt(uint32_t) { const int32_t v = bolts_now() + 5; std::memcpy(at(bolt_address()), &v, 4); }
 
 void set_level(int level) {
     std::memcpy(at(D->level), &level, 4);
@@ -336,6 +341,7 @@ void* original_for(const std::string& name) {
     if (name == OPENRAC_RAC1_HOOK_GoldBolts_CountUnspent) return (void*)game_count;
     if (name == OPENRAC_RAC1_HOOK_Moby_GoldWeaponCase_Update) return (void*)game_gold_case;
 
+    if (name == OPENRAC_RAC1_HOOK_Moby_CollectBolt) return (void*)game_collect_bolt;
     if (name == OPENRAC_RAC1_HOOK_Item_Give) {
         return (void*)game_give;
     }
@@ -588,6 +594,14 @@ void serve(socket_t listener) {
                             {"location",100+special},{"player",2},{"flags",1}});
                     if (g_npc_mode) for (int i = 0; i < AP_NPC_COUNT; ++i)
                         connected[0]["missing_locations"].push_back(ap_npc_id(i));
+                    // The bolt options (with save data, which keeps the packs paid).
+                    if (g_items_mode) {
+                        connected[0]["slot_data"]["pack_size_bolts"] = 1000;
+                        connected[0]["slot_data"]["enable_bolt_multiplier"] = 3;
+                        connected[0]["slot_data"]["metal_bolt_multiplier"] = 10;
+                        for (int i = 0; i < 2; ++i) connected[1]["items"].push_back(
+                            {{"item", AP_BOLT_PACK}, {"location", 200 + i}, {"player", 2}, {"flags", 0}});
+                    }
                     send_all(c, server_frame(connected.dump()));
                     g_connected = true;
                 } else if (cmd == "LocationChecks") {
@@ -712,7 +726,7 @@ int main(int argc, char** argv) {
     }
     const openrac_api& api=*base;
     CHECK(load(&api, reinterpret_cast<openrac_mod*>(1)) == 0);
-    CHECK(g_hooks == (g_items_mode ? 51 : 46) && g_frame != nullptr);
+    CHECK(g_hooks == (g_items_mode ? 52 : 47) && g_frame != nullptr);
     CHECK(replacement("rac1.moby.moby743.update") != nullptr);
     CHECK(replacement("rac1.moby.moby744.update") != nullptr);
     const std::uint32_t challenge = std::strcmp(D->version, "pal") == 0 ? 0x15EFA0 : 0x15EEA0;
@@ -1076,7 +1090,28 @@ int main(int argc, char** argv) {
         CHECK(*at(special_base()+5)==1 && *at(special_base()+2)==0);
         // The record names the room too, so the save says its own seed wherever it goes.
         CHECK(frames_until([] { return g_menu_room.find("\"seed\":\"test-seed\"")!=std::string::npos; }));
-        CHECK(g_menu_data[0]==0x4D495431u && (g_menu_data[1] & 0x3Fu)!=0);
+        CHECK(g_menu_data[0]==0x4D495432u /* with the bolt packs paid */ && (g_menu_data[1] & 0x3Fu)!=0);
+
+        // Two bolt packs of 1,000: paid once, the count kept in the save data.
+        CHECK(frames_until([] { return g_menu_data[3] == 2; }));
+        const int32_t paid = bolts_now();
+        CHECK(paid >= 2000);
+        g_menu_restore(nullptr);  // the same save loaded again: nothing paid twice
+        int ticks = 0;
+        frames_until([&ticks] { return ++ticks > 20; });
+        CHECK(bolts_now() == paid && g_menu_data[3] == 2);
+
+        // A bolt picked up counts 3 times; one the Metal Detector dug up, 10 times.
+        auto collect = (void(*)(uint32_t))replacement(OPENRAC_RAC1_HOOK_Moby_CollectBolt);
+        const uint32_t bolt = 0x1810000, buried = 0x1811000;
+        std::memset(at(bolt), 0, 0x100);
+        collect(bolt);
+        CHECK(bolts_now() == paid + 15);
+        const int16_t buried_class = 0x25D;
+        std::memcpy(at(buried + 0xA6), &buried_class, 2);
+        std::memcpy(at(bolt + 0xB8), &buried, 4);
+        collect(bolt);
+        CHECK(bolts_now() == paid + 15 + 50);
     }
 
     // Same-slot overwrite: a new game may replace an old seed only after a successful close.

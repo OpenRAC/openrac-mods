@@ -86,9 +86,9 @@ static int npc_reward_row(const npc_reward_source* source) {
     return -1;
 }
 
-/* RAC1's HUD newline is byte 1. Wrap at word boundaries without splitting a
- * format conversion or changing prices/buttons; colour controls take no width. */
-static void npc_reward_wrap(char* text) {
+/* RAC1's HUD newline is byte 1. Wrap at word boundaries, past `width` columns, without
+ * splitting a format conversion or changing prices/buttons; colour controls take no width. */
+static void npc_reward_wrap_at(char* text, unsigned width) {
     size_t start = 0, last_space = (size_t)-1;
     unsigned columns = 0;
     for (size_t i = 0; text[i]; ++i) {
@@ -105,7 +105,7 @@ static void npc_reward_wrap(char* text) {
         if (ch >= 32 || ch == 0x12) {
             ++columns;
         }
-        if (columns > 38 && last_space != (size_t)-1 && last_space >= start) {
+        if (columns > width && last_space != (size_t)-1 && last_space >= start) {
             text[last_space] = 1;
             start = last_space + 1;
             columns = 0;
@@ -118,6 +118,13 @@ static void npc_reward_wrap(char* text) {
         }
     }
 }
+
+/* An NPC's prompt box: 38 columns. */
+static void npc_reward_wrap(char* text) { npc_reward_wrap_at(text, 38); }
+
+/* A purchase prompt across the top of the screen (a gold case's, a dialog's "Buy ..."): a line
+ * of 46 columns fits ("Buy Bolt Pack for 10,000 bolts + 4 Gold Bolts"). */
+#define PURCHASE_PROMPT_COLUMNS 46u
 
 /* Retail formats the prompt into its small panel. Escape external item/player
  * names without changing the native button, price or format arguments. */

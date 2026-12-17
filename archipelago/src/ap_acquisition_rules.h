@@ -15,6 +15,10 @@ static inline int ap_acquisition_kind(int64_t id, int same, int* item) {
     if (!same) {
         return AP_ACQUIRE_NONE;
     }
+    /* A progressive weapon is presented as its weapon. */
+    if (id - AP_PROGRESSIVE_WEAPON >= 0 && id - AP_PROGRESSIVE_WEAPON < RANDO_ITEM_COUNT) {
+        id = AP_BASE + (id - AP_PROGRESSIVE_WEAPON);
+    }
     const int gold = ap_gold_weapon_base(id);
     if (gold >= 0) {
         *item = gold;

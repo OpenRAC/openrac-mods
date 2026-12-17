@@ -12,15 +12,15 @@
  * random. The whole result is played through once more from the start, and a fill whose goal
  * cannot be reached (none of the tables' do: the tests try many) is tried again.
  *
- * A location is reached when its planet is unlocked, the player holds all it needs (`hard`, and
- * `soft` but on expert), at least one of its `any`, and its other `planets` are unlocked. A reward
+ * A location is reached when its planet is unlocked, the player holds all it needs (`hard`), at
+ * least one of its `any` and one of its `any2`, and its other `planets` are unlocked. A reward
  * that opens the way is never placed behind itself: every shuffled location can be had by the end
  * of a placement, or it is refused too.
  *
- * The difficulties: expert has `hard` alone and puts progression in any place but a gold bolt;
- * standard also counts `soft` and keeps progression out of costly purchases; relaxed has
- * standard's needs, keeps progression out of the pricey purchases too, and puts each progression
- * reward early: the earliest, in the game's own route, of three places drawn.
+ * The difficulties all need the same (one logic level, Panda291's RAC1 world's). They differ in
+ * where progression goes, as this randomizer has no bolts in its logic: expert puts it anywhere but
+ * a gold bolt; standard keeps it out of costly purchases; relaxed out of the pricey ones too, and
+ * puts each progression reward early: the earliest, in the game's own route, of three places drawn.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -96,28 +96,10 @@ int rando_location_shuffled(const rando_settings* s, const rando_location* l) {
     return (s->pools & l->pool) != 0;
 }
 
-/* The items the location needs at this difficulty. */
+/* The items the location needs: the same at every difficulty (one logic level). */
 uint64_t rando_requirement(int difficulty, size_t location) {
-    const rando_location* l = &rando_locations[location];
-
-    /* Relaxed keeps the conventional approach to Oltanis's PDA seller. */
-    if (difficulty == DIFFICULTY_RELAXED && l->kind == LOC_GIVE
-        && l->level == LEVEL_OLTANIS && l->key == ITEM_PDA) {
-        return l->hard | l->soft | BIT(ITEM_HELI_PACK);
-    }
-
-    /* Relaxed keeps the conventional route to Rilgar's bouncer, through the Hydrodisplacer. */
-    if (difficulty == DIFFICULTY_RELAXED && l->kind == LOC_FIXED && l->level == LEVEL_RILGAR
-        && l->vanilla.kind == REWARD_PLANET && l->vanilla.value == LEVEL_UMBRIS) {
-        return l->hard | l->soft | BIT(ITEM_HYDRODISPLACER);
-    }
-
-    // Expert counts only what a place cannot be done without.
-    if (difficulty == DIFFICULTY_EXPERT) {
-        return l->hard;
-    }
-
-    return l->hard | l->soft;
+    (void)difficulty;
+    return rando_locations[location].hard;
 }
 
 /* Fills the requirement tables the first time. */
@@ -154,7 +136,8 @@ static int reachable(const sweep* w, int difficulty, size_t i) {
     // Its planet and any other it takes, what it needs, and one of what it takes one of.
     return (l->kind != LOC_GOLD_CASE || w->gold >= 40) && (w->planets & (1u << l->level)) != 0
            && (planets & ~w->planets) == 0 && (need & ~w->items) == 0
-           && (l->any == 0 || (l->any & w->items) != 0);
+           && (l->any == 0 || (l->any & w->items) != 0)
+           && (l->any2 == 0 || (l->any2 & w->items) != 0);
 }
 
 /* Adds a reward to what the player in w holds (a gold bolt adds nothing that opens a way). */

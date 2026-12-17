@@ -557,8 +557,27 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
         shuffle_gold_weapons_ = false;
         npc_infobots_ = false;
         shuffle_items_ = false;
+        options_.clear();
+        orders_.clear();
         const auto data = p.find("slot_data");
         if (data != p.end() && data->is_object()) {
+            // The bolt and progressive options (the APWorld's fill_slot_data): an older world's
+            // slot data has none, and the mod then keeps the game's own behaviour.
+            static const char* const kNumberOptions[] = {
+                "pack_size_gold_bolts", "pack_size_bolts", "metal_bolt_multiplier",
+                "enable_bolt_multiplier", "progressive_weapons", "progressive_packs",
+                "progressive_nanotech"};
+            for (const char* name : kNumberOptions) {
+                const auto value = data->find(name);
+                if (value != data->end() && value->is_number_integer()) options_[name] = value->get<int>();
+                else if (value != data->end() && value->is_boolean()) options_[name] = value->get<bool>();
+            }
+            for (const char* name : {"pack_order", "nanotech_order"}) {
+                const auto list = data->find(name);
+                if (list == data->end() || !list->is_array()) continue;
+                auto& ids = orders_[name];
+                for (const auto& id : *list) if (id.is_number_integer()) ids.push_back(id.get<std::int64_t>());
+            }
             const auto start = data->find("starting_planet");
             if (start != data->end() && start->is_number_integer()
                 && *start > 0 && *start < 18) starting_planet_ = start->get<int>();

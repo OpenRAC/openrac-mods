@@ -233,6 +233,15 @@ static void original_case(uint32_t moby) {
     ((void (*)(uint32_t))hook_named("rac1.save.serialize"))(0x1F0000);
 }
 
+/* Blarg's Hydrodisplacer pickup script (Moby_Tresspasser_Update): GiveItem, then its own banner of
+ * the vanilla item. */
+static void original_pickup_script(uint32_t moby) {
+    (void)moby;
+    ((void (*)(int32_t, int32_t))hook_named(OPENRAC_RAC1_HOOK_Item_Give))(ITEM_HYDRODISPLACER, 0);
+    memcpy(s_memory + D->banner_text, "Hydrodisplacer", 15);
+    set32(s_memory + D->banner_ticks, 240);
+}
+
 static int modern_hook(
     openrac_mod* mod, const char* name, const char* sig, void* replacement, void** original
 ) {
@@ -277,6 +286,9 @@ static int modern_hook(
     }
     if (strcmp(name, "rac1.text.msg_string") == 0) {
         *original = (void*)original_text;
+    }
+    if (strcmp(name, "Moby_Tresspasser_Update") == 0) {
+        *original = (void*)original_pickup_script;
     }
     return result;
 }
@@ -398,7 +410,7 @@ int main(int argc, char** argv) {
             char label[160];rando_reward_name(reward,label,sizeof label);int icon,frame;
             int expected=special_item_visual(label,&icon,&frame);
             if(expected<0) expected=reward.kind==REWARD_PLANET?750:
-                reward.kind==REWARD_ITEM?(reward.value==ITEM_HELI_PACK?607:0x600+reward.value):
+                reward.kind==REWARD_ITEM?(reward.value==ITEM_HELI_PACK?607:reward.value==ITEM_DRONE_DEVICE?479:0x600+reward.value):
                 reward.kind==REWARD_GOLD_WEAPON?0x5B0+rando_gold_index(reward.value):1134;
             for(int scene=0;scene<2;++scene){
                 s_phase=scene?OPENRAC_PLAY_SCENE:OPENRAC_PLAY_PLAYING;s_frame(NULL);
@@ -406,6 +418,21 @@ int main(int argc, char** argv) {
             }
         }
         test_world=0;set32(s_memory+pool_word(),0);s_phase=OPENRAC_PLAY_PLAYING;
+    }
+    /* Blarg's pickup script shows its own banner of the Hydrodisplacer: the reward's is written over
+     * it at once, and kept over what the script writes again. */
+    {
+        set32(s_memory+D->level,LEVEL_BLARG);
+        set32(s_memory+D->banner_ticks,0);
+        s_frame(NULL);
+        ((void(*)(uint32_t))hook_named("Moby_Tresspasser_Update"))(0x180000);
+        s_frame(NULL);
+        const char* banner=(const char*)s_memory+D->banner_text;
+        CHECK(strcmp(banner,"Hydrodisplacer")!=0&&banner[0]==0x0C);
+        char shown[96];strcpy(shown,banner);
+        memcpy(s_memory+D->banner_text,"Hydrodisplacer",15);
+        s_frame(NULL);
+        CHECK(strcmp(banner,shown)==0);
     }
     /* Drek's Fleet's CodeBot pickup (1428) shows its reward only when the Items pool shuffles it;
      * with it off (this test's settings) the CodeBot is its own reward and keeps its model. */
@@ -521,6 +548,29 @@ int main(int argc, char** argv) {
         CHECK(data_words[2] == before && animation_calls == 0);
     }
     CHECK((data_words[2] & 0x3FFu) == 0 && animation_calls == 0);
+    /* Blarg's shuttle infobot as the game spawns it, its mission not the location's: touched after the
+     * shuttle gave its reward, it plays that reward's sequence, not Rilgar's movie, and goes. */
+    {
+        int index = -1;
+        for (int i = 0; i < RANDO_NPC_COUNT; ++i) {
+            if (k_rando_npcs[i].level == LEVEL_BLARG && k_rando_npcs[i].planet == LEVEL_RILGAR) index = i;
+        }
+        const int row = index >= 0 ? rando_npc_row(index) : -1;
+        CHECK(row >= 0 && plan.shuffled[row]);
+        const uint32_t moby = 0x180000, pvars = 0x181000;
+        set32(s_memory + D->level, LEVEL_BLARG);
+        set32(s_memory + moby + MOBY_PVARS, pvars);
+        set32(s_memory + pvars + INFOBOT_PLANET, LEVEL_RILGAR);
+        s_memory[moby + MOBY_MISSION] = 15;
+        s_memory[moby + 0x20] = 8;
+        s_memory[D->planets + LEVEL_RILGAR] = 0;
+        int item;
+        const int kind = reward_kind(plan.reward[row], &item);
+        const int before = animation_calls;
+        ((void (*)(uint32_t))hook_named("Moby_Infobot_Update"))(moby);
+        CHECK(s_memory[moby + 0x20] == 0xFD && s_memory[D->planets + LEVEL_RILGAR] == 0);
+        finish_sequence(kind, item, before, 0);
+    }
     /* Vendor monitor text/models, original purchase rows, and last purchase on exit. */
     set32(s_memory + D->level, LEVEL_NOVALIS);
     for (int item = 0; item < RANDO_ITEM_COUNT; ++item) {

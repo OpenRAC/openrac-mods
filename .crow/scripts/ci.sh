@@ -364,7 +364,7 @@ job_apworld() {
     (cd ap && python -m pytest worlds/rac1 -q)
     say "100 seeds with random options"
     printf '%s\n' 'name: Rac{number}' 'game: Ratchet & Clank' 'Ratchet & Clank:' \
-        '  logic: random' '  shuffle_gadgets: random' '  shuffle_weapons: random' \
+        '  vendor_logic: random' '  shuffle_gadgets: random' '  shuffle_weapons: random' \
         '  shuffle_vendor: random' '  shuffle_gold_bolts: random' '  shuffle_infobots: random' \
         '  starting_weapons: random' '  start_in_new_game_plus: random' '  shuffle_gold_weapons: random' > players/rac.yaml
     # Seed 1 alone (Archipelago writes its host.yaml on the first run), then the rest at once.

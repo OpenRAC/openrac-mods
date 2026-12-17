@@ -20,6 +20,7 @@ class LocationData(NamedTuple):
     hard: tuple[str, ...]  # what the place cannot be done without
     soft: tuple[str, ...]  # what the game's own route has there
     any: tuple[str, ...]  # one of these is needed, when there are any
+    any2: tuple[str, ...]  # and one of these too, when there are any
     planets: tuple[str, ...]  # other planets the place takes
     costly: bool  # bought for more bolts than a player has early on
     pricey: bool  # a purchase to save up for

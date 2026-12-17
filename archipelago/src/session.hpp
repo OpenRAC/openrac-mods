@@ -109,6 +109,20 @@ public:
     }
 
     int shuffle_items() const { return connected_ && save_judged_ && !foreign_ ? int(shuffle_items_) : -1; }
+
+    // A number option of the slot data (kNumberOptions), -1 until known as above or when absent.
+    int option(const std::string& name) const {
+        const auto it = options_.find(name);
+        return connected_ && save_judged_ && !foreign_ && it != options_.end() ? it->second : -1;
+    }
+
+    // The item id a progressive item's `index`th copy gives ("pack_order", "nanotech_order"), -1
+    // for none.
+    std::int64_t order(const std::string& name, int index) const {
+        const auto it = orders_.find(name);
+        if (!connected_ || it == orders_.end() || index < 0 || index >= int(it->second.size())) return -1;
+        return it->second[std::size_t(index)];
+    }
     int npc_infobots() const { return connected_ && save_judged_ && !foreign_ ? int(npc_infobots_) : -1; }
 
     const std::string& refusal() const { return refusal_; }
@@ -192,6 +206,8 @@ private:
     bool shuffle_gold_weapons_ = false;
     bool npc_infobots_ = false;
     bool shuffle_items_ = false;
+    std::map<std::string, int> options_;
+    std::map<std::string, std::vector<std::int64_t>> orders_;
     int save_slot_ = -1;     // the memory card slot of save_
     int unbound_ = -1;       // a slot saved into before the room's seed was known
     std::pair<std::string, std::string> save_room_;  // the loaded save's own room (save_room)

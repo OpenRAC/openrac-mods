@@ -209,6 +209,15 @@ void game_moby(openrac_gaddr) {}
 
 void* replacement(const char* name);
 
+// Blarg's Hydrodisplacer pickup script (Moby_Tresspasser_Update): GiveItem, then its own banner of
+// the vanilla item.
+void game_pickup_script(openrac_gaddr) {
+    ((void (*)(int32_t, int32_t))replacement(OPENRAC_RAC1_HOOK_Item_Give))(ITEM_HYDRODISPLACER, 0);
+    std::memcpy(at(D->banner_text), "Hydrodisplacer", 15);
+    const int32_t ticks = 240;
+    std::memcpy(at(D->banner_ticks), &ticks, 4);
+}
+
 void game_case_demo(uint32_t, int32_t) {
     ++g_case_demos;
 }
@@ -404,6 +413,9 @@ void* original_for(const std::string& name) {
     }
     if (name == "rac1.text.msg_string") {
         return (void*)game_message;
+    }
+    if (name == "Moby_Tresspasser_Update") {
+        return (void*)game_pickup_script;
     }
     if (name == ITEM_RANDOMIZER_HOOK_Save_NewGame) {
         return (void*)game_void;
@@ -812,6 +824,9 @@ void serve(socket_t listener) {
                                     {{"location", location_id(LOC_GIVE, LEVEL_BLARG, ITEM_HYDRODISPLACER)},
                                      {"item", AP_BASE + ITEM_DEVASTATOR},
                                      {"player", 1}},
+                                    {{"location", ap_npc_id(3)},  // Blarg's shuttle
+                                     {"item", AP_BASE + ITEM_DEVASTATOR},
+                                     {"player", 1}},
                                     {{"location", ap_npc_id(0)},
                                      {"item", 7},
                                      {"player", 2}},
@@ -952,7 +967,7 @@ int main(int argc, char** argv) {
         api.pickup_animation = acquisition_request;
     }
     CHECK(load(ap_visual_base(&api), reinterpret_cast<openrac_mod*>(1)) == 0);
-    CHECK(g_hooks == (g_acquisition_mode ? 61 : g_visual_mode ? 53 : 46) && g_frame != nullptr);
+    CHECK(g_hooks == (g_acquisition_mode ? 62 : g_visual_mode ? 54 : 47) && g_frame != nullptr);
     CHECK(replacement("rac1.moby.moby743.update") != nullptr);
     CHECK(replacement("rac1.moby.moby744.update") != nullptr);
     const std::uint32_t challenge = std::strcmp(D->version, "pal") == 0 ? 0x15EFA0 : 0x15EEA0;
@@ -1630,6 +1645,45 @@ int main(int argc, char** argv) {
         g_frame(g_frame_user);
         CHECK(*at(D->triggers + LEVEL_KERWAN * 16 + 3) == 0xFF && *at(moby + 0x20) == 0xFD);
         CHECK(g_acquisitions.back() == std::make_pair(2, int(ITEM_DEVASTATOR)));
+        // Blarg's Hydrodisplacer pickup shows its own banner of the vanilla item: it names the
+        // scouted reward instead (the Devastator), for a few ticks over whatever writes it again.
+        set_level(LEVEL_BLARG);
+        const int16_t hydro_class = 1016;
+        std::memcpy(at(moby + 0xA6), &hydro_class, 2);
+        *at(moby + 0x20) = 1;
+        const int32_t no_banner = 0;
+        std::memcpy(at(D->banner_ticks), &no_banner, 4);
+        g_frame(g_frame_user);
+        ((void (*)(uint32_t))replacement("Moby_Tresspasser_Update"))(moby);
+        g_frame(g_frame_user);
+        CHECK(std::strcmp(reinterpret_cast<char*>(at(D->banner_text)), "\x0C" "Devastator\x08") == 0);
+        std::memcpy(at(D->banner_text), "Hydrodisplacer", 15);
+        g_frame(g_frame_user);
+        CHECK(std::strcmp(reinterpret_cast<char*>(at(D->banner_text)), "\x0C" "Devastator\x08") == 0);
+        // Once shown, the next banner is the game's own.
+        for (int i = 0; i < 8; ++i) g_frame(g_frame_user);
+        game_banner();
+        g_frame(g_frame_user);
+        CHECK(std::strcmp(reinterpret_cast<char*>(at(D->banner_text)), "Paradox") == 0);
+        // Clank's part on Blarg ends with Ratchet where he was before it, not at Clank's spot.
+        *at(D->hero_clank) = 0;
+        for (int i = 0; i < 4; ++i) g_frame(g_frame_user);
+        const float before_clank[3] = {100, 200, 300}, clank_spot[3] = {500, 600, 700};
+        std::copy_n(before_clank, 3, acquisition_position);
+        acquisition_yaw = 1.5f;
+        g_frame(g_frame_user);
+        *at(D->hero_clank) = 1;
+        std::copy_n(clank_spot, 3, acquisition_position);
+        g_frame(g_frame_user);
+        g_frame(g_frame_user);
+        const int places = acquisition_places;
+        *at(D->hero_clank) = 0;
+        g_frame(g_frame_user);
+        CHECK(acquisition_places == places + 1 && acquisition_target_yaw == 1.5f
+              && std::equal(before_clank, before_clank + 3, acquisition_target));
+        g_frame(g_frame_user);
+        CHECK(acquisition_places == places + 1);  // once
+        acquisition_yaw = 0;
         set_level(LEVEL_NOVALIS);
         // Vendor presentations wait for exit and only the final purchase survives.
         auto buy = (openrac_rac1_Item_Give)replacement(OPENRAC_RAC1_HOOK_Item_Give);
@@ -1828,6 +1882,31 @@ int main(int argc, char** argv) {
             bot_update(bot);
             CHECK(g_npc_purchases == before + (index == 3 ? 1 : 0));
             CHECK(*at(bot + 0x20) == 0xFD);
+        }
+        if (g_acquisition_mode) {
+            // The infobot the shuttle spawns in the game carries another mission than the
+            // location's: once touched it still plays the shuttle's reward (the Devastator), not
+            // Rilgar's movie, and goes. Floating, it is the game's.
+            const uint32_t bot = 0x1820000, vars = 0x1821000;
+            set_level(LEVEL_BLARG);
+            const int16_t bot_class = 750;
+            std::memcpy(at(bot + 0xA6), &bot_class, 2);
+            put(bot + MOBY_PVARS, vars);
+            put(vars + INFOBOT_PLANET, LEVEL_RILGAR);
+            *at(bot + MOBY_MISSION) = 15;
+            *at(D->planets + LEVEL_RILGAR) = 0;
+            auto bot_update = (void (*)(uint32_t))replacement("Moby_Infobot_Update");
+            *at(bot + 0x20) = 3;
+            bot_update(bot);
+            CHECK(*at(bot + 0x20) == 3);
+            *at(D->planets + LEVEL_RILGAR) = 0;  // this test's stand-in unlocks on any update
+            *at(bot + 0x20) = 8;
+            const auto before_shuttle = g_acquisitions.size();
+            bot_update(bot);
+            CHECK(*at(bot + 0x20) == 0xFD && *at(D->planets + LEVEL_RILGAR) == 0);  // no unlock
+            g_frame(g_frame_user);
+            CHECK(g_acquisitions.size() == before_shuttle + 1
+                  && g_acquisitions.back() == std::make_pair(2, int(ITEM_DEVASTATOR)));
         }
         const int checks = get(D->save_tag);
         ((void (*)(int))replacement(ITEM_RANDOMIZER_HOOK_Save_NewGamePlus))(0);

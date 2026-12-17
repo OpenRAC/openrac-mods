@@ -189,6 +189,7 @@ static int s_gold_case = -1;
 static int (*s_gold_case_present)(int, uint32_t);
 static uint8_t s_gold_real_upgrade;
 static int acquisition_infobot(uint32_t moby, int row);
+static int acquisition_npc_infobot(uint32_t moby, int row);
 static void acquisition_run(uint32_t moby, void (*original)(uint32_t));
 static void acquisition_item(int row);
 static int acquisition_vendor(int row);
@@ -771,8 +772,59 @@ static void show_notice(void) {
     set32(level_byte_at(s_disc->banner_ticks), NOTICE_TICKS);
 }
 
+/* A pickup's own script (the Trespasser's and Blarg's Hydrodisplacer's, the Pilot's Helmet's) shows a
+ * banner of its own after GiveItem: the place's vanilla item. A reward given inside such a script
+ * (s_pickup_script) is not queued: the first banner the game shows after it, within
+ * PICKUP_BANNER_WINDOW ticks in control, is written over with the reward's, and again for
+ * NOTICE_HOLD ticks. No banner by then: the reward is queued as any other. */
+#define PICKUP_BANNER_WINDOW 300
+static int s_pickup_script;
+static rando_reward s_pickup_reward;
+static int s_pickup_armed;
+static int s_pickup_window;
+static int32_t s_pickup_banner_last;
+static uint32_t s_pickup_load;
+
+static void queue_notice(rando_reward r);
+
+static void pickup_banner_tick(int phase, uint32_t load) {
+    const int32_t ticks = get32(level_byte_at(s_disc->banner_ticks));
+    // A new level load: the reward's banner waits its turn as any other.
+    if (load != s_pickup_load) {
+        s_pickup_load = load;
+        if (s_pickup_armed) {
+            s_pickup_armed = 0;
+            queue_notice(s_pickup_reward);
+        }
+    }
+    if (s_pickup_armed) {
+        if (ticks > s_pickup_banner_last) {
+            notice_text(s_pickup_reward, s_notice_text);
+            s_pickup_armed = 0;
+            if (s_notice_text[0] != 0) {
+                memcpy(level_byte_at(s_disc->banner_text), s_notice_text, strlen(s_notice_text) + 1);
+                s_notice_hold = NOTICE_HOLD;
+            }
+        } else if (phase == OPENRAC_PLAY_PLAYING && --s_pickup_window <= 0) {
+            s_pickup_armed = 0;
+            queue_notice(s_pickup_reward);
+        }
+    }
+    s_pickup_banner_last = get32(level_byte_at(s_disc->banner_ticks));
+}
+
 /* A reward's banner is due. Oldest are shown first; one past the queue is dropped (the log has it). */
 static void queue_notice(rando_reward r) {
+    if (s_pickup_script > 0) {
+        // A second reward in the same script: the first waits its turn as any other.
+        if (s_pickup_armed && s_notice_count < NOTICE_QUEUE) {
+            s_notices[s_notice_count++] = s_pickup_reward;
+        }
+        s_pickup_reward = r;
+        s_pickup_armed = 1;
+        s_pickup_window = PICKUP_BANNER_WINDOW;
+        return;
+    }
     // The queue holds what a scene's worth of rewards can be.
     if (s_notice_count < NOTICE_QUEUE) {
         s_notices[s_notice_count++] = r;
@@ -1104,6 +1156,22 @@ static void infobot_update(openrac_gaddr moby) {
     const openrac_gaddr pvars = OPENRAC_GREF(s_api, openrac_gaddr, moby + MOBY_PVARS);
     const int planet = location >= 0 && pvars != 0 ? i32_at(pvars + INFOBOT_PLANET) : -1;
 
+    // Blarg's shuttle spawns an infobot of Rilgar's coordinates, its mission not the location's: the
+    // shuttle (an NPC) gave its reward. Touched, it shows the reward's sequence.
+    if (location < 0 && level == LEVEL_BLARG && pvars != 0
+        && i32_at(pvars + INFOBOT_PLANET) == LEVEL_RILGAR) {
+        for (int i = 0; i < RANDO_NPC_COUNT; ++i) {
+            if (k_rando_npcs[i].level == LEVEL_BLARG && k_rando_npcs[i].planet == LEVEL_RILGAR) {
+                const int row = rando_npc_row(i);
+                if (row >= 0 && s_plan.shuffled[row] && had(row)
+                    && acquisition_npc_infobot(moby, row)) {
+                    return;
+                }
+                break;
+            }
+        }
+    }
+
     // Not a shuffled infobot, or its planet is not the one the table has: the game's own.
     if (location < 0 || planet != rando_locations[location].vanilla.value) {
         s_infobot_update(moby);
@@ -1154,7 +1222,9 @@ static void run_shown(void (*update)(openrac_gaddr), openrac_gaddr moby, int ite
 /* Hook for the Pilot's Helmet's pickup: it tests "owned", and after it gives it hands the hero the
  * helmet to wear (g_hero_pending_item_2): with something else given, the head stays as it was. */
 static void helmet_shown(uint32_t moby) {
+    ++s_pickup_script;
     run_shown(s_helmet_update, moby, ITEM_PILOTS_HELMET);
+    --s_pickup_script;
 }
 
 static void helmet_update(openrac_gaddr moby) {
@@ -1198,6 +1268,8 @@ static void big_al_prompt_update(openrac_gaddr moby) {
 }
 static int return_ship_active(void) { return rando_on(); }
 #include "return_ship.inc"
+#include "blarg_return.inc"
+#include "thruster_worn.inc"
 #include "novalis_ship.inc"
 
 static int aridia_reward_collected(void) {
@@ -1830,6 +1902,7 @@ static void each_tick(void* user) {
     presentation_tick(reward_phase);
     novalis_ship_tick(reward_phase, reward_load);
     return_ship_tick(reward_phase, reward_load);
+    blarg_return_tick(reward_phase, reward_load);
 
     // Confirmations expire after three seconds; interaction hints refresh a short lease.
     if (s_hint_showing > 0 && --s_hint_showing == 0) {
@@ -1902,6 +1975,7 @@ static void each_tick(void* user) {
     // Coordinates just unlocked: their planet's new weapon is for sale here already.
     planet_vendor_stock_sync();
     guard_empty_vendor();
+    pickup_banner_tick(reward_phase, reward_load);
     run_notices();
     reward_case_hint_tick();
     kerwan_access_tick();
@@ -1952,6 +2026,7 @@ static void hero_update(void) {
     if (borrow) swap_push(owned(ITEM_HELI_PACK), -2);
     hoverboard_race_player(s_hero_update);
     if (borrow) swap_pop();
+    thruster_worn();
 }
 
 /* Takes every hook point the mod needs; 1 when all are in place, 0 (the port told) when not. */
