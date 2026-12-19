@@ -19,7 +19,7 @@ def cube():
 class GeneratorTests(unittest.TestCase):
     def test_paths_do_not_escape(self):
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);self.assertEqual(contained(root,root/'a'),root/'a')
+            root=Path(d).resolve();self.assertEqual(contained(root,root/'a'),root/'a')
             with self.assertRaises(ValueError):contained(root,root/'../outside')
 
     def test_gltf_roundtrip(self):
