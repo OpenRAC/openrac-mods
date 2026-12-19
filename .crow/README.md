@@ -124,11 +124,9 @@ gets the change; no second one is opened.
 The bot is the Forgejo user `openrac-ci`. Maintainers for labels are those with owner or admin
 rights on `OpenRAC/openrac-mods` on Forgejo.
 
-A Forgejo account is not a GitHub account. So a mod's GitHub repository names the Forgejo logins
-that speak for it, one per line, in `.openrac/forgejo` (only someone who can push there can add
-it). Named: the bot treats the author as the repository's owner, and the pull request merges by
-itself (policy `selfMerge`). Not named, or no file: a maintainer confirms before merging; the pull
-request body says so.
+A Forgejo account is not a GitHub account, so the bot can't tell who owns a mod's repository. A
+maintainer confirms it before merging (the pull request body says so), and nothing merges by
+itself.
 
 Issues moved from GitHub are Forgejo's Ghost's. The bot's old comments there still count as its
 own, and their forms are not answered again.

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        A mod or map needs a public GitHub repository with a release, and you need write access to it. Add a file .openrac/forgejo to it with your Forgejo login, so the bot knows the repository is yours; without it a maintainer checks.
+        A mod or map needs a public GitHub repository with a release, and you need write access to it. A maintainer checks that before merging.
         Maps: see docs/MAPS.md.
         Fill what you can; the bot answers with a checklist, each problem with its fix. Edit this issue to run it again.
   - type: dropdown

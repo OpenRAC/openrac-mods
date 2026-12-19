@@ -343,8 +343,7 @@ class Submit(Base):
 
 
 class OnForgejo(Base):
-    """Issues on Forgejo: a Forgejo login is not a GitHub one, so the repository names its accounts."""
-    PROOF = "https://raw.githubusercontent.com/someone/ext-hud/HEAD/.openrac/forgejo"
+    """Issues on Forgejo: a Forgejo login is not a GitHub one, so a maintainer always confirms."""
 
     def setUp(self):
         super().setUp()
@@ -355,37 +354,17 @@ class OnForgejo(Base):
         patch = mock.patch.object(bot, "ON_FORGE", True)
         patch.start()
         self.addCleanup(patch.stop)
-        self.run_cmd = FakeRun({"issue list": "[]"})
-        patch = mock.patch.object(bot, "run_cmd", self.run_cmd)
+        patch = mock.patch.object(bot, "run_cmd", FakeRun({"issue list": "[]"}))
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_same_name_without_the_file_waits_for_a_maintainer(self):
+    def test_same_name_waits_for_a_maintainer(self):
         r = self.check(event(self.fields))  # "someone" owns someone/ext-hud on GitHub
         self.assertEqual(self.failed(r), [])
         self.assertIn("Maintainer: confirm that @someone can speak for someone/ext-hud", r["confirm"])
         self.assertFalse(r["auto"])
 
-    def test_named_in_the_file(self):
-        self.fx.raw(self.PROOF, "# who may speak for this repo\n@Ann\n")
-        r = self.check(event(self.fields, user="ann"))
-        self.assertEqual(self.failed(r), [])
-        self.assertEqual(r["confirm"], "")
-        self.assertTrue(any(i["text"] == "someone/ext-hud names you in .openrac/forgejo" for i in r["items"]))
-
-    def test_not_named_in_the_file(self):
-        self.fx.raw(self.PROOF, "ann\n")
-        r = self.check(event(self.fields, user="someone"))
-        self.assertEqual(self.failed(r), ["someone/ext-hud names you in .openrac/forgejo"])
-
-    def test_removal_by_a_named_account_merges_by_itself(self):
-        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
-        self.fx.raw(self.PROOF, "ann\n")
-        r = self.check(event({"mod": "ext-hud", "reason": "x"}, user="ann", form="mod-removal"))
-        self.assertTrue(r["ok"], self.failed(r))
-        self.assertTrue(r["auto"])
-
-    def test_removal_without_the_file_waits_for_a_maintainer(self):
+    def test_removal_waits_for_a_maintainer(self):
         shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
         r = self.check(event({"mod": "ext-hud", "reason": "x"}, user="someone", form="mod-removal"))
         self.assertTrue(r["ok"], self.failed(r))

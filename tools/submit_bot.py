@@ -18,8 +18,8 @@ command arguments, not into a shell. Stdlib only, plus `git` and `gh` for the wr
 
 With BOT_FORGE set (Crow CI, tools/forge_issues.py), `gh` is tools/forge_gh.py: the issues and
 the pull requests are on Forgejo. A pull request says "From #N"; forge_issues.py closes issue N
-once it is merged. A Forgejo account is not a GitHub one, so a mod's GitHub repository names the
-Forgejo accounts that speak for it in .openrac/forgejo; without that file a maintainer confirms.
+once it is merged. A Forgejo account is not a GitHub one, so on Forgejo a maintainer confirms that
+the author speaks for the mod's repository, and nothing merges by itself.
 """
 from __future__ import annotations
 
@@ -63,8 +63,6 @@ ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9A-Za-z
                         r"|(?:https://git\.openrac\.dev)?/attachments/[0-9a-f-]{36}")
 # Crow CI: issues and pull requests on Forgejo (tools/forge_gh.py).
 ON_FORGE = bool(os.environ.get("BOT_FORGE"))
-# In a mod's GitHub repository: the Forgejo logins that may speak for it, one per line.
-FORGEJO_PROOF = ".openrac/forgejo"
 
 # Each form's headings (the templates' labels) to field ids.
 COMMON = {"Short description": "description", "Tags": "tags", "Impact": "impact", "AI assistance": "ai",
@@ -197,7 +195,6 @@ class Bot:
         self.vips = vips  # a vips runner for the media table's output sizes, or None
         self.author_id = None  # the issue author's GitHub user id (not used on Forgejo)
         self.confirm = ""  # what a maintainer checks before merging
-        self.user = ""  # the issue's author
         self.items: list[dict] = []
         self.media_rows: list[dict] = []
         self.changed: list[str] = []
@@ -211,26 +208,12 @@ class Bot:
     def ok(self) -> bool:
         return all(i["ok"] for i in self.items)
 
-    def forgejo_names(self, owner: str, repo: str) -> set[str] | None:
-        """The Forgejo logins the repository names in FORGEJO_PROOF (lower case), None without it."""
-        raw = self.gh.raw(owner, repo, "HEAD", FORGEJO_PROOF, limit=4096)
-        if raw is None:
-            return None
-        lines = (line.strip() for line in raw.decode("utf-8", "replace").splitlines())
-        return {line.lstrip("@").lower() for line in lines if line and not line.startswith("#")}
-
     def permission(self, owner: str, repo: str, user: str) -> str:
         if ON_FORGE and f"{owner}/{repo}".lower() == REPO_SLUG.lower():
             return own_permission(user)
         if ON_FORGE:
             # The issue's author is a Forgejo account: a GitHub login of the same name proves nothing.
-            try:
-                names = self.forgejo_names(owner, repo)
-            except b.NetError:
-                return "unknown"
-            if names is None:
-                return "unknown"
-            return "write" if user.lower() in names else "none"
+            return "unknown"
         if user.lower() == owner.lower():
             return "admin"
         try:
@@ -592,14 +575,9 @@ class Bot:
         """The checklist line that USER speaks for OWNER/REPO. Unknown: a maintainer confirms it."""
         perm = self.permission(owner, repo, user)
         if perm == "unknown":
-            why = (f"{owner}/{repo} has no {FORGEJO_PROOF}" if ON_FORGE
-                   else f"Can't check that you can push to {owner}/{repo}")
-            self.item(True, f"{why}: a maintainer confirms it")
+            self.item(True, f"Can't check that you can push to {owner}/{repo}: a maintainer confirms it")
             self.confirm = f"Maintainer: confirm that @{user} can speak for {owner}/{repo} before merging."
             return True
-        if ON_FORGE:
-            return self.item(perm in WRITERS, f"{owner}/{repo} names you in {FORGEJO_PROOF}",
-                             f"Add the line {user} to {FORGEJO_PROOF} in the repository, or ask its owner to.")
         return self.item(perm in WRITERS, f"You can push to {owner}/{repo}",
                          "Open this issue from an account with write access to the repository, or ask its owner to.")
 
@@ -633,7 +611,7 @@ class Bot:
         """The issue's author is the personal account that owns the repository: same user id, and the
         repository was not moved or renamed (its owner's login still matches the listed address)."""
         if ON_FORGE:
-            return repo_url != b.SOURCE and self.permission(*b.owner_repo(repo_url), self.user) == "write"
+            return False
         if self.author_id is None or repo_url == b.SOURCE:
             return False
         owner, repo = b.owner_repo(repo_url)
@@ -724,7 +702,6 @@ def check(event: dict, root: Path, http: b.Http, now: float, out: Path, vips=Non
     form = parse_form(issue.get("body") or "", FORMS[form_name])
     bot = Bot(root, http, now, vips)
     bot.author_id = (issue.get("user") or {}).get("id")
-    bot.user = user
     try:
         handler = {"mod-submission": bot.submit, "listing-update": bot.update, "mod-removal": bot.removal,
                    "mod-revoke": bot.revoke}[form_name]

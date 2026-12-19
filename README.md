@@ -199,10 +199,8 @@ by Crow CI ([`.crow/index.yaml`](.crow/index.yaml)) and signed.
 - **Without git**: the [Submit a mod](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new?template=.github%2fISSUE_TEMPLATE%2fsubmit-mod.yml)
   issue form on git.openrac.dev. A bot checks it, takes the pictures you add,
   and opens the pull request, within the hour. *Remove my mod* works the same
-  way. To show the bot that your Forgejo account speaks for the mod's GitHub
-  repository, add a file `.openrac/forgejo` there with your Forgejo login on
-  one line. With it, the pull request merges by itself once its checks pass.
-  Without it, a maintainer checks and decides. At most 3 open
+  way. You need write access to the mod's repository. A maintainer checks
+  that and merges the pull request. At most 3 open
   submissions per account;
   ids and names with "OpenRAC" are only for the mods of this repository.
 - **Your listing lives in your repo**: `openrac-listing.json` next to your
