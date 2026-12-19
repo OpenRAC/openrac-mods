@@ -1,15 +1,12 @@
-# Publish each release of the run once every build of it passed: the draft on GitHub checked to
-# hold each system's archive, the platforms joined, SHA256SUMS, the tag on Forgejo (the push mirror
-# brings it to GitHub), then the release made public. A failed build publishes nothing.
+# Publish each release of the run once every build of it passed: the draft on Forgejo checked to
+# hold what this commit's builds staged, the platforms joined, SHA256SUMS, then the release made
+# public (Forgejo makes its tag). The mod's two newest releases stay; older ones are deleted. A
+# failed build publishes nothing.
 # .crow/scripts/ci.sh release-publish.
 labels:
   platform: linux/amd64
 
 when:
-  # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
-  - event: tag
-    ref: refs/tags/*-v*
-    evaluate: 'CI_PIPELINE_AUTHOR != "openrac-ci"'
   - event: manual
     evaluate: '(RELEASE ?? "") != ""'
 
@@ -33,9 +30,5 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
     commands:
       - bash .crow/scripts/ci.sh release-publish

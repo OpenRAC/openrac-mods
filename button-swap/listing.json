@@ -7,7 +7,7 @@
   "impact": [],
   "aiAssisted": true,
   "links": {
-    "bugs": "https://github.com/OpenRAC/openrac-mods/issues"
+    "bugs": "https://git.openrac.dev/OpenRAC/openrac-mods/issues"
   },
   "recommends": [],
   "suggests": [],

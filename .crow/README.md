@@ -1,8 +1,8 @@
 # Crow CI
 
 The CI of openrac-mods runs on [Crow CI](https://ci.openrac.dev). Release files and the mod index
-live on GitHub Releases, where the launcher and openrac.dev read them. Forgejo keeps no release
-files. Forgejo's push mirror copies branches and tags to GitHub.
+live on this repository's [Forgejo releases](https://git.openrac.dev/OpenRAC/openrac-mods/releases).
+Each mod keeps its two newest releases there; CI deletes older ones.
 
 Every job is one step that runs `.crow/scripts/ci.sh JOB`. Tools come from `pixi.toml` at the
 versions `pixi.lock` pins (`setup_pixi` in `scripts/lib.sh`). Every image, the clone plugin too,
@@ -17,7 +17,7 @@ installed again. Network calls to Forgejo and GitHub are tried again on a networ
 | Pull request | Nothing |
 | Merge queue batch (push to `queue/master`) | The checks the change needs: `lint`, `tools`, `build`, `scripts`, `apworld` |
 | Push to `master` | `index` |
-| Tag `<id>-v<version>` | That mod's release, then `index`. A tag CI pushed itself runs nothing |
+| Tag | Nothing. Forgejo makes a release's tag when CI publishes it |
 | Cron `hourly` | `bot`, then `index` |
 | Manual run | See the variables below |
 
@@ -57,13 +57,12 @@ Give that label to slow tests that share no files, like the item randomizer's se
 
 ## Releasing a mod
 
-A release is one mod at one version: the tag `<id>-v<version>` on a commit of `master`. Bump the
+A release is one mod at one version: `<id>-v<version>` on a commit of `master`. Bump the
 version in the mod's `openrac-mod.json` once after its last release, in the pull request.
 
-Two ways to start one:
-
-1. Crow: **Run pipeline** on `master` with `RELEASE=<id>`. Try it first with `DRY_RUN=true`.
-2. Push the tag `<id>-v<version>` to Forgejo. The manifest on that commit must have that version.
+To release, open Crow, press **Run pipeline** on `master` and set `RELEASE=<id>`. Try it first with
+`DRY_RUN=true`. That is the only way. Never push a release tag by hand: Forgejo makes the tag
+when CI publishes the release, and a pushed tag starts nothing.
 
 What happens:
 
@@ -71,39 +70,48 @@ What happens:
    - the version is not `X.Y.Z` or is not newer than the mod's last tag (`ALLOW_OLDER=true`
      allows it),
    - the tag is on another commit already (bump the version),
-   - a tag is pushed on a commit that is not in `master`'s last 500 commits,
    - a manual release is not on `master` (except with `DRY_RUN=true`),
    - `sdk.lock` points at an unreleased SDK (`dev_ref`).
-2. `build`, `scripts` and `apworld` build only that mod. Each system uploads its archive to the
-   draft GitHub release `<id>-v<version>`.
-3. `release` checks that the draft holds every system's archive and nothing else, joins them
-   into `<id>-<version>.zip`, adds `SHA256SUMS`, pushes the tag to Forgejo, waits for the mirror
-   to bring it to GitHub, and publishes the release. Then `index` runs.
+2. `build`, `scripts` and `apworld` build only that mod. Each job puts its files on the draft
+   release `<id>-v<version>` on Forgejo, with a list of them and the commit they were built from
+   (`tools/forge_release.py stage`).
+3. `release` checks that every file on the draft comes from this commit's builds and that none
+   is missing. It joins the archives into `<id>-<version>.zip`, adds `SHA256SUMS` and publishes
+   the release. Forgejo makes the tag. Then the mod's older releases are deleted: the two newest
+   stay. Their tags stay too. Then `index` runs.
 
-A version with a suffix (`1.2.0-beta.1`) is published as a pre-release. A draft belongs to the
-run that last took it: a newer run (a restart, or a second `RELEASE` run) takes it over and the
-older one stops, so two runs never mix their files.
+A version with a suffix (`1.2.0-beta.1`) is published as a pre-release. Files staged from
+another commit stop the release, so two runs never mix their files.
 
 A failed build publishes nothing; restart the pipeline. A published release is never changed:
-a second run finds it published and stops. CI deletes no release and no file. A file left on a
-draft by hand stops the release until it is removed.
+a second run finds it published and stops. A file left on a draft by hand stops the release
+until it is removed.
+
+The index lists only the releases that are there, so two versions per mod. A deleted release's
+download count is kept (`stats.json`, `carried`), so a mod's total never goes down.
 
 ## The index
 
 `index` builds `index.json` from `master`'s newest commit (never an older one), makes the
 pictures with no network, signs `index.json`, `community.json` and `maps.json` with minisign, and
-uploads them to the `index` pre-release on GitHub. It publishes nothing when the live index has
+uploads them to the `index` pre-release on Forgejo. It publishes nothing when the live index has
 the same or a newer serial (another run was first). Then it opens or updates the review and held
 issues, and makes missing GitHub Discussions. A failure keeps the last good index and opens or adds
-to the `index-broken` issue on GitHub; the next good run closes it.
+to the `index-broken` issue; the next good run closes it.
 
-The tag `index` must stay on Forgejo: the push mirror deletes GitHub tags that Forgejo lacks.
+This repository's mods are read from Forgejo. Listed mods of other authors are read from GitHub.
+
+GitHub is read with no token, so it allows 60 API calls an hour. The build keeps GitHub's answers
+in `github-cache.json` on the `index` pre-release and spends at most 40 calls a run: on new repos
+first, then on repos whose tags changed, then on the ones not read for the longest. It first asks GitHub how
+many calls are left this hour, so a second run right after another reads less and fails nothing. A new version
+shows within an hour; download counts of the other mods can be a few hours old.
 
 ## The listing bot
 
-Issues stay on GitHub; the code and its pull requests are on Forgejo. Crow has no issue event, so
-`bot` runs every hour and on a manual run. It reads the open issues on GitHub
-(`tools/forge_issues.py`) and hands each to `tools/submit_bot.py`:
+Issues, code and pull requests are on Forgejo. Crow has no issue event, so `bot` runs every hour
+and on a manual run. It reads the open issues (`tools/forge_issues.py`) and hands each to
+`tools/submit_bot.py`:
 
 - a form (by its label or its title, `Submit:`, `Remove:`, `Revoke:`): checks it, opens the pull
   request, writes the checklist comment;
@@ -114,31 +122,37 @@ An issue is answered once. The bot's checklist comment keeps a hidden key of wha
 Editing the form, or labelling it again, makes the bot answer it again. `ISSUE=<number>` answers
 one issue at once. Issues the old GitHub workflow answered count as answered: no duplicates.
 
-The pull request's body starts `From GH-<issue>`. Forgejo can't close a GitHub issue, so each run
+The pull request's body starts `From #<issue>` (`From GH-<issue>` before the issues moved). Each run
 looks at the bot's closed pull requests. The checklist comment gets a status line: done (merged,
 and the issue is closed) or not added (closed without merge, and why). Once per pull request.
 The bot's pull requests moved from GitHub (poster Ghost, body `From #<issue>`) count too. When
 their form is edited, the bot pushes to the same `listing/<id>` branch, so the open pull request
 gets the change; no second one is opened.
 
-On GitHub, the bot is OpenRAC's GitHub App (`openrac-bot[bot]`, the App's logo); on Forgejo it is
-the user `openrac-ci`. Maintainers for labels are those with admin or maintain rights on
-`OpenRAC/openrac-mods` on GitHub. A submission merges by itself when its GitHub author owns the
-mod's repository (policy `selfMerge`).
+The bot is the Forgejo user `openrac-ci`. Maintainers for labels are those with owner or admin
+rights on `OpenRAC/openrac-mods` on Forgejo.
+
+A Forgejo account is not a GitHub account, so the bot can't tell who owns a mod's repository. A
+maintainer confirms it before merging (the pull request body says so), and nothing merges by
+itself.
+
+Issues moved from GitHub are Forgejo's Ghost's. The bot's old comments there still count as its
+own, and their forms are not answered again.
 
 ## Set-up
 
 ### Forgejo
 
-- External issue tracker: `https://github.com/OpenRAC/openrac-mods/issues`, format
-  `https://github.com/{user}/{repo}/issues/{index}`, regular expression `GH-(\d+)`. Then
-  `GH-12` in a pull request links GitHub's issue 12.
+- Issues on (the repository's own tracker). The issue forms are read from `.github/ISSUE_TEMPLATE`.
+- The `CI` team (`openrac-ci`) needs Issues: write. To read who is a maintainer, `openrac-ci` needs
+  admin rights on the repository: Forgejo shows other users' rights only to admins.
 - The push mirror to GitHub with "sync when commits are pushed".
 - `master` protected: push allowed for `openrac-ci`, required status `queue`, apply to
   administrators. "Allow manual merge" on (the queue squashes each pull request and marks it
   merged). The merge queue (`OpenRAC/merge-queue`) needs
   `OpenRAC/openrac-mods` in the matrix of its `.crow/tick.yaml`.
-- The `index` tag and the `<id>-v*` tags not protected against `openrac-ci`.
+- Releases on (the repository's units). The `index` tag and the `<id>-v*` tags not protected
+  against `openrac-ci`.
 
 The OpenRAC organization is for signed-in users only, so every step that reads Forgejo after the
 clone uses `forgejo_repo_token` (in an HTTP header, never in a URL or the git config). A batch
@@ -153,13 +167,12 @@ gets no token and fetches nothing: the clone holds what it needs.
 
 | Secret | Events | Used by |
 |---|---|---|
-| `forgejo_repo_token` (organization) | push, tag, cron, manual | releases (also the builds' release step), `index`, `bot`: the `openrac-ci` bot's token (repository and issue read and write, user read) |
-| `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`, `bot`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents, Issues and Discussions read and write |
-| `github_read_token` | push, tag, cron, manual | `tools`, `index`, `bot`: a GitHub token with no rights: a classic token with no scope ticked and no expiry, or a fine-grained one with "Public repositories (read-only)". It lifts the API limit. It may reach a batch's code, so give it nothing else |
-| `mod_index_minisign_key`, `mod_index_minisign_password` | push, tag, cron, manual | `index`: the minisign secret key file's text and its password |
+| `forgejo_repo_token` (organization) | push, cron, manual | releases (also the builds' release step), `index`, `bot`: the `openrac-ci` bot's token (repository and issue read and write, user read) |
+| `github_app_id`, `github_app_key` | push, cron, manual | `index`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Discussions read and write, for the mods' GitHub Discussions |
+| `mod_index_minisign_key`, `mod_index_minisign_password` | push, cron, manual | `index`: the minisign secret key file's text and its password |
 
-No secret is given to pull requests. A merge queue batch is a push: its steps name no secret but
-`github_read_token`. Review changes to `.crow/` before a pull request goes into the queue.
+No secret is given to pull requests. A merge queue batch is a push: its steps name no secret.
+Review changes to `.crow/` before a pull request goes into the queue.
 
 ### Caches
 

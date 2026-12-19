@@ -1,6 +1,6 @@
-# The listing bot on GitHub's issues (tools/forge_issues.py): submit, remove and revoke forms, and
-# maintainers' labels (approved, cleared, revoke). Its pull requests are on Forgejo; it closes an
-# issue once its pull request is merged. Crow has no issue event, so it runs every hour (cron
+# The listing bot on Forgejo's issues (tools/forge_issues.py): submit, remove and revoke forms, and
+# maintainers' labels (approved, cleared, revoke). It opens a pull request and closes the issue
+# once it is merged. Crow has no issue event, so it runs every hour (cron
 # "hourly", before the index) and on a manual run with BOT=true, or ISSUE=<number> for one.
 labels:
   platform: linux/amd64
@@ -34,11 +34,5 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      GITHUB_READ_TOKEN:
-        from_secret: github_read_token
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
     commands:
       - bash .crow/scripts/ci.sh bot

@@ -9,20 +9,25 @@
     forge_issues.py merged            the status of the issues whose pull request was closed
     forge_issues.py discussions FILE...  the GitHub Discussion of each listed mod (submit_bot.py)
 
-The issues are on GitHub (OpenRAC/openrac-mods), the code and its pull requests on Forgejo.
-bot reads each open issue as GitHub's issue event would have given it and hands it to
+The issues, the code and its pull requests are on Forgejo (OpenRAC/openrac-mods); only the
+Discussions stay on GitHub. bot reads each open issue as GitHub's issue event would have given it
+and hands it to
 submit_bot.py: a form (by label or title) to check and apply, an `approved` label on a review
 issue, `cleared` or `revoke` on a held issue. An issue is done once: the bot's comment keeps a
 hidden key of what it answered (the form's text and labels, or the label's event), and the next
 run skips it until the author edits the form or a maintainer labels it again. --issue N answers
-issue N whatever its key says. Forgejo can't close a GitHub issue, so each run also looks at the
-bot's closed pull requests (the body starts "From GH-N"): the checklist comment says whether it was
-merged, and a merged one closes its issue. Links to pull requests on GitHub in the GitHub
+issue N whatever its key says. Each run also looks at the bot's closed pull requests (the body
+starts "From #N", or "From GH-N" from before the issues moved): the checklist comment says whether
+it was merged, and a merged one closes its issue. Links to pull requests on GitHub in the GitHub
 workflow's comments are changed to their copies on Forgejo.
 
-GitHub calls go through the GitHub App (GITHUB_APP_ID, GITHUB_APP_KEY), Forgejo calls and git
-through FORGEJO_REPO_TOKEN (the openrac-ci bot); git gets it in an HTTP header for this process
-only. Stdlib only.
+Issues moved from GitHub are Forgejo's Ghost's (id -1), and so are their comments. The bot's old
+comments there still count as its own (they hold its marker or keys), and their forms are not
+answered again: nobody can say who wrote them now.
+
+Forgejo calls and git go through FORGEJO_REPO_TOKEN (the openrac-ci bot); git gets it in an HTTP
+header for this process only. Discussions go through the GitHub App (GITHUB_APP_ID,
+GITHUB_APP_KEY). Stdlib only.
 """
 
 from __future__ import annotations
@@ -44,7 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_retry  # noqa: E402
 import forge  # noqa: E402
 import forge_gh  # noqa: E402
-import github_release as gh  # noqa: E402
+import github_app as gh  # noqa: E402
 import submit_bot as bot  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,7 +58,9 @@ STATUS = "<!-- openrac-status:"
 # The GitHub workflow's bot, before Crow: its comments count as the bot's own.
 OLD_BOTS = {"github-actions[bot]"}
 LABELS = {"approved": "mod-review", "cleared": "held", "revoke": "held"}
-FROM = re.compile(r"From GH-(\d+)\b")
+FROM = re.compile(r"From (?:GH-|#)(\d+)\b")
+# Forgejo's Ghost: the poster of everything moved from GitHub, which nobody can post as.
+GHOST = -1
 # A pull request the GitHub workflow opened, moved to Forgejo with the repository: its poster is
 # Forgejo's Ghost (id -1), which nobody can post as.
 MIGRATED = re.compile(r"From #(\d+), checked by the listing bot\b")
@@ -87,17 +94,26 @@ def fresh_master() -> None:
 
 
 def me() -> str:
-    """The GitHub App's login on GitHub: only its own comments hold keys that count."""
-    app = gh.call("GET", "app", gh.app_jwt(os.environ.get("GITHUB_APP_ID", ""), os.environ.get("GITHUB_APP_KEY", "")))
-    return f"{app['slug']}[bot]"
+    """The bot's login on Forgejo: only its own comments hold keys that count."""
+    return forge.request("GET", "user")["login"]
 
 
 def comments(number: int) -> list[dict]:
-    return forge_gh.pages(f"repos/{forge_gh.REPO}/issues/{number}/comments")
+    # Forgejo gives every comment at once here: this list has no pages.
+    return forge_gh.forgejo("GET", f"repos/{forge_gh.REPO}/issues/{number}/comments") or []
+
+
+def ours(c: dict, login: str) -> bool:
+    """The bot's comment: its own, or one moved from GitHub that holds its marker or a key."""
+    user = c.get("user") or {}
+    if user.get("login") in OLD_BOTS | {login}:
+        return True
+    body = c.get("body") or ""
+    return user.get("id") == GHOST and (bot.MARKER in body or SEEN in body)
 
 
 def mine(number: int, login: str) -> list[dict]:
-    return [c for c in comments(number) if (c.get("user") or {}).get("login") in OLD_BOTS | {login}]
+    return [c for c in comments(number) if ours(c, login)]
 
 
 def seen(number: int, key: str, login: str, since: str | None = None) -> bool:
@@ -123,7 +139,7 @@ def mark(number: int, key: str, login: str) -> None:
     for it: with none (nothing to say), the issue is answered again next time, which changes nothing."""
     have = mine(number, login)
     if have:
-        forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{have[-1]['id']}",
+        forge_gh.forgejo("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{have[-1]['id']}",
                         body={"body": (have[-1].get("body") or "") + f"\n{SEEN}{key} -->"})
 
 
@@ -145,10 +161,10 @@ def form_key(issue: dict) -> str:
 
 
 def last_label(number: int, name: str) -> dict | None:
-    """The newest issue event that added label NAME."""
+    """The newest timeline event that added label NAME (Forgejo: type "label", body "1")."""
     found = None
-    for item in forge_gh.pages(f"repos/{forge_gh.REPO}/issues/{number}/events"):
-        if item.get("event") == "labeled" and (item.get("label") or {}).get("name") == name:
+    for item in forge_gh.pages(f"repos/{forge_gh.REPO}/issues/{number}/timeline"):
+        if item.get("type") == "label" and item.get("body") == "1" and (item.get("label") or {}).get("name") == name:
             found = item
     return found
 
@@ -157,7 +173,7 @@ def answer_form(issue: dict, run_id: str) -> None:
     out = ROOT / ".crow-out" / "bot" / str(issue["number"])
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    http = bot.b.Http(os.environ.get("GITHUB_READ_TOKEN") or None)
+    http = bot.b.Http()
     vips = bot.media.run_vips if bot.media.have_vips() else None
     try:
         result = bot.check(as_event(issue), ROOT, http, bot.time.time(), out, vips)
@@ -177,7 +193,7 @@ def run_bot(only: int | None) -> int:
     login = me()
     run_id = os.environ.get("CI_PIPELINE_NUMBER", "?")
     if only is not None:
-        wanted = [forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{only}")]
+        wanted = [forge_gh.forgejo("GET", f"repos/{forge_gh.REPO}/issues/{only}")]
     else:
         wanted = forge_gh.issues("open", None, None)
     links = listing_pulls()
@@ -199,14 +215,17 @@ def run_bot(only: int | None) -> int:
                 if only is None and seen(number, key, login, (added or {}).get("created_at") or ""):
                     continue
                 fresh_master()
-                sender = ((added or {}).get("actor") or {}).get("login", "")
+                sender = ((added or {}).get("user") or {}).get("login", "")
                 print(f"#{number}: {label} by {sender or '?'}")
                 bot.main(["approve", "--event", write_event(as_event(issue, "labeled", label, sender))])
-                if forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{number}").get("state") == "open":
+                if forge_gh.forgejo("GET", f"repos/{forge_gh.REPO}/issues/{number}").get("state") == "open":
                     mark(number, key, login)
             # A form: new, or edited since the bot answered it.
             title = (issue.get("title") or "").strip().lower()
             if names & set(bot.FORMS) or any(title.startswith(t) for t in bot.FORM_TITLES):
+                if (issue.get("user") or {}).get("id") == GHOST:
+                    print(f"#{number}: form moved from GitHub, not answered again")
+                    continue
                 key = form_key(issue)
                 if only is None and seen(number, key, login):
                     continue
@@ -236,7 +255,7 @@ def merged(login: str) -> int:
         number = issue_of(pull, bot_login)
         if number is None:
             continue
-        issue = forge_gh.github("GET", f"repos/{forge_gh.REPO}/issues/{number}", ok_missing=True)
+        issue = forge_gh.forgejo("GET", f"repos/{forge_gh.REPO}/issues/{number}", ok_missing=True)
         if not issue or issue.get("state") != "open" or "pull_request" in issue:
             continue
         url = pull["html_url"]
@@ -249,13 +268,12 @@ def merged(login: str) -> int:
         relink(number, login, url)
         status(number, login, pull["number"], text, pull.get("closed_at") or "")
         if pull.get("merged"):
-            forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/{number}",
-                            body={"state": "closed", "state_reason": "completed"})
+            forge_gh.forgejo("PATCH", f"repos/{forge_gh.REPO}/issues/{number}", body={"state": "closed"})
     return 0
 
 
 def issue_of(pull: dict, bot_login: str) -> int | None:
-    """The issue a listing pull request came from: the bot's ("From GH-N"), or one the GitHub
+    """The issue a listing pull request came from: the bot's ("From #N" or "From GH-N"), or one the GitHub
     workflow opened and the move brought over ("From #N, checked by the listing bot")."""
     poster = pull.get("user") or {}
     if poster.get("login") == bot_login:
@@ -290,7 +308,7 @@ def relink(number: int, login: str, url: str) -> None:
         body = c.get("body") or ""
         new = GITHUB_PULL.sub(url, body)
         if new != body:
-            forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{c['id']}", body={"body": new})
+            forge_gh.forgejo("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{c['id']}", body={"body": new})
 
 
 def when(text: str) -> datetime.datetime:
@@ -311,7 +329,7 @@ def status(number: int, login: str, pull: int, text: str, closed_at: str) -> Non
     if checklist:
         body = checklist[-1].get("body") or ""
         head, _, rest = body.partition(bot.MARKER)
-        forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{checklist[-1]['id']}",
+        forge_gh.forgejo("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{checklist[-1]['id']}",
                         body={"body": f"{head}{bot.MARKER}\n**{text}**\n{tag}{rest}"})
     else:
         forge_gh.comment(number, f"{text}\n{tag}")
@@ -332,15 +350,15 @@ def broken(run_url: str) -> int:
     if found:
         forge_gh.comment(found[0]["number"], body)
         return 0
-    forge_gh.github("POST", f"repos/{forge_gh.REPO}/issues", body={
-        "title": "The mod index build failed", "body": body, "labels": ["index-broken"]})
+    forge_gh.forgejo("POST", f"repos/{forge_gh.REPO}/issues", body={
+        "title": "The mod index build failed", "body": body, "labels": forge_gh.ids_of(["index-broken"])})
     return 0
 
 
 def fixed(run_url: str) -> int:
     for issue in forge_gh.issues("open", "index-broken", None):
         forge_gh.comment(issue["number"], f"Published again: {run_url}")
-        forge_gh.github("PATCH", f"repos/{forge_gh.REPO}/issues/{issue['number']}", body={"state": "closed"})
+        forge_gh.forgejo("PATCH", f"repos/{forge_gh.REPO}/issues/{issue['number']}", body={"state": "closed"})
     return 0
 
 

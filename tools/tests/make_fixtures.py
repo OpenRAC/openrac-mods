@@ -20,15 +20,21 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "fixtures" / "github"
-REPO = "https://github.com/OpenRAC/openrac-mods"
-API = "https://api.github.com/repos/OpenRAC/openrac-mods"
-RAW = "https://raw.githubusercontent.com/OpenRAC/openrac-mods"
+# This repository is on OpenRAC's Forgejo; the external mod on GitHub.
+FORGE = "https://git.openrac.dev"
+REPO = f"{FORGE}/OpenRAC/openrac-mods"
+API = f"{FORGE}/api/v1/repos/OpenRAC/openrac-mods"
 DL = REPO + "/releases/download"
 EXT = "https://github.com/someone/ext-hud"
 EXT_API = "https://api.github.com/repos/someone/ext-hud"
 EXT_RAW = "https://raw.githubusercontent.com/someone/ext-hud"
 
 routes: dict = {}
+
+
+def raw(tag: str, path: str, repo: str = "OpenRAC/openrac-mods") -> str:
+    """Forgejo's address of a file at a tag or branch."""
+    return f"{FORGE}/api/v1/repos/{repo}/raw/{path}?ref={tag}"
 
 
 def put(rel: str, data: bytes) -> str:
@@ -154,11 +160,11 @@ def main() -> None:
     }, indent=1))
     for tag in ("lock-strafe-v1.0.0", "lock-strafe-v1.1.0", "lock-strafe-v2.0.0-beta.1"):
         ver = tag.split("-v", 1)[1]
-        route(f"{RAW}/{tag}/lock-strafe/openrac-mod.json", f"raw/{tag}/lock-strafe/openrac-mod.json", ls[ver])
+        route(raw(f"{tag}", "lock-strafe/openrac-mod.json"), f"raw/{tag}/lock-strafe/openrac-mod.json", ls[ver])
     # 1.2.0's manifest at the tag is fine; it has no digests and its SHA256SUMS lacks a line.
-    route(f"{RAW}/lock-strafe-v1.2.0/lock-strafe/openrac-mod.json",
+    route(raw("lock-strafe-v1.2.0", "lock-strafe/openrac-mod.json"),
           "raw/lock-strafe-v1.2.0/lock-strafe/openrac-mod.json", ls["1.2.0"])
-    route(f"{RAW}/lock-strafe-v2.0.0-beta.1/lock-strafe/README.md",
+    route(raw("lock-strafe-v2.0.0-beta.1", "lock-strafe/README.md"),
           "raw/lock-strafe-v2.0.0-beta.1/lock-strafe/README.md", "# Lock-strafe\n\nStrafe as in the later games.\n")
 
     # button-swap: script; 1.1.0 is a pre-release by the release flag.
@@ -170,7 +176,7 @@ def main() -> None:
     (repo / "button-swap" / "listing.json").write_text(json.dumps({
         "description": "Swaps two buttons.", "tags": ["controls", "accessibility"], "impact": []}, indent=1))
     for v in bs:
-        route(f"{RAW}/button-swap-v{v}/button-swap/openrac-mod.json",
+        route(raw(f"button-swap-v{v}", "button-swap/openrac-mod.json"),
               f"raw/button-swap-v{v}/button-swap/openrac-mod.json", bs[v])
 
     # camera-base: a data pack of the level editor (format 1), its folder named differently.
@@ -182,7 +188,7 @@ def main() -> None:
                         rid=7))
     (repo / "camera-data").mkdir()
     (repo / "camera-data" / "openrac-mod.json").write_text(json.dumps(cb, indent=1))
-    route(f"{RAW}/camera-base-v1.0.0/camera-data/openrac-mod.json",
+    route(raw("camera-base-v1.0.0", "camera-data/openrac-mod.json"),
           "raw/camera-base-v1.0.0/camera-data/openrac-mod.json", cb)
 
     # The index's own pre-release, and a release of a mod that is not here: both ignored.
@@ -190,7 +196,7 @@ def main() -> None:
                  "created_at": "2026-10-30T00:00:00Z", "published_at": "2026-10-30T00:00:00Z", "body": "",
                  "assets": []})
     rels.sort(key=lambda r: r["published_at"], reverse=True)
-    route(f"{API}/releases?per_page=100&page=1", "api/openrac-mods/releases-1.json", rels)
+    route(f"{API}/releases?limit=50&page=1", "api/openrac-mods/releases-1.json", rels)
 
     # An external mod, its own repo, released with v<version> tags.
     ext = manifest("ext-hud", "0.2.0", name="Extra HUD", api="1.2", homepage=EXT)
@@ -229,13 +235,13 @@ def main() -> None:
         [{"id": "lock-strafe", "versions": ["1.0.0"], "reason": "Broke saves."}], indent=1))
 
     # The ports: each channel's latest.json and the header at its tag or branch.
-    port = "https://github.com/OpenRAC/OpenRAC/releases"
-    route(f"{port}/latest/download/latest.json", "ports/stable-latest.json", {"version": "0.10.1"})
+    port = f"{FORGE}/OpenRAC/OpenRAC/releases"
+    route(f"{port}/download/launcher-stable/latest.json", "ports/stable-latest.json", {"version": "0.10.1"})
     route(f"{port}/download/launcher-dev-develop/latest.json", "ports/dev-latest.json", {"version": "0.11.0-dev.42"})
     hdr = "#define OPENRAC_MOD_API_MAJOR 1\n/* comment */\n#define OPENRAC_MOD_API_MINOR {}\n"
-    praw = "https://raw.githubusercontent.com/OpenRAC/OpenRAC"
-    route(f"{praw}/launcher-v0.10.1/sdk/include/openrac/openrac_mod.h", "ports/openrac_mod-stable.h", hdr.format(10))
-    route(f"{praw}/develop/sdk/include/openrac/openrac_mod.h", "ports/openrac_mod-dev.h", hdr.format(11))
+    header = "sdk/include/openrac/openrac_mod.h"
+    route(raw("launcher-v0.10.1", header, "OpenRAC/OpenRAC"), "ports/openrac_mod-stable.h", hdr.format(10))
+    route(raw("develop", header, "OpenRAC/OpenRAC"), "ports/openrac_mod-dev.h", hdr.format(11))
 
     # Last build's stats, 7 days before 2026-10-31.
     route(f"{DL}/index/stats.json", "index-release/stats.json",

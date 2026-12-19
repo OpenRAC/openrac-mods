@@ -16,7 +16,6 @@
 # What starts a run (pull requests run nothing; .crow/README.md):
 #   push to queue/master  a merge queue batch: the checks its change needs
 #   push to master        the index
-#   tag <id>-v<version>   that mod's release
 #   cron "hourly"         the listing bot, then the index
 #   manual                ONLY, RELEASE, DRY_RUN, INDEX, BOT, ISSUE
 set -euo pipefail
@@ -36,7 +35,7 @@ fi
 
 event=${CI_PIPELINE_EVENT:-manual}
 branch=${CI_COMMIT_BRANCH:-}
-gh_release() { python3 tools/github_release.py "$@"; }
+forge_release() { python3 tools/forge_release.py "$@"; }
 forge() { python3 tools/forge.py "$@"; }
 forge_repo() { echo "${CI_FORGE_URL:-https://git.openrac.dev}/${CI_REPO:-OpenRAC/openrac-mods}.git"; }
 
@@ -134,13 +133,9 @@ for r in plan["releases"]:
 PY
 }
 
-# The run that owns a release's draft (github_release.py --owner): this commit and pipeline. A
-# newer run takes the draft over, so two runs never mix their files.
-owner() { echo "$(git rev-parse HEAD)/${CI_PIPELINE_NUMBER:-0}"; }
-
 releasing() { [ -s "$out/release.json" ] && [ "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["releases"]))' "$out/release.json")" -gt 0 ]; }
 dry_run() { [ "${DRY_RUN:-false}" = true ]; }
-release_pipeline() { [ "$event" = tag ] || [ -n "${RELEASE:-}" ]; }
+release_pipeline() { [ -n "${RELEASE:-}" ]; }
 
 # --- checks ---
 
@@ -172,11 +167,10 @@ job_tools() {
     python3 -m unittest discover -b -s tools/tests
     say "the fixture index, offline"
     python3 tools/build_index.py --check --offline tools/tests/fixtures/github
-    # The live check reads every listed mod's releases on GitHub: only when the index or its
-    # tools change. A token (a read-only one: it may reach a batch's code) lifts GitHub's limit.
+    # The live check reads every listed mod's releases: only when the index or its tools change.
     if touches 'index/*' 'tools/*' 'trust/*'; then
         say "the index, live"
-        GITHUB_TOKEN=${GITHUB_READ_TOKEN:-} python3 tools/build_index.py --check
+        python3 tools/build_index.py --check
     fi
 }
 
@@ -232,19 +226,23 @@ check_linux_floor() {
     [ "$bad" = 0 ] || { echo "a library needs a newer glibc or libstdc++ than Ubuntu 22.04 has" >&2; exit 1; }
 }
 
-# Each release's archive of this system on its draft (never on a published release).
+# Each release's files of one kind (native, script) that this system built, staged on its draft
+# (never on a published release): upload_system KIND SYSTEM.
 upload_system() {
     releasing || return 0
-    local id folder version tag zip
+    local id folder version tag files
     while read -r id folder version tag; do
-        compgen -G "dist/$id-$version-*.zip" > /dev/null || { echo "no archive of $id $version was built" >&2; exit 1; }
+        # A native mod has one archive per platform; a script mod one for all.
+        if [ "$1" = native ]; then files="dist/$id-$version-*.zip"; else files="dist/$id-$version.zip"; fi
+        compgen -G "$files" > /dev/null || { echo "no archive of $id $version was built" >&2; exit 1; }
         if dry_run; then
-            echo "dry run: $tag would get $(cd dist && echo "$id-$version"-*.zip)"
+            # shellcheck disable=SC2086 # the pattern is meant to expand
+            echo "dry run: $tag would get $(basename -a $files | paste -sd' ' -)"
             continue
         fi
-        [ "$(gh_release state "$tag")" != published ] || { echo "$tag is published already: not changed"; continue; }
-        gh_release draft "$tag" --title "$tag" --owner "$(owner)"
-        gh_release upload "$tag" dist/"$id-$version"-*.zip --owner "$(owner)"
+        [ "$(forge_release state "$tag")" != published ] || { echo "$tag is published already: not changed"; continue; }
+        # shellcheck disable=SC2086 # the pattern is meant to expand
+        forge_release stage "$tag" "$2" "$(git rev-parse HEAD)" $files
         : "$folder"
     done < <(releases_of "$1")
 }
@@ -258,7 +256,7 @@ job_build() {
         releasing || { say "no release in this run"; return 0; }
         folders=$(releases_of native | awk '{ print $2 }' | paste -sd';' -)
         [ -n "$folders" ] || { say "the release has no native mod"; return 0; }
-        { dry_run || [ -n "${GITHUB_APP_ID:-}" ]; } || { echo "a release needs the secrets github_app_id and github_app_key" >&2; exit 1; }
+        { dry_run || [ -n "${FORGEJO_REPO_TOKEN:-}" ]; } || { echo "a release needs the secret forgejo_repo_token" >&2; exit 1; }
     else
         # A batch builds and tests only the native mods it changed, and those that use them.
         folders=$(batch_mods)
@@ -309,7 +307,7 @@ job_build() {
         *) echo "unknown system $system" >&2; exit 1 ;;
     esac
     ls -l dist
-    upload_system native
+    upload_system native "$system"
 }
 
 job_scripts() {
@@ -332,7 +330,7 @@ job_scripts() {
     say "package ${folders[*]}"
     python3 "$SDK/tools/package_mod.py" "${folders[@]}" -o dist
     ls -l dist
-    upload_system script
+    upload_system script scripts
 }
 
 # The Archipelago world: packed, Archipelago's own checks on the zip and the world's tests on the
@@ -378,39 +376,24 @@ job_apworld() {
         tag=$(python3 -c 'import json,sys; print(next(r["tag"] for r in json.load(open(sys.argv[1]))["releases"] if r["id"] == "archipelago"))' "$out/release.json")
         if dry_run; then
             echo "dry run: $tag would get rac1.apworld"
-        elif [ "$(gh_release state "$tag")" != published ]; then
-            gh_release draft "$tag" --title "$tag" --owner "$(owner)"
-            gh_release upload "$tag" dist/rac1.apworld --owner "$(owner)"
+        elif [ "$(forge_release state "$tag")" != published ]; then
+            forge_release stage "$tag" apworld "$(git rev-parse HEAD)" dist/rac1.apworld
         fi
     fi
 }
 
 # --- releases ---
 
-# TAG on SHA on Forgejo, then on GitHub: the push mirror brings it (and deletes any tag Forgejo
-# lacks, so GitHub never gets one first). A tag already on another commit stops the release.
-tag_both() {
-    local tag=$1 sha=$2 repo there
-    repo=$(forge_repo)
-    there=$(forge git ls-remote "$repo" "refs/tags/$tag" | cut -f1)
-    if [ -z "$there" ]; then
-        forge git push -q "$repo" "$sha:refs/tags/$tag"
-    elif [ "$there" != "$sha" ] && [ "$(forge git ls-remote "$repo" "refs/tags/$tag^{}" | cut -f1)" != "$sha" ]; then
-        echo "$tag is on $there already, not on $sha" >&2; exit 1
-    fi
-    forge mirror-sync
-    gh_release wait-tag "$tag" "$sha"
-}
-
-# Every planned release: its draft checked to hold each system's archive, the platforms joined in
-# <id>-<version>.zip, SHA256SUMS over them all, the tag on Forgejo and GitHub, then published.
+# Every planned release: its draft checked to hold what this commit's builds staged, the platforms
+# joined in <id>-<version>.zip, SHA256SUMS over them all, then published (Forgejo makes the tag).
+# After that the mod's older releases go: the two newest stay.
 job_release_publish() {
     setup_pixi
     release_plan
     releasing || { say "no release in this run"; return 0; }
-    dry_run || : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}" "${GITHUB_APP_ID:?the secret github_app_id is missing}"
+    dry_run || : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     SDK=$(sdk_dir)
-    local id folder version tag kind sha state name want have dir latest
+    local id folder version tag kind sha state name want dir systems prerelease
     sha=$(git rev-parse HEAD)
     while read -r id folder version tag kind; do
         say "$tag"
@@ -419,46 +402,36 @@ job_release_publish() {
             python3 tools/mod_release.py expect "$id" | sed 's/^/  /'
             continue
         fi
-        state=$(gh_release state "$tag")
+        state=$(forge_release state "$tag")
         if [ "$state" = published ]; then
             echo "$tag is published already: nothing to do"
+            forge_release prune "$id"
             continue
         fi
         [ "$state" = draft ] || { echo "$tag has no draft: its builds uploaded nothing" >&2; exit 1; }
-        # Stops here when a newer run took the draft over.
-        gh_release draft "$tag" --owner "$(owner)"
+        systems=$(python3 tools/mod_release.py systems "$id")
         dir=$out/release/$id && rm -rf "$dir" && mkdir -p "$dir"
-        gh_release assets "$tag" > "$dir/assets.txt"
-        mapfile -t want < <(python3 tools/mod_release.py expect "$id")
-        # The builds' own files must all be there; the joined archive and the sums come here.
-        for name in "${want[@]}"; do
-            [ "$name" = SHA256SUMS ] && continue
-            [ "$kind" = native ] && [ "$name" = "$id-$version.zip" ] && continue
-            grep -qxF "$name" "$dir/assets.txt" || { echo "$tag has no $name: nothing published" >&2; exit 1; }
-        done
-        while IFS= read -r have; do
-            [[ $have == *.part ]] && continue
-            printf '%s\n' "${want[@]}" | grep -qxF "$have" \
-                || { echo "$tag holds $have, which this release does not make: remove it from the draft by hand" >&2; exit 1; }
-        done < "$dir/assets.txt"
-        for name in "${want[@]}"; do
-            [ "$name" = SHA256SUMS ] && continue
-            [ "$kind" = native ] && [ "$name" = "$id-$version.zip" ] && continue
-            gh_release file "$tag" "$name" "$dir/$name"
-        done
+        forge_release fetch "$tag" "$sha" "$dir" --systems "$systems"
         if [ "$kind" = native ]; then
             python3 "$SDK/tools/package_mod.py" --merge "$dir/$id-$version"-*.zip -o "$dir/$id-$version.zip"
-            gh_release upload "$tag" "$dir/$id-$version.zip" --owner "$(owner)"
         fi
+        mapfile -t want < <(python3 tools/mod_release.py expect "$id")
+        for name in "${want[@]}"; do
+            [ "$name" = SHA256SUMS ] || [ -f "$dir/$name" ] || { echo "$tag has no $name: nothing published" >&2; exit 1; }
+        done
         (cd "$dir" && for name in "${want[@]}"; do [ "$name" = SHA256SUMS ] || sha256_of "$name" | sed "s|\$|  $name|"; done) > "$dir/SHA256SUMS"
         cat "$dir/SHA256SUMS"
-        gh_release upload "$tag" "$dir/SHA256SUMS" --owner "$(owner)"
+        if [ "$kind" = native ]; then
+            forge_release stage "$tag" release "$sha" "$dir/$id-$version.zip" "$dir/SHA256SUMS"
+        else
+            forge_release stage "$tag" release "$sha" "$dir/SHA256SUMS"
+        fi
         python3 tools/mod_release.py notes "$id" "$version" "$sha" > "$dir/notes.md"
-        tag_both "$tag" "$sha"
-        # A pre-release version (X.Y.Z-beta.1) never becomes the repository's latest release.
-        if [[ $version == *-* ]]; then latest=--prerelease; else latest=--latest; fi
-        gh_release publish "$tag" "$latest" --title "$tag" --notes-file "$dir/notes.md" --owner "$(owner)"
-        say "published https://github.com/OpenRAC/openrac-mods/releases/tag/$tag"
+        prerelease=()
+        if [[ $version == *-* ]]; then prerelease=(--prerelease); fi
+        forge_release publish "$tag" "$sha" --systems "$systems,release" ${prerelease[@]+"${prerelease[@]}"} --title "$tag" --notes-file "$dir/notes.md"
+        say "published ${CI_FORGE_URL:-https://git.openrac.dev}/${CI_REPO:-OpenRAC/openrac-mods}/releases/tag/$tag"
+        forge_release prune "$id"
         : "$folder"
     done < <(python3 -c '
 import json, sys
@@ -468,7 +441,7 @@ for r in json.load(open(sys.argv[1]))["releases"]:
 
 # --- the index ---
 
-# index.json from the mods and index/, with no secrets: a read-only token lifts GitHub's limit.
+# index.json from the mods and index/, with no secrets.
 # Always master's newest commit: a release's tag may be older, and the index must not go back.
 job_index_build() {
     setup_pixi index
@@ -481,7 +454,7 @@ job_index_build() {
     python3 -m unittest discover -b -s tools/tests
     say "build the index"
     rm -rf out
-    GITHUB_TOKEN=${GITHUB_READ_TOKEN:-} python3 tools/build_index.py --out out
+    python3 tools/build_index.py --out out
 }
 
 # The pictures, with no network while vips reads them: unshare where the machine allows it.
@@ -496,19 +469,18 @@ job_index_media() {
     cat out/media-report.json
 }
 
-# Checked, signed with minisign (py-minisign), published on the `index` pre-release on GitHub.
+# Checked, signed with minisign (py-minisign), published on the `index` pre-release on Forgejo.
 job_index_publish() {
     setup_pixi index
-    : "${MINISIGN_KEY:?the secret mod_index_minisign_key is missing}" "${GITHUB_APP_ID:?the secret github_app_id is missing}"
+    : "${MINISIGN_KEY:?the secret mod_index_minisign_key is missing}" "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     python3 tools/publish_index.py out
 }
 
-# The review and held issues of the build, on GitHub.
+# The review and held issues of the build, on Forgejo.
 job_index_issues() {
     setup_pixi index
-    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}" "${GITHUB_APP_ID:?the secret github_app_id is missing}"
+    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     export BOT_FORGE=1
-    export GITHUB_TOKEN=${GITHUB_READ_TOKEN:-}
     python3 tools/submit_bot.py review --file out/review.json
     python3 tools/submit_bot.py held --file out/held.json
 }
@@ -537,7 +509,7 @@ job_index_fixed() {
 # ISSUE=N for one issue, else every open issue changed since the bot last answered it.
 job_bot() {
     setup_pixi index
-    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}" "${GITHUB_APP_ID:?the secret github_app_id is missing}"
+    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     python3 tools/forge_issues.py bot ${ISSUE:+--issue "$ISSUE"}
 }
 

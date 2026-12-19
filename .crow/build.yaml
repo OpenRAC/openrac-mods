@@ -1,6 +1,6 @@
 # Every native mod built, tested and packaged on each system: a merge queue batch that changes
-# one, or a manual run. A release (a tag <id>-v<version>, or RELEASE=<id> on master) builds only
-# its mods and uploads each system's archive to the draft release on GitHub. .crow/scripts/ci.sh build SYSTEM.
+# one, or a manual run. A release (RELEASE=<id> on master) builds only its mods and stages
+# each system's archive on the draft release on Forgejo. .crow/scripts/ci.sh build SYSTEM.
 labels:
   platform: ${PLATFORM}
   backend: ${BACKEND}
@@ -8,10 +8,6 @@ labels:
 when:
   - event: push
     branch: queue/master
-  # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
-  - event: tag
-    ref: refs/tags/*-v*
-    evaluate: 'CI_PIPELINE_AUTHOR != "openrac-ci"'
   - event: manual
     evaluate: '(RELEASE ?? "") != "" || ((INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && (ISSUE ?? "") == "" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",") || CI_WORKFLOW_NAME + "/" + SYSTEM in split(ONLY, ",")))'
 
@@ -73,15 +69,10 @@ steps:
   - name: release
     image: ${IMAGE}
     when:
-      - event: [tag]
       - event: manual
         evaluate: '(RELEASE ?? "") != ""'
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
     commands:
       - bash .crow/scripts/ci.sh build ${SYSTEM}

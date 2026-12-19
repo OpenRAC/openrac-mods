@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
 """
-Git, tags and pull requests on OpenRAC's Forgejo, for CI (.crow/). Release files live on GitHub
-(tools/github_release.py); Forgejo keeps none.
+Git, tags and pull requests on OpenRAC's Forgejo, for CI (.crow/). Releases are
+tools/forge_release.py's.
 
   forge.py git ARG...
   forge.py tag-move TAG SHA

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
-"""Sign the built index and publish it on the `index` pre-release on GitHub (.crow/index.yaml).
+"""Sign the built index and publish it on the `index` pre-release on Forgejo (.crow/index.yaml).
 
     publish_index.py OUT
 
@@ -9,17 +9,16 @@ OUT is build_index.py's folder, with media.py's pictures. Checks index.json, com
 maps.json, signs each with minisign (the key in MINISIGN_KEY, its password in MINISIGN_PASSWORD)
 and checks the signatures against index/minisign.pub. Then uploads, to the release `index`:
 pictures and packs once each (named by hash), the details and the bot's files, and index.json
-with its signature last. A file the release has already, byte for byte (GitHub's sha256 digest),
-is not uploaded again. A file is swapped in under its name only once it is uploaded whole. The
-live index.json is read back and checked. An index whose serial is not above the live one is not
-published: a newer run did it already. Needs py-minisign (pixi's index environment) and the
-GitHub App (github_release.py).
+with its signature last. A file the release has already, byte for byte, is not uploaded again. A
+file is swapped in under its name only once it is uploaded whole. The live index.json is read
+back and checked. An index whose serial is not above the live one is not published: a newer run
+did it already. The release `index` is made when there is none. Needs py-minisign (pixi's index
+environment) and FORGEJO_REPO_TOKEN (forge_release.py).
 """
 
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 import subprocess
@@ -33,11 +32,12 @@ from pathlib import Path
 import minisign
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import github_release as gh  # noqa: E402
+import forge_release as forge  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 TAG = "index"
-LIVE = f"https://github.com/{gh.REPO}/releases/download/{TAG}/"
+LIVE = f"{forge.SERVER}/{forge.REPO}/releases/download/{TAG}/"
+NOTE = "The mod index the launcher and openrac.dev read. CI publishes it."
 READ_BACK = (0, 5, 10, 20, 30, 60)  # seconds to wait before each read of the live index
 COMMENTS = {"index.json": "OpenRAC mod index, serial {}",
             "community.json": "OpenRAC community mod index, serial {}",
@@ -94,15 +94,16 @@ def sign(out: Path, names: list[str]) -> None:
             print(f"signed {name}, serial {serial}")
 
 
-def assets(release: dict, auth: str) -> list[dict]:
-    """Every file of RELEASE (the release itself lists only some of them on a big release)."""
-    found, page = [], 1
-    while True:
-        batch = gh.call("GET", f"repos/{gh.REPO}/releases/{release['id']}/assets?per_page=100&page={page}", auth)
-        found += batch or []
-        if len(batch or []) < 100:
-            return found
-        page += 1
+def release_of_index() -> dict:
+    """The published release `index`, made when there is none (its tag on master)."""
+    found = forge.find(TAG)
+    if found is None:
+        found = forge.call("POST", forge.repo("releases"), body={
+            "tag_name": TAG, "name": "Mod index", "body": NOTE, "prerelease": True, "target_commitish": "master"})
+        print(f"made the release {TAG}")
+    if found["draft"]:
+        raise SystemExit(f"there is a draft {TAG}: delete it by hand")
+    return found
 
 
 def live(name: str) -> bytes | None:
@@ -128,23 +129,14 @@ def main(argv: list[str]) -> int:
         return 0
     names = ["index.json", "maps.json"] + (["community.json"] if (out / "community.json").is_file() else [])
     sign(out, names)
-    auth = gh.token()
-    release = gh.find(TAG, auth)
-    if release is None or release["draft"]:
-        print(f"GitHub has no published release {TAG}: make it once by hand (a pre-release on the tag "
-              f"{TAG}, which Forgejo must have too, or the push mirror deletes it)", file=sys.stderr)
-        return 1
-    release["assets"] = assets(release, auth)
-    have = {asset["name"] for asset in release["assets"]}
+    release = release_of_index()
+    have = {asset["name"]: asset for asset in forge.assets_of(release)}
 
     def put(path: Path) -> None:
-        digest = "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
-        if any(a["name"] == path.name and a.get("digest") == digest for a in release["assets"]):
+        there = have.get(path.name)
+        if there and there["size"] == path.stat().st_size and forge.read(there) == path.read_bytes():
             return
-        new = gh.put(release, path, auth)
-        # What gh.put deleted and added, without reading the whole release again.
-        release["assets"] = [a for a in release["assets"] if a["name"] not in (path.name, f"{path.name}.part")]
-        release["assets"].append(new)
+        forge.put(release, path, live=True)
 
     # Pictures and a pack's own files are named by their hash: each is uploaded once.
     for folder in ("media", "packs"):
@@ -155,10 +147,10 @@ def main(argv: list[str]) -> int:
     for path in sorted((out / "details").glob("*.json")) if (out / "details").is_dir() else []:
         put(path)
     for name in ("held.json", "picks.json", "community.json", "community.json.minisig", "maps.json",
-                 "maps.json.minisig", "stats.json", "media-cache.json", "index.json", "index.json.minisig"):
+                 "maps.json.minisig", "stats.json", "github-cache.json", "media-cache.json", "index.json", "index.json.minisig"):
         if (out / name).is_file():
             put(out / name)
-    # Read back what players get. GitHub's download links can serve the old file for a moment.
+    # Read back what players get. A cache can serve the old file for a moment.
     with tempfile.TemporaryDirectory() as temporary:
         back = Path(temporary)
         for wait in READ_BACK:

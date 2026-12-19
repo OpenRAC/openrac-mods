@@ -16,9 +16,10 @@ form any more (authors keep their listing in openrac-listing.json); issues that 
 The issue text is read from the event file only and is never run: it goes into files, JSON and
 command arguments, not into a shell. Stdlib only, plus `git` and `gh` for the write steps.
 
-With BOT_FORGE set (Crow CI, tools/forge_issues.py), `gh` is tools/forge_gh.py: the issues stay on
-GitHub and the pull requests are on Forgejo. A pull request says "From GH-N"; forge_issues.py
-closes issue N once it is merged.
+With BOT_FORGE set (Crow CI, tools/forge_issues.py), `gh` is tools/forge_gh.py: the issues and
+the pull requests are on Forgejo. A pull request says "From #N"; forge_issues.py closes issue N
+once it is merged. A Forgejo account is not a GitHub one, so on Forgejo a maintainer confirms that
+the author speaks for the mod's repository, and nothing merges by itself.
 """
 from __future__ import annotations
 
@@ -49,15 +50,18 @@ BOT_NAME = os.environ.get("BOT_NAME") or "github-actions[bot]"
 BOT_EMAIL = os.environ.get("BOT_EMAIL") or "41898282+github-actions[bot]@users.noreply.github.com"
 
 ROOT = b.ROOT
-REPO_SLUG = b.SOURCE.removeprefix("https://github.com/")
+REPO_SLUG = "/".join(b.owner_repo(b.SOURCE))
 MAINTAINERS = "@OpenRAC/maintainers"
 MARKER = "<!-- openrac-listing-bot -->"
 SITE = "https://openrac.dev/mods/"
 WRITERS = {"admin", "maintain", "write"}
 MAINTAIN = {"admin", "maintain", "owner"}
 MAX_OPEN_SUBMISSIONS = 3
-ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9A-Za-z-]+")
-# Crow CI: issues on GitHub, pull requests on Forgejo (tools/forge_gh.py).
+FORGE = "https://git.openrac.dev"
+# A picture uploaded into the form: GitHub's, or Forgejo's (the form may write it without the server).
+ATTACHMENT = re.compile(r"https://github\.com/user-attachments/assets/[0-9A-Za-z-]+"
+                        r"|(?:https://git\.openrac\.dev)?/attachments/[0-9a-f-]{36}")
+# Crow CI: issues and pull requests on Forgejo (tools/forge_gh.py).
 ON_FORGE = bool(os.environ.get("BOT_FORGE"))
 
 # Each form's headings (the templates' labels) to field ids.
@@ -133,7 +137,8 @@ def pictures(text: str) -> tuple[list[tuple[str, str]], list[str]]:
         if len(urls) != 1:
             bad.append(f"line {n}")
             continue
-        found.append((urls[0], " ".join(caption.split())[:b.MAX_CAPTION]))
+        url = FORGE + urls[0] if urls[0].startswith("/") else urls[0]
+        found.append((url, " ".join(caption.split())[:b.MAX_CAPTION]))
     return found, bad
 
 
@@ -188,7 +193,8 @@ class Bot:
         self.root, self.http, self.now = Path(root), http, now
         self.gh = b.GitHub(http)
         self.vips = vips  # a vips runner for the media table's output sizes, or None
-        self.author_id = None  # the issue author's GitHub user id
+        self.author_id = None  # the issue author's GitHub user id (not used on Forgejo)
+        self.confirm = ""  # what a maintainer checks before merging
         self.items: list[dict] = []
         self.media_rows: list[dict] = []
         self.changed: list[str] = []
@@ -205,6 +211,9 @@ class Bot:
     def permission(self, owner: str, repo: str, user: str) -> str:
         if ON_FORGE and f"{owner}/{repo}".lower() == REPO_SLUG.lower():
             return own_permission(user)
+        if ON_FORGE:
+            # The issue's author is a Forgejo account: a GitHub login of the same name proves nothing.
+            return "unknown"
         if user.lower() == owner.lower():
             return "admin"
         try:
@@ -319,7 +328,7 @@ class Bot:
         found, bad = pictures(text)
         self.item(not bad, "Each screenshots line is one picture uploaded into the form",
                   f"Fix {', '.join(bad)}: a link to a picture elsewhere does not work, so upload the file "
-                  "into the field and leave what GitHub writes as it is. One picture per line; "
+                  "into the field and leave what the form writes as it is. One picture per line; "
                   "for a caption, add ' | ' and the caption after it.")
         shots, kind_seen = [], set()
         for url, caption in found:
@@ -402,7 +411,9 @@ class Bot:
         self.item(form.get("ai") in AI_ANSWERS, "AI assistance is answered",
                   "Choose Yes or No under AI assistance: did AI tools help make this mod?")
         repo_url = (form.get("repo") or "").strip().removesuffix("/").removesuffix(".git")
-        if not self.item(bool(b.REPO_RE.match(repo_url)), "The repository is https://github.com/owner/repo",
+        if repo_url == b.OLD_SOURCE:
+            repo_url = b.SOURCE
+        if not self.item(repo_url == b.SOURCE or bool(b.REPO_RE.match(repo_url)), "The repository is https://github.com/owner/repo",
                          "Paste the repository's address, such as https://github.com/you/your-mod."):
             return {}
         owner, repo = b.owner_repo(repo_url)
@@ -413,19 +424,9 @@ class Bot:
         if not self.item(not info.get("private"), "The repository is public",
                          "Make the repository public: the launcher reads it without an account."):
             return {}
-        perm = self.permission(owner, repo, user)
-        confirm = ""
-        if perm == "unknown":
-            self.item(True, f"Can't check that you can push to {owner}/{repo}: a maintainer confirms it")
-            confirm = f"Maintainer: confirm that @{user} can speak for {owner}/{repo} before merging."
-        else:
-            self.item(perm in WRITERS, f"You can push to {owner}/{repo}",
-                      "Open this issue from an account with write access to the repository, or ask its owner to.")
-        try:
-            found = self.gh.api(f"search/issues?q=repo:{REPO_SLUG}+is:issue+is:open+label:mod-submission+author:{user}")
-        except b.NetError:
-            found = None
-        if found and int(found.get("total_count", 0)) > MAX_OPEN_SUBMISSIONS:
+        self.may_push(owner, repo, user)
+        confirm = self.confirm
+        if self.open_submissions(user) > MAX_OPEN_SUBMISSIONS:
             self.item(False, f"At most {MAX_OPEN_SUBMISSIONS} open submissions per account",
                       "Wait until your other submissions are merged or closed.")
         ids = split_list(form.get("mods"))
@@ -572,6 +573,27 @@ class Bot:
                       "; ".join(md(d) for d in dropped[:5]) + ". See the mod's openrac-mod.json settings.")
         return {"id": mid, "title": f"List the modpack {mid}"}
 
+    def may_push(self, owner: str, repo: str, user: str) -> bool:
+        """The checklist line that USER speaks for OWNER/REPO. Unknown: a maintainer confirms it."""
+        perm = self.permission(owner, repo, user)
+        if perm == "unknown":
+            self.item(True, f"Can't check that you can push to {owner}/{repo}: a maintainer confirms it")
+            self.confirm = f"Maintainer: confirm that @{user} can speak for {owner}/{repo} before merging."
+            return True
+        return self.item(perm in WRITERS, f"You can push to {owner}/{repo}",
+                         "Open this issue from an account with write access to the repository, or ask its owner to.")
+
+    def open_submissions(self, user: str) -> int:
+        try:
+            if ON_FORGE:
+                out = run_cmd(["gh", "issue", "list", "--label", "mod-submission", "--state", "open", "--author", user,
+                               "--json", "number"], check=False)
+                return len(json.loads(out or "[]"))
+            found = self.gh.api(f"search/issues?q=repo:{REPO_SLUG}+is:issue+is:open+label:mod-submission+author:{user}")
+        except (b.NetError, ValueError):
+            return 0
+        return int((found or {}).get("total_count", 0))
+
     def owned(self, mid: str, user: str) -> dict | None:
         """The entry if the user may change it (push access to its repo; for a pack, its author)."""
         e = self.entries().get(mid)
@@ -579,6 +601,8 @@ class Bot:
             return None
         if e.get("entry", {}).get("type") == "pack":
             ok = e["entry"].get("author") == user or self.permission(*REPO_SLUG.split("/"), user) in MAINTAIN
+        elif ON_FORGE:
+            return e if self.may_push(*b.owner_repo(e["repo"]), user) else None
         else:
             ok = self.permission(*b.owner_repo(e["repo"]), user) in WRITERS
         return e if self.item(ok, f"You may change {mid}",
@@ -588,6 +612,8 @@ class Bot:
     def author_owns(self, repo_url: str) -> bool:
         """The issue's author is the personal account that owns the repository: same user id, and the
         repository was not moved or renamed (its owner's login still matches the listed address)."""
+        if ON_FORGE:
+            return False
         if self.author_id is None or repo_url == b.SOURCE:
             return False
         owner, repo = b.owner_repo(repo_url)
@@ -601,6 +627,8 @@ class Bot:
 
     def self_merge(self, repo_url: str) -> bool:
         """Merge by itself once the checks pass: the policy allows it and the author owns the repository."""
+        if self.confirm:
+            return False
         try:
             allowed = trust.load_lists(self.root)["policy"]["selfMerge"]
         except trust.ListError:
@@ -689,7 +717,8 @@ def check(event: dict, root: Path, http: b.Http, now: float, out: Path, vips=Non
     result.update({"skip": False, "form": form_name, "id": mid, "ok": bot.ok and bool(bot.changed or bot.deleted),
                    "items": bot.items, "media": bot.media_rows, "title": meta.get("title", mid),
                    "branch": meta.get("branch") or f"listing/{mid}", "changed": bot.changed,
-                   "deleted": bot.deleted, "confirm": meta.get("confirm", ""), "auto": bool(meta.get("auto")),
+                   "deleted": bot.deleted, "confirm": meta.get("confirm") or bot.confirm,
+                   "auto": bool(meta.get("auto")),
                    "unchanged": bot.ok and bool(bot.items) and not bot.changed and not bot.deleted})
     for rel in bot.changed:
         dst = out / "files" / rel
@@ -738,8 +767,12 @@ def render(result: dict, pr_url: str | None = None, run: str = "") -> str:
 # ------------------------------------------------------------------------------------------------
 
 def own_permission(user: str) -> str:
-    """USER's rights on this repository on GitHub, asked as the GitHub App: the read token may not."""
+    """USER's rights on this repository (Forgejo with BOT_FORGE, else GitHub as the GitHub App)."""
     out = run_cmd(["gh", "api", f"repos/{{owner}}/{{repo}}/collaborators/{user}/permission"], check=False)
+    if not out:
+        # Forgejo shows another user's rights only to a repository admin.
+        print(f"warning: could not read {user}'s rights on this repository; the bot needs admin rights to",
+              file=sys.stderr)
     try:
         d = json.loads(out or "{}") or {}
     except ValueError:
@@ -802,7 +835,7 @@ def apply(result: dict, files: Path, repo: Path, run=run_cmd, run_id: str = "") 
         run(git + ["commit", "-m", f"feat(index): {result['title']}"[:100]])
         run(git + ["push", "--force", "origin", f"HEAD:refs/heads/{branch}"])
         prs = json.loads(run(["gh", "pr", "list", "--head", branch, "--state", "open", "--json", "url"]) or "[]")
-        body = (f"From GH-{issue}, checked by the listing bot. {MAINTAINERS}, please review." if ON_FORGE else
+        body = (f"From #{issue}, checked by the listing bot. {MAINTAINERS}, please review." if ON_FORGE else
                 f"From #{issue}, checked by the listing bot. {MAINTAINERS}, please review.\n\nCloses #{issue}")
         if result.get("confirm"):
             body += f"\n\n{result['confirm']}"
@@ -854,7 +887,7 @@ def push_master(repo: Path, paths: list[str], message: str, branch: str, run=run
         return prs[0]["url"]
     body = "Opened by the index bot: master did not take a direct push."
     if closes:
-        body = f"From GH-{closes}. {body}" if ON_FORGE else f"{body}\n\nCloses #{closes}"
+        body = f"From #{closes}. {body}" if ON_FORGE else f"{body}\n\nCloses #{closes}"
     return run(["gh", "pr", "create", "--base", "master", "--head", branch, "--title", message,
                 "--body", body]).strip()
 

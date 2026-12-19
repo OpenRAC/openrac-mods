@@ -6,16 +6,17 @@
 submit_bot.py's run_cmd starts this file in place of `gh` when BOT_FORGE is set, with the same
 arguments, so the bot's own code stays as it is:
 
-  api PATH | api -X PATCH PATH -f body=TEXT | api graphql ...   GitHub
-  issue comment|edit|create|close|reopen|list ...              GitHub
-  label list|create ...                                        GitHub
+  api PATH | api -X PATCH PATH -f body=TEXT                    Forgejo
+  api graphql ...                                              GitHub (Discussions)
+  issue comment|edit|create|close|reopen|list ...              Forgejo
+  label list|create ...                                        Forgejo
   pr list|create|merge ...                                     Forgejo
   auth setup-git | workflow run ...                            nothing
 
-Issues, labels and Discussions stay on GitHub (OpenRAC/openrac-mods), done with the GitHub App's
-token (GITHUB_APP_ID, GITHUB_APP_KEY). The code and its pull requests are on Forgejo: CI_REPO on
-CI_FORGE_URL, with FORGEJO_REPO_TOKEN. `auth setup-git` does nothing: forge_issues.py gives git the
-token. `workflow run` does nothing: the hourly run builds the index next. Stdlib only.
+Issues, labels, code and pull requests are on Forgejo: CI_REPO on CI_FORGE_URL, with
+FORGEJO_REPO_TOKEN. Only Discussions stay on GitHub (OpenRAC/openrac-mods), done with the GitHub
+App's token (GITHUB_APP_ID, GITHUB_APP_KEY). `auth setup-git` does nothing: forge_issues.py gives
+git the token. `workflow run` does nothing: the hourly run builds the index next. Stdlib only.
 """
 
 from __future__ import annotations
@@ -28,9 +29,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge  # noqa: E402
-import github_release as gh  # noqa: E402
+import github_app as gh  # noqa: E402
 
-REPO = gh.REPO
+REPO = forge.REPO
+PAGE = 50  # Forgejo's largest page
 _token: list[str] = []
 
 
@@ -42,9 +44,14 @@ def github(method: str, path: str, body=None, ok_missing: bool = False):
     """A GitHub REST call as the GitHub App (its token is made once per process)."""
     if not _token:
         _token.append(gh.token())
+    return gh.call(method, path, _token[0], body=body, ok_missing=ok_missing)
+
+
+def forgejo(method: str, path: str, body=None, ok_missing: bool = False):
+    """A Forgejo API call on this repository's issues; {owner}/{repo} is this repository."""
     owner, repo = REPO.split("/")
     path = path.replace("{owner}", owner).replace("{repo}", repo)
-    return gh.call(method, path, _token[0], body=body, ok_missing=ok_missing)
+    return forge.request(method, path, body=body, ok_missing=ok_missing)
 
 
 def number_of(ref: str) -> int:
@@ -64,30 +71,41 @@ def pages(path: str) -> list[dict]:
     found, page = [], 1
     sep = "&" if "?" in path else "?"
     while True:
-        batch = github("GET", f"{path}{sep}per_page=100&page={page}") or []
+        batch = forgejo("GET", f"{path}{sep}limit={PAGE}&page={page}") or []
         found += batch
-        if len(batch) < 100:
+        if len(batch) < PAGE:
             return found
         page += 1
 
 
+def label_ids() -> dict[str, int]:
+    return {label["name"]: label["id"] for label in pages(f"repos/{REPO}/labels")}
+
+
 def labels() -> list[str]:
-    return [label["name"] for label in pages(f"repos/{REPO}/labels")]
+    return list(label_ids())
 
 
-def issues(state: str, label: str | None, search: str | None) -> list[dict]:
+def ids_of(names: list[str]) -> list[int]:
+    have = label_ids()
+    return [have[name] for name in names if name in have]
+
+
+def issues(state: str, label: str | None, search: str | None, author: str | None = None) -> list[dict]:
     """Issues (no pull requests); SEARCH keeps those whose title holds it."""
-    query = {"state": state}
+    query = {"state": state, "type": "issues"}
     if label:
         query["labels"] = label
-    found = [i for i in pages(f"repos/{REPO}/issues?" + urllib.parse.urlencode(query)) if "pull_request" not in i]
+    if author:
+        query["created_by"] = author
+    found = [i for i in pages(f"repos/{REPO}/issues?" + urllib.parse.urlencode(query)) if not i.get("pull_request")]
     if search:
         found = [i for i in found if search.lower() in (i.get("title") or "").lower()]
     return found
 
 
 def comment(number: int, text: str) -> None:
-    github("POST", f"repos/{REPO}/issues/{number}/comments", body={"body": text})
+    forgejo("POST", f"repos/{REPO}/issues/{number}/comments", body={"body": text})
 
 
 def gh_api(rest: list[str], stdin: str) -> int:
@@ -110,7 +128,7 @@ def gh_api(rest: list[str], stdin: str) -> int:
         query = body.pop("query", "") if body else ""
         answer = github("POST", "graphql", body={"query": query, "variables": body or {}})
     else:
-        answer = github(args.method, args.path, body=body)
+        answer = forgejo(args.method, args.path, body=body)
     print(json.dumps(answer if answer is not None else []))
     return 0
 
@@ -128,6 +146,7 @@ def gh_issue(rest: list[str], stdin: str) -> int:
     p.add_argument("--remove-label", action="append", default=[])
     p.add_argument("--state", default="open")
     p.add_argument("--search")
+    p.add_argument("--author")
     p.add_argument("--json")
     p.add_argument("--limit")
     args = p.parse_args(rest)
@@ -137,24 +156,24 @@ def gh_issue(rest: list[str], stdin: str) -> int:
         number = number_of(args.number)
         text = body_of(args, stdin)
         if text is not None:
-            github("PATCH", f"repos/{REPO}/issues/{number}", body={"body": text})
-        for name in args.remove_label:
-            github("DELETE", f"repos/{REPO}/issues/{number}/labels/{urllib.parse.quote(name)}", ok_missing=True)
+            forgejo("PATCH", f"repos/{REPO}/issues/{number}", body={"body": text})
+        for label in ids_of(args.remove_label):
+            forgejo("DELETE", f"repos/{REPO}/issues/{number}/labels/{label}", ok_missing=True)
         if args.label:
-            github("POST", f"repos/{REPO}/issues/{number}/labels", body={"labels": args.label})
+            forgejo("POST", f"repos/{REPO}/issues/{number}/labels", body={"labels": ids_of(args.label)})
     elif action in ("close", "reopen"):
         number = number_of(args.number)
         if args.comment:
             comment(number, args.comment)
-        github("PATCH", f"repos/{REPO}/issues/{number}", body={"state": "closed" if action == "close" else "open"})
+        forgejo("PATCH", f"repos/{REPO}/issues/{number}", body={"state": "closed" if action == "close" else "open"})
     elif action == "create":
-        made = github("POST", f"repos/{REPO}/issues", body={
-            "title": args.title or "", "body": body_of(args, stdin) or "", "labels": args.label})
+        made = forgejo("POST", f"repos/{REPO}/issues", body={
+            "title": args.title or "", "body": body_of(args, stdin) or "", "labels": ids_of(args.label)})
         print(made["html_url"])
     elif action == "list":
         # gh's search "TEXT" in:title: the caller's own title check picks the right one.
         search = (args.search or "").replace(" in:title", "").strip('"') or None
-        found = issues(args.state, args.label[0] if args.label else None, search)
+        found = issues(args.state, args.label[0] if args.label else None, search, args.author)
         fields = (args.json or "number").split(",")
         print(json.dumps([{f: (i.get(f) if f != "state" else i.get("state", "").upper()) for f in fields}
                           for i in found]))
@@ -177,13 +196,14 @@ def gh_label(rest: list[str], stdin: str) -> int:
     if action == "list":
         print(json.dumps([{"name": name} for name in labels()]))
     elif action == "create":
-        body = {"name": args.name, "color": args.color.lstrip("#").lower(), "description": args.description}
-        if args.name in labels():
+        body = {"name": args.name, "color": "#" + args.color.lstrip("#").lower(), "description": args.description}
+        have = label_ids()
+        if args.name in have:
             if not args.force:
                 raise Failed(f"label {args.name} exists")
-            github("PATCH", f"repos/{REPO}/labels/{urllib.parse.quote(args.name)}", body=body)
+            forgejo("PATCH", f"repos/{REPO}/labels/{have[args.name]}", body=body)
         else:
-            github("POST", f"repos/{REPO}/labels", body=body)
+            forgejo("POST", f"repos/{REPO}/labels", body=body)
     else:
         raise Failed(f"gh label {action} is not done here")
     return 0

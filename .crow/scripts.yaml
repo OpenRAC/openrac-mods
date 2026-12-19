@@ -6,10 +6,6 @@ labels:
 when:
   - event: push
     branch: queue/master
-  # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
-  - event: tag
-    ref: refs/tags/*-v*
-    evaluate: 'CI_PIPELINE_AUTHOR != "openrac-ci"'
   - event: manual
     evaluate: '(RELEASE ?? "") != "" || ((INDEX ?? "false") != "true" && (BOT ?? "false") != "true" && (ISSUE ?? "") == "" && ((ONLY ?? "") == "" || CI_WORKFLOW_NAME in split(ONLY, ",")))'
 
@@ -34,15 +30,10 @@ steps:
   - name: release
     image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     when:
-      - event: [tag]
       - event: manual
         evaluate: '(RELEASE ?? "") != ""'
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
     commands:
       - bash .crow/scripts/ci.sh scripts

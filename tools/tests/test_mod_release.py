@@ -7,6 +7,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import mod_release as r  # noqa: E402
@@ -38,6 +39,16 @@ class Rules(unittest.TestCase):
     def test_a_pre_release_sorts_before_its_release(self):
         self.assertLess(r.semver_key("1.5.3-rc.1"), r.semver_key("1.5.3"))
         self.assertLess(r.semver_key("1.5.3"), r.semver_key("1.5.10"))
+
+    def test_the_jobs_that_stage_its_files(self):
+        self.assertEqual(r.systems(MOD), ["linux_x86_64", "android_arm64", "windows_x86_64", "macos"])
+        self.assertEqual(r.systems({**MOD, "type": "script"}), ["scripts"])
+        self.assertEqual(r.systems({**MOD, "id": "archipelago"})[-1], "apworld")
+
+    def test_a_pushed_tag_releases_nothing(self):
+        with mock.patch.object(r, "tags", lambda: {}):
+            got = r.plan({"CI_PIPELINE_EVENT": "tag", "CI_COMMIT_TAG": "difficulty-v9.9.9", "CI_COMMIT_SHA": "a" * 40})
+        self.assertEqual(got["releases"], [])
 
     def test_a_bad_version_stops_it(self):
         with self.assertRaises(r.ReleaseError):

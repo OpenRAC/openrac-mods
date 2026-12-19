@@ -22,21 +22,21 @@
   "assets": [
    {
     "name": "button-swap-1.1.0.zip",
-    "size": 591,
+    "size": 596,
     "download_count": 7,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/button-swap-v1.1.0/button-swap-1.1.0.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/600",
-    "digest": "sha256:8de71513362fccdacacc5852a4165ef5674ad1ede9e542ade32c96a4295f4995"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/button-swap-v1.1.0/button-swap-1.1.0.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/600",
+    "digest": "sha256:b085b4ae4657e202977476a47523ed2b61a701ba931070eb02b7633a1cf23702"
    },
    {
     "name": "SHA256SUMS",
     "size": 88,
     "download_count": 9,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/button-swap-v1.1.0/SHA256SUMS",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/601",
-    "digest": "sha256:e637f10c493abed479bd32eecc2ac459e9d267dda677df4ea149fa1a19c0dc62"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/button-swap-v1.1.0/SHA256SUMS",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/601",
+    "digest": "sha256:03f5bfa81bbec9711eb9802b3f5773cb846453b52b1d4dd1c23c26b74f39f8a3"
    }
   ]
  },
@@ -52,48 +52,48 @@
   "assets": [
    {
     "name": "lock-strafe-2.0.0-beta.1-linux-x86_64.zip",
-    "size": 961,
+    "size": 966,
     "download_count": 10,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1-linux-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/400",
-    "digest": "sha256:845d3ec64ed559cc76c0765420a1558eceafbf7b08aa1cdd167237b1610cc3ce"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1-linux-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/400",
+    "digest": "sha256:d8302dcc80da1935d2e9bd6743541fa32c21da575f60df6bdc2ec5a9efbb6038"
    },
    {
     "name": "lock-strafe-2.0.0-beta.1-windows-x86_64.zip",
-    "size": 987,
+    "size": 992,
     "download_count": 11,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1-windows-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/401",
-    "digest": "sha256:2fdf67f1e7ce3e6c253aa5658fce3a3d7314ef553263d566689eddfdc8442f09"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1-windows-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/401",
+    "digest": "sha256:7be939e931be52127a17e1e3a8e04eb27c1408fa09c12dd9cb49d3c94f7035db"
    },
    {
     "name": "lock-strafe-2.0.0-beta.1-macos-arm64.zip",
-    "size": 955,
+    "size": 960,
     "download_count": 12,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1-macos-arm64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/402",
-    "digest": "sha256:5b444eecbf78a1fe8d304724bc9cd0b3d3e066ac87a307633ea5d4b08c669f05"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1-macos-arm64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/402",
+    "digest": "sha256:4dd3ea65db2964d468787f8e79cc48198fc0515da43abc3c90f6d44853f12ca3"
    },
    {
     "name": "lock-strafe-2.0.0-beta.1.zip",
-    "size": 1997,
+    "size": 2002,
     "download_count": 13,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/403",
-    "digest": "sha256:39c2bba7cef81f5bb01b60f92a6f7d57466fc4f3267288048383fb71519c7a90"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/lock-strafe-2.0.0-beta.1.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/403",
+    "digest": "sha256:dcb8aa13b646f1b62811ead2cf67ae611bcb9413a2ae5fb81e76b80efedbee94"
    },
    {
     "name": "SHA256SUMS",
     "size": 420,
     "download_count": 50,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/SHA256SUMS",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/404",
-    "digest": "sha256:6949748d636b50da32098805cb5f71a84eca08f379d09d357315309016778306"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v2.0.0-beta.1/SHA256SUMS",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/404",
+    "digest": "sha256:24b124e528d5cdcbce4e452941c91537c00c3765213e2c86153d8dc5de8a3aeb"
    }
   ]
  },
@@ -109,43 +109,43 @@
   "assets": [
    {
     "name": "lock-strafe-1.2.0-linux-x86_64.zip",
-    "size": 883,
+    "size": 888,
     "download_count": 10,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0-linux-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/300"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0-linux-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/300"
    },
    {
     "name": "lock-strafe-1.2.0-windows-x86_64.zip",
-    "size": 909,
+    "size": 914,
     "download_count": 11,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0-windows-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/301"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0-windows-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/301"
    },
    {
     "name": "lock-strafe-1.2.0-macos-arm64.zip",
-    "size": 877,
+    "size": 882,
     "download_count": 12,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0-macos-arm64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/302"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0-macos-arm64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/302"
    },
    {
     "name": "lock-strafe-1.2.0.zip",
-    "size": 1779,
+    "size": 1784,
     "download_count": 13,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/303"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/lock-strafe-1.2.0.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/303"
    },
    {
     "name": "SHA256SUMS",
     "size": 289,
     "download_count": 50,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/SHA256SUMS",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/304"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.2.0/SHA256SUMS",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/304"
    }
   ]
  },
@@ -161,48 +161,48 @@
   "assets": [
    {
     "name": "lock-strafe-1.1.0-linux-x86_64.zip",
-    "size": 1051,
+    "size": 1056,
     "download_count": 10,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0-linux-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/200",
-    "digest": "sha256:d97d7dc7f91e505d2af3e8d784d1e96d0ec115471520c4adad3aadaa8cf9a5e4"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0-linux-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/200",
+    "digest": "sha256:6eecc0946df23a3580a8ae8b1e2b6d871d3248d99c45568a40445dc62a1069c9"
    },
    {
     "name": "lock-strafe-1.1.0-windows-x86_64.zip",
-    "size": 1077,
+    "size": 1082,
     "download_count": 11,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0-windows-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/201",
-    "digest": "sha256:fec570e04bbf5803886f0e82240aafdd22c563093a4487ee3e9e53998936d6b4"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0-windows-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/201",
+    "digest": "sha256:af8c9f0a3aa6d38cccde322d7edd0be3b9625dc005eeb9c2de83dc8df12f0bd8"
    },
    {
     "name": "lock-strafe-1.1.0-macos-arm64.zip",
-    "size": 1045,
+    "size": 1050,
     "download_count": 12,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0-macos-arm64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/202",
-    "digest": "sha256:927a4a9320315e666c4129d106b0dc1f2f6f93304d7bf7f7959e87cba7d4bb53"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0-macos-arm64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/202",
+    "digest": "sha256:4950055632c6bf458e53ca6bee4d6be970e6a991576d65f013d0830686e3d441"
    },
    {
     "name": "lock-strafe-1.1.0.zip",
-    "size": 1947,
+    "size": 1952,
     "download_count": 13,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/203",
-    "digest": "sha256:59d64364b4230f316932f0150a8d01e569e96b110c4fe4df9151068d4d249ab6"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/lock-strafe-1.1.0.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/203",
+    "digest": "sha256:acca96c7565b3aef35f2589524c4101154529f1b1b2e60f6aa4a9dc7f9d6d647"
    },
    {
     "name": "SHA256SUMS",
     "size": 392,
     "download_count": 50,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/SHA256SUMS",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/204",
-    "digest": "sha256:89e6da824015cdca2d78ae91ca54e88b864d027d18404bfc8248c792d1e4065b"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.1.0/SHA256SUMS",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/204",
+    "digest": "sha256:13c120b3c374578b694e1cbbfab557106ad8b38789c26b6c7f7b5ea1d0a25fe4"
    }
   ]
  },
@@ -218,48 +218,48 @@
   "assets": [
    {
     "name": "lock-strafe-1.0.0-linux-x86_64.zip",
-    "size": 883,
+    "size": 888,
     "download_count": 10,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0-linux-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/100",
-    "digest": "sha256:342c3ebea811ac59f2edc17491f5bbe5d5081f9ef639dd528bdb26018d1691a7"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0-linux-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/100",
+    "digest": "sha256:533c1ce43bb3937e7e9c72b8c8d53314907c7e9b8d6e42fa29786b8a1d6724bf"
    },
    {
     "name": "lock-strafe-1.0.0-windows-x86_64.zip",
-    "size": 909,
+    "size": 914,
     "download_count": 11,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0-windows-x86_64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/101",
-    "digest": "sha256:a29b2bbf15988fe6b90b27d6605e65f290a1efbd390008a415b43df2031a8ea0"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0-windows-x86_64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/101",
+    "digest": "sha256:5f8757adce93fa7de768a1e1f940f4b4126cd2dae16707cb11beef20a839edca"
    },
    {
     "name": "lock-strafe-1.0.0-macos-arm64.zip",
-    "size": 877,
+    "size": 882,
     "download_count": 12,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0-macos-arm64.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/102",
-    "digest": "sha256:2eb730d926bdb66cba5193504898270bd57dc2172399541b192a66c09c83ab77"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0-macos-arm64.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/102",
+    "digest": "sha256:799cabd7a758307ac9d04f0db2b4ce2dd164bbb5e6efb5e57b30714a24493b80"
    },
    {
     "name": "lock-strafe-1.0.0.zip",
-    "size": 1779,
+    "size": 1784,
     "download_count": 13,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/103",
-    "digest": "sha256:a163eecd3701ef62eec4f36a95655d00cfd7800f91c9b487843587fd1d87d9f2"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/lock-strafe-1.0.0.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/103",
+    "digest": "sha256:99abebd9db09f9460129871e933cc19a7e46973888f0b2e9bb78cf518a890c00"
    },
    {
     "name": "SHA256SUMS",
     "size": 392,
     "download_count": 50,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/SHA256SUMS",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/104",
-    "digest": "sha256:15cb2da1dde20850d7db5ba01b1013d194976c9902468f64963a05b7be7d7644"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/lock-strafe-v1.0.0/SHA256SUMS",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/104",
+    "digest": "sha256:8e69e16bff0706075427a7e8d1a8b85360b987aca6dd89ca51a108ae29accfb7"
    }
   ]
  },
@@ -275,21 +275,21 @@
   "assets": [
    {
     "name": "button-swap-1.0.0.zip",
-    "size": 591,
+    "size": 596,
     "download_count": 7,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/button-swap-v1.0.0/button-swap-1.0.0.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/500",
-    "digest": "sha256:55ab71535b9a07fdbc9ef70c614ce6af7265ba6acf3beffc93e765a3636c4067"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/button-swap-v1.0.0/button-swap-1.0.0.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/500",
+    "digest": "sha256:fa84ef465c721de46585b619ad63f840af63d1937137a9cc025b698db7cd9841"
    },
    {
     "name": "SHA256SUMS",
     "size": 88,
     "download_count": 9,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/button-swap-v1.0.0/SHA256SUMS",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/501",
-    "digest": "sha256:5fd268b3ba364cb5689b5aec2ffa4e2916a770846a470c10e6561fce644a18e8"
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/button-swap-v1.0.0/SHA256SUMS",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/501",
+    "digest": "sha256:ec0368dd8c797fdf58c9061b39a2eabc17b6135da3bdb410886d75ac27886470"
    }
   ]
  },
@@ -308,8 +308,8 @@
     "size": 429,
     "download_count": 3,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/camera-base-v1.0.0/camera-base-1.0.0.zip",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/700",
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/camera-base-v1.0.0/camera-base-1.0.0.zip",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/700",
     "digest": "sha256:5cb84346735654572d34052c54204563b984a4866f66e016a76f9b0c91ea3497"
    },
    {
@@ -317,8 +317,8 @@
     "size": 88,
     "download_count": 3,
     "state": "uploaded",
-    "browser_download_url": "https://github.com/OpenRAC/openrac-mods/releases/download/camera-base-v1.0.0/SHA256SUMS",
-    "url": "https://api.github.com/repos/OpenRAC/openrac-mods/releases/assets/701",
+    "browser_download_url": "https://git.openrac.dev/OpenRAC/openrac-mods/releases/download/camera-base-v1.0.0/SHA256SUMS",
+    "url": "https://git.openrac.dev/api/v1/repos/OpenRAC/openrac-mods/releases/assets/701",
     "digest": "sha256:444ef9f7c3f06a0c6a00337f150b5e79516331356952bda82eb03cc94cbf71e4"
    }
   ]

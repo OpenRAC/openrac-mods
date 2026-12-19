@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
-"""tools/build_index.py against recorded GitHub responses (fixtures/github, made by make_fixtures.py)."""
+"""tools/build_index.py against recorded GitHub and Forgejo responses (fixtures/github, made by make_fixtures.py)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -24,6 +24,7 @@ sys.path.insert(0, str(TOOLS))
 import build_index as b  # noqa: E402
 
 FIXTURE = HERE / "fixtures" / "github"
+OWN_RAW = f"{b.FORGE}/api/v1/repos/OpenRAC/openrac-mods/raw"  # this repository's files, on Forgejo
 SHARED = TOOLS / "fixtures" / "index" / "index.json"
 NOW = 1793440800  # 2026-10-31T10:00:00Z
 
@@ -100,7 +101,7 @@ class Builder(unittest.TestCase):
         self.assertEqual(ls["readme"], "# Lock-strafe\n\nStrafe as in the later games.\n")
         self.assertEqual(ls["created"], min(v["released"] for v in ls["versions"]))
         self.assertEqual(ls["updated"], "2026-10-20T12:00:00Z")
-        self.assertEqual(ls["links"], {"bugs": "https://github.com/OpenRAC/openrac-mods/issues",
+        self.assertEqual(ls["links"], {"bugs": f"{b.SOURCE}/issues",
                                        "discord": "https://discord.gg/example"})
 
     def test_manifest_becomes_version(self):
@@ -127,8 +128,52 @@ class Builder(unittest.TestCase):
         pack = mod(index, "starter-pack")
         self.assertEqual((pack["type"], pack["versions"][0]["tag"], pack["versions"][0]["platforms"]), ("pack", "", {}))
 
+    def test_a_deleted_release_keeps_its_downloads(self):
+        api = f"{b.FORGE}/api/v1/repos/OpenRAC/openrac-mods/releases?limit=50&page=1"
+        rels = json.loads((self.fx.dir / self.fx.routes[api]).read_text())
+        out = Path(tempfile.mkdtemp())
+        try:
+            first, _, _ = self.fx.build(out=out)
+            stats = json.loads((out / "stats.json").read_text())
+            self.assertEqual(stats["carried"], {})
+            gone = stats["releases"]["lock-strafe-v1.1.0"]
+            self.assertGreater(gone, 0)
+            # CI deleted lock-strafe 1.1.0, and GitHub counted 1000 downloads before the move.
+            (self.fx.dir / "stats-moved.json").write_text(json.dumps(dict(stats, carried={"lock-strafe": 1000})))
+            self.fx.routes[b.MEDIA_BASE + "stats.json"] = "stats-moved.json"
+            self.fx.route(api, [r for r in rels if r["tag_name"] != "lock-strafe-v1.1.0"])
+            second, _, _ = self.fx.build(out=out)
+            stats = json.loads((out / "stats.json").read_text())
+            self.assertEqual(stats["carried"], {"lock-strafe": 1000 + gone})
+            self.assertNotIn("lock-strafe-v1.1.0", stats["releases"])
+            self.assertEqual(mod(second, "lock-strafe")["downloads"], mod(first, "lock-strafe")["downloads"] + 1000)
+            self.assertEqual(mod(second, "button-swap")["downloads"], mod(first, "button-swap")["downloads"])
+        finally:
+            shutil.rmtree(out)
+
+    def test_a_copied_release_keeps_its_first_date(self):
+        prev, _, _ = self.fx.build()
+        mod(prev, "lock-strafe")["versions"][0]["released"] = "2026-01-02T03:04:05Z"
+        self.fx.route(b.MEDIA_BASE + "index.json", prev)
+        index, _, _ = self.fx.build(now=NOW + 60)
+        self.assertEqual(mod(index, "lock-strafe")["versions"][0]["released"], "2026-01-02T03:04:05Z")
+
+    def test_an_entry_written_before_the_move_is_this_repositorys(self):
+        self.fx.edit("index/starter-pack.json", lambda d: d.update(repo=b.OLD_SOURCE))
+        index, errors, _ = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertEqual(mod(index, "starter-pack")["repo"], b.SOURCE)
+
+    def test_ports_fall_back_to_github(self):
+        stable = f"{b.FORGE}/OpenRAC/OpenRAC/releases/download/launcher-stable/latest.json"
+        self.fx.routes["https://github.com/OpenRAC/OpenRAC/releases/latest/download/latest.json"] = self.fx.routes.pop(stable)
+        (self.fx.dir / "routes.json").write_text(json.dumps(self.fx.routes))
+        index, errors, _ = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertEqual(index["ports"]["stable"]["launcher"], "0.10.1")
+
     def test_pack_downloads_from_its_own_files(self):
-        api = "https://api.github.com/repos/OpenRAC/openrac-mods/releases?per_page=100&page=1"
+        api = f"{b.FORGE}/api/v1/repos/OpenRAC/openrac-mods/releases?limit=50&page=1"
         route = self.fx.routes[api]
         rels = json.loads((self.fx.dir / (route["file"] if isinstance(route, dict) else route)).read_text())
         rels.append({"tag_name": b.INDEX_TAG, "draft": False, "prerelease": True, "assets": [
@@ -289,8 +334,7 @@ class Builder(unittest.TestCase):
         self.fx.edit("index/ext-hud.json", lambda d: d.update(readmeFile="HUB.md"))
         self.fx.edit("lock-strafe/listing.json", lambda d: d.update(readmeFile="docs/PLAYERS.md"))
         self.fx.raw("https://raw.githubusercontent.com/someone/ext-hud/v0.2.0/HUB.md", "# Extra HUD for players\n")
-        self.fx.raw("https://raw.githubusercontent.com/OpenRAC/openrac-mods/lock-strafe-v2.0.0-beta.1/"
-                    "lock-strafe/docs/PLAYERS.md", "# Lock-strafe for players\n")
+        self.fx.raw(f"{OWN_RAW}/lock-strafe/docs/PLAYERS.md?ref=lock-strafe-v2.0.0-beta.1", "# Lock-strafe for players\n")
         index, errors, warnings = self.fx.build()
         self.assertEqual(errors, [])
         self.assertEqual(mod(index, "ext-hud")["readme"], "# Extra HUD for players\n")
@@ -320,11 +364,11 @@ class Builder(unittest.TestCase):
                 self.assertEqual(m["readmeFile"], "README.md", m["id"])
 
     def test_without_readme_file_only_readme_is_read(self):
-        pages = [u for u in self._seen() if u.startswith("https://raw.githubusercontent.com/") and u.endswith(".md")]
+        pages = [u for u in self._seen() if ".md" in u and u.startswith(("https://raw.githubusercontent.com/", OWN_RAW))]
         self.assertEqual(sorted(pages), [
-            "https://raw.githubusercontent.com/OpenRAC/openrac-mods/button-swap-v1.1.0/button-swap/README.md",
-            "https://raw.githubusercontent.com/OpenRAC/openrac-mods/camera-base-v1.0.0/camera-data/README.md",
-            "https://raw.githubusercontent.com/OpenRAC/openrac-mods/lock-strafe-v2.0.0-beta.1/lock-strafe/README.md",
+            f"{OWN_RAW}/button-swap/README.md?ref=button-swap-v1.1.0",
+            f"{OWN_RAW}/camera-data/README.md?ref=camera-base-v1.0.0",
+            f"{OWN_RAW}/lock-strafe/README.md?ref=lock-strafe-v2.0.0-beta.1",
             "https://raw.githubusercontent.com/someone/ext-hud/v0.2.0/README.md"])
 
     def test_bad_readme_file_refused(self):
@@ -633,6 +677,179 @@ class Contract(unittest.TestCase):
         self.assertTrue(any("readmeFile" in e for e in b.validate_index(ix)))
 
 
+def pkt(text: bytes) -> bytes:
+    return b"%04x" % (len(text) + 4) + text
+
+
+def refs_body(refs: dict) -> bytes:
+    """What github.com answers git's info/refs with."""
+    lines = [sha.encode() + b" " + name.encode() + b"\n" for name, sha in refs.items()]
+    lines[0] = lines[0][:-1] + b"\0multi_ack side-band-64k\n"
+    return pkt(b"# service=git-upload-pack\n") + b"0000" + b"".join(pkt(x) for x in lines) + b"0000"
+
+
+class KeptAnswers(unittest.TestCase):
+    """GitHub's API with no token: the answers are kept, and asked again within the budget."""
+
+    API = "https://api.github.com/repos/someone/ext-hud"
+    REFS = "https://github.com/someone/ext-hud.git/info/refs?service=git-upload-pack"
+
+    def setUp(self):
+        self.fx = Fixture()
+        self.out = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        self.fx.close()
+        shutil.rmtree(self.out)
+
+    def refs(self, tag_commit="1" * 40):
+        (self.fx.dir / "extra").mkdir(exist_ok=True)
+        (self.fx.dir / "extra" / "refs.bin").write_bytes(
+            refs_body({"HEAD": "a" * 40, "refs/heads/main": "a" * 40, "refs/tags/v0.2.0": tag_commit}))
+        self.fx.routes[self.REFS] = "extra/refs.bin"
+        (self.fx.dir / "routes.json").write_text(json.dumps(self.fx.routes))
+
+    def first(self):
+        """A build that reads GitHub; its index and kept answers are then the published ones."""
+        self.refs()
+        good, errors, _ = self.fx.build(out=self.out)
+        self.assertEqual(errors, [])
+        cache = json.loads((self.out / b.API_CACHE).read_text())
+        self.fx.route(b.MEDIA_BASE + "index.json", good)
+        self.fx.route(b.MEDIA_BASE + b.API_CACHE, cache)
+        return good, cache
+
+    def no_api(self):
+        for url in [u for u in self.fx.routes if u.startswith(self.API)]:
+            self.fx.routes[url] = {"status": 403}
+        (self.fx.dir / "routes.json").write_text(json.dumps(self.fx.routes))
+
+    def test_refs_are_read_like_git_does(self):
+        self.refs()
+        gh = b.GitHub(b.Offline(self.fx.dir))
+        self.assertEqual(gh.refs("someone", "ext-hud"),
+                         {"HEAD": "a" * 40, "refs/heads/main": "a" * 40, "refs/tags/v0.2.0": "1" * 40})
+        self.assertIsNone(gh.refs("someone", "nothing"))
+        for bad in (b"", b"<html>", pkt(b"not a ref\n") + b"0000", pkt(b"1" * 40 + b" HEAD\n")[:-3], b"zzzz"):
+            (self.fx.dir / "extra" / "refs.bin").write_bytes(bad)
+            self.assertIsNone(gh.refs("someone", "ext-hud"), bad)
+
+    def test_the_answers_are_kept_with_only_what_the_index_reads(self):
+        _, cache = self.first()
+        record = cache["someone/ext-hud"]
+        self.assertEqual(set(record), {"read", "tags", "head", "commits", "info", "releases"})
+        self.assertEqual(record["head"], "a" * 40)
+        self.assertEqual(set(record["info"]), {"owner"})
+        for rel in record["releases"]:
+            self.assertLessEqual(set(rel), set(b.RELEASE_KEYS) | {"assets"})
+            for a in rel["assets"]:
+                self.assertLessEqual(set(a), set(b.ASSET_KEYS))
+
+    def test_no_calls_left_the_kept_answers_build_the_same_mod(self):
+        good, _ = self.first()
+        self.no_api()
+        with mock.patch.object(b, "API_BUDGET", 0):
+            index, errors, warnings = self.fx.build(out=self.out)
+        self.assertEqual(errors, [])
+        self.assertEqual(mod(index, "ext-hud"), mod(good, "ext-hud"))
+        self.assertFalse(any("ext-hud" in w and "limit" in w for w in warnings), warnings)
+
+    def test_github_refuses_the_kept_answers_are_used(self):
+        good, cache = self.first()
+        self.no_api()
+        index, errors, _ = self.fx.build(out=self.out)
+        self.assertEqual(errors, [])
+        self.assertEqual(mod(index, "ext-hud"), mod(good, "ext-hud"))
+        again = json.loads((self.out / b.API_CACHE).read_text())
+        self.assertEqual(again["someone/ext-hud"]["read"], cache["someone/ext-hud"]["read"])
+
+    def test_no_calls_left_and_nothing_kept(self):
+        good, _, _ = self.fx.build()
+        with mock.patch.object(b, "API_BUDGET", 0):
+            index, errors, warnings = self.fx.build()
+            self.assertEqual(errors, [])
+            self.assertNotIn("ext-hud", [m["id"] for m in index["mods"]])
+            self.assertTrue(any("GitHub's hourly limit" in w for w in warnings), warnings)
+            self.fx.route(b.MEDIA_BASE + "index.json", good)
+            index, errors, warnings = self.fx.build()
+            self.assertEqual(errors, [])
+            self.assertEqual(mod(index, "ext-hud"), mod(good, "ext-hud"))
+            self.assertTrue(any(w.endswith("kept its last listing") for w in warnings), warnings)
+            _, errors, _ = self.fx.build(check=True)
+            self.assertEqual(errors, [])
+
+    def test_a_run_right_after_another_spends_only_what_github_has_left(self):
+        good, cache = self.first()
+        states = {"HEAD": "a" * 40}
+        for left, fresh in ((60, 2), (b.API_RESERVE + 2, 1), (b.API_RESERVE + 1, 0), (0, 0)):
+            self.fx.route("https://api.github.com/rate_limit", {"resources": {"core": {"remaining": left}}})
+            gh = b.GitHub(b.Offline(self.fx.dir))
+            gh.refs = lambda o, r: states
+            gh.plan([("a", "new"), ("b", "new")], {}, b.API_BUDGET, NOW)
+            self.assertEqual(sum(m == "fresh" for m in gh.modes.values()), fresh, left)
+        for bad in ({}, {"resources": {"core": {"remaining": "many"}}}, []):
+            self.fx.route("https://api.github.com/rate_limit", bad)
+            self.assertIsNone(b.GitHub(b.Offline(self.fx.dir)).calls_left(), bad)
+        # The limit is used up: the build reads nothing new, lists the same mod and fails nothing.
+        self.fx.route("https://api.github.com/rate_limit", {"resources": {"core": {"remaining": 0}}})
+        self.no_api()
+        index, errors, _ = self.fx.build(out=self.out)
+        self.assertEqual(errors, [])
+        self.assertEqual(mod(index, "ext-hud"), mod(good, "ext-hud"))
+
+    def test_the_limit_ends_in_the_middle_of_a_build(self):
+        # Nothing kept, and GitHub refuses: the mod waits for a later build, the build does not fail.
+        good, _, _ = self.fx.build()
+        self.no_api()
+        index, errors, warnings = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertNotIn("ext-hud", [m["id"] for m in index["mods"]])
+        self.assertTrue(any("hourly limit is used up" in w for w in warnings), warnings)
+        _, errors, _ = self.fx.build(check=True)
+        self.assertTrue(any("hourly limit is used up" in e for e in errors), errors)
+        self.fx.route(b.MEDIA_BASE + "index.json", good)
+        index, errors, _ = self.fx.build()
+        self.assertEqual(errors, [])
+        self.assertEqual(mod(index, "ext-hud"), mod(good, "ext-hud"))
+
+    def test_a_kept_answer_that_this_tool_did_not_write_is_dropped(self):
+        _, cache = self.first()
+        record = cache["someone/ext-hud"]
+        record["releases"][0]["assets"][0]["browser_download_url"] = "https://example.com/x.zip"
+        self.assertFalse(b.valid_record(record))
+        for bad in (None, [], {}, {"read": "1", "releases": [], "info": None}, {"read": 1, "releases": {}, "info": None},
+                    {"read": 1, "releases": [], "info": {"owner": 3}}):
+            self.assertFalse(b.valid_record(bad), bad)
+        self.assertTrue(b.valid_record({"read": 1, "releases": [], "info": None}))
+
+    def test_changed_tags_are_read_first(self):
+        http = b.Offline(self.fx.dir)
+        kept = {"read": 5, "releases": [], "info": None, "head": "a" * 40}
+        states = {"a/same": {"HEAD": "a" * 40, "refs/tags/v1.0.0": "1" * 40},
+                  "b/moved": {"HEAD": "a" * 40, "refs/tags/v1.0.0": "2" * 40},
+                  "c/unread": None, "d/new": {"HEAD": "a" * 40}}
+        cache = {k: {**kept, "tags": b.ref_state({"refs/tags/v1.0.0": "1" * 40})[0]} for k in ("a/same", "b/moved", "c/unread")}
+        cache["a/same"]["read"] = 1  # the longest unread, still after the changed ones
+        for budget, fresh in ((0, []), (2, ["d/new"]), (6, ["b/moved", "c/unread", "d/new"]),
+                              (8, ["a/same", "b/moved", "c/unread", "d/new"])):
+            gh = b.GitHub(http)
+            gh.refs = lambda o, r: states[f"{o}/{r}"]
+            gh.plan([tuple(k.split("/")) for k in states], cache, budget, NOW)
+            self.assertEqual(sorted(k for k, m in gh.modes.items() if m == "fresh"), fresh, budget)
+            self.assertEqual(gh.modes["d/new"], "fresh" if budget else "skip")
+            self.assertEqual(gh.modes["a/same"], "fresh" if budget >= 8 else "kept")
+
+    def test_a_moved_branch_asks_again_for_a_mod_listed_by_commit(self):
+        gh = b.GitHub(b.Offline(self.fx.dir))
+        state = {"HEAD": "b" * 40}
+        gh.refs = lambda o, r: state
+        old = {"read": 9, "releases": [], "info": None, "head": "a" * 40, "tags": b.ref_state(state)[0],
+               "commits": {"mod": {"sha": "a" * 40, "commit": {"committer": {"date": "2026-01-01T00:00:00Z"}}}}}
+        new = {"read": 1, "releases": [], "info": None, "head": "c" * 40, "tags": b.ref_state(state)[0]}
+        gh.plan([("x", "script"), ("y", "other")], {"x/script": old, "y/other": new}, 3, NOW)
+        self.assertEqual(gh.modes, {"x/script": "fresh", "y/other": "kept"})
+
+
 class Retry(unittest.TestCase):
     def http_error(self, code, headers):
         msg = email.message.Message()
@@ -787,7 +1004,7 @@ class Schema(unittest.TestCase):
 class Workflow(unittest.TestCase):
     """The Crow workflows (.crow/*.yaml), read as text: no YAML parser in the standard library."""
 
-    SECRETS = {"github_read_token", "forgejo_repo_token", "github_app_id", "github_app_key",
+    SECRETS = {"forgejo_repo_token", "github_app_id", "github_app_key",
                "mod_index_minisign_key", "mod_index_minisign_password"}
 
     def workflows(self):
@@ -801,14 +1018,14 @@ class Workflow(unittest.TestCase):
                 self.assertTrue("@sha256:" in image or image == "bash", (name, image))
 
     def test_merge_queue_steps_have_no_write_secret(self):
-        # A batch runs code that is not merged yet: only the read-only token may reach it.
+        # A batch runs code that is not merged yet: no secret may reach it.
         for name, text in self.workflows().items():
             head, _, steps = text.partition("\nsteps:\n")
             batch_workflow = "branch: queue/master" in head
             for block in re.split(r"\n  - name: ", steps)[1:]:
                 secrets = set(re.findall(r"from_secret: (\S+)", block))
                 self.assertLessEqual(secrets, self.SECRETS, (name, block.split()[0]))
-                if secrets - {"github_read_token"} and batch_workflow:
+                if secrets and batch_workflow:
                     self.assertIn("when:", block, (name, block.split()[0]))
                     self.assertNotIn("queue/master", block, (name, block.split()[0]))
 

@@ -342,6 +342,42 @@ class Submit(Base):
         self.assertIn("| shot1.png | 4.1 MB | 182 KB | 96% | GPS removed |", text)
 
 
+class OnForgejo(Base):
+    """Issues on Forgejo: a Forgejo login is not a GitHub one, so a maintainer always confirms."""
+
+    def setUp(self):
+        super().setUp()
+        (self.fx.repo / "index" / "ext-hud.json").unlink()
+        self.fx.edit("lock-strafe/listing.json", lambda d: d.update(suggests=[]))
+        self.fields = {"kind": "Mod", "repo": EXT, "mods": "ext-hud", "description": "A HUD.", "tags": "ui",
+                       "impact": "cosmetic", "ai": "No", "screenshots": f"![s]({SHOT}) | The HUD", "rules": True}
+        patch = mock.patch.object(bot, "ON_FORGE", True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        patch = mock.patch.object(bot, "run_cmd", FakeRun({"issue list": "[]"}))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_same_name_waits_for_a_maintainer(self):
+        r = self.check(event(self.fields))  # "someone" owns someone/ext-hud on GitHub
+        self.assertEqual(self.failed(r), [])
+        self.assertIn("Maintainer: confirm that @someone can speak for someone/ext-hud", r["confirm"])
+        self.assertFalse(r["auto"])
+
+    def test_removal_waits_for_a_maintainer(self):
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        r = self.check(event({"mod": "ext-hud", "reason": "x"}, user="someone", form="mod-removal"))
+        self.assertTrue(r["ok"], self.failed(r))
+        self.assertFalse(r["auto"])
+        self.assertIn("Maintainer: confirm", r["confirm"])
+
+    def test_forgejo_pictures(self):
+        uuid = "0f1e2d3c-aaaa-bbbb-cccc-1234567890ab"
+        self.assertEqual(bot.pictures(f"![s](/attachments/{uuid}) | HUD"),
+                         ([(f"https://git.openrac.dev/attachments/{uuid}", "HUD")], []))
+        self.assertEqual(bot.pictures(f"![s](https://git.openrac.dev/attachments/{uuid})")[1], [])
+
+
 class Pack(Base):
     def test_pack(self):
         r = self.check(event({"kind": "Modpack", "name": "Night pack", "mods": "lock-strafe@>=1.1.0, button-swap",

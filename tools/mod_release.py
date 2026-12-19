@@ -6,19 +6,20 @@
     mod_release.py plan [--out FILE]
     mod_release.py notes MOD VERSION SHA
     mod_release.py expect MOD
+    mod_release.py systems MOD
 
 plan writes the releases of this pipeline to FILE (JSON, default .crow-out/release.json) and prints
-them. One release per mod: tag <id>-v<version> on the commit. A release comes from:
-
-- a tag <id>-v<version> pushed to Forgejo, on a commit of master whose manifest has that version;
-- a manual run with RELEASE=<id>[,<id>...] on master: each mod's version from its manifest.
+them. One release per mod: <id>-v<version> on the commit. A release comes only from a manual run
+with RELEASE=<id>[,<id>...] on master: each mod's version from its manifest. Nobody pushes a tag:
+Forgejo makes it when the release is published.
 
 DRY_RUN=true checks and builds everything, and uploads nothing. A version that is not newer than
 the mod's last tag is refused (ALLOW_OLDER=true allows it). A tag already on another commit is
 refused: bump the version. A tag already on this commit is built again: the draft is finished and
 published, a published release is left as it is.
 
-notes prints a release's text. expect prints the files a release must hold. Stdlib only.
+notes prints a release's text. expect prints the files a release must hold. systems prints the
+CI jobs that stage its files (forge_release.py), comma separated. Stdlib only.
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ TAG_RE = re.compile(rf"^([a-z0-9]+(?:-[a-z0-9]+)*)-v({SEMVER})$")
 ID_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # The systems every native mod is built for (.crow/build.yaml): one archive each.
 SYSTEMS = ("windows-x86_64", "linux-x86_64", "macos-arm64", "macos-x86_64", "android-arm64")
+# The build jobs that make them (.crow/build.yaml's SYSTEM): macos builds both kinds of Mac.
+BUILD_JOBS = ("linux_x86_64", "android_arm64", "windows_x86_64", "macos")
 
 
 class ReleaseError(Exception):
@@ -122,13 +125,6 @@ def tags() -> dict[str, str]:
     return out
 
 
-def on_master(sha: str) -> bool:
-    """Whether SHA is among master's last 500 commits on Forgejo."""
-    remote_git("fetch", "-q", "--depth=500", repo_url(), "+refs/heads/master:refs/remotes/release/master")
-    return subprocess.run(["git", "merge-base", "--is-ancestor", sha, "refs/remotes/release/master"],
-                          cwd=ROOT).returncode == 0
-
-
 def check(mod: dict, sha: str, have: dict[str, str], allow_older: bool) -> dict:
     """The release of MOD at its manifest's version on SHA. A tag on SHA already is kept: the
     run finishes its draft or finds it published."""
@@ -156,20 +152,7 @@ def plan(env: dict[str, str]) -> dict:
     known = mods()
     have = tags()
     wanted: list[dict] = []
-    if event == "tag":
-        tag = env.get("CI_COMMIT_TAG", "")
-        match = TAG_RE.match(tag)
-        if not match:
-            # Not a mod's tag (the index pre-release, an old v* tag): nothing to release.
-            return {"releases": [], "dry_run": dry_run, "why": f"{tag} is not <id>-v<version>"}
-        mod = find_mod(match.group(1), known)
-        if mod["version"] != match.group(2):
-            raise ReleaseError(f"{tag}: {mod['folder']}/openrac-mod.json says {mod['version']} on this commit")
-        if not on_master(sha):
-            raise ReleaseError(f"{tag} is on {sha[:12]}, which is not in master's last 500 commits")
-        have.pop(tag, None)
-        wanted.append(mod)
-    elif event == "manual" and env.get("RELEASE", "").strip():
+    if event == "manual" and env.get("RELEASE", "").strip():
         if branch != "master" and not dry_run:
             raise ReleaseError(f"releases are made from master, not {branch!r} (DRY_RUN=true to try a branch)")
         for name in env["RELEASE"].replace(" ", "").split(","):
@@ -196,6 +179,12 @@ def expected(mod: dict, version: str) -> list[str]:
     return files + ["SHA256SUMS"]
 
 
+def systems(mod: dict) -> list[str]:
+    """The CI jobs that stage MOD's files on its draft."""
+    jobs = ["scripts"] if mod["type"] == "script" else list(BUILD_JOBS)
+    return jobs + (["apworld"] if mod["id"] == "archipelago" else [])
+
+
 def notes(mod: str, version: str, sha: str) -> str:
     sdk = json.loads((ROOT / "sdk.lock").read_text(encoding="utf-8"))["version"]
     return (f"{mod} {version}, built by Crow CI from {sha}, against the OpenRAC mod SDK {sdk}.\n\n"
@@ -210,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("notes")
     for name in ("mod", "version", "sha"):
         p.add_argument(name)
-    commands.add_parser("expect").add_argument("mod")
+    for name in ("expect", "systems"):
+        commands.add_parser(name).add_argument("mod")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
@@ -227,6 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "expect":
             mod = find_mod(args.mod, mods())
             print("\n".join(expected(mod, mod["version"])))
+        elif args.command == "systems":
+            print(",".join(systems(find_mod(args.mod, mods()))))
     except (ReleaseError, subprocess.CalledProcessError, KeyError, ValueError) as error:
         print(f"mod_release.py: {error}", file=sys.stderr)
         return 1

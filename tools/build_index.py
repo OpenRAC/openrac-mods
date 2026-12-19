@@ -7,9 +7,14 @@
     python3 tools/build_index.py --validate index.json [--with index.json]
 
 Lists the in-repo mods (each top-level folder with an openrac-mod.json, plus its optional
-listing.json) and the external entries index/<id>.json, reads their GitHub releases (tags
-<id>-v<version> or v<version>), and writes DIR/index.json (format 1, INDEX_FORMAT), DIR/stats.json
+listing.json) and the external entries index/<id>.json, reads their releases (tags
+<id>-v<version> or v<version>; this repository's on OpenRAC's Forgejo, the others' on GitHub), and writes DIR/index.json (format 1, INDEX_FORMAT), DIR/stats.json
 (daily download totals) and DIR/media-src/ (the pictures for tools/media.py).
+
+GitHub is read with no token (60 API calls an hour). So GitHub's answers are kept in
+DIR/github-cache.json, and a build asks again for at most API_BUDGET calls' worth of repos: new ones,
+then ones whose tags changed (seen the way git does, with no API), then the longest unread. Hashes,
+owners and attestations still come only from the API.
 
 Every mod gets a trust label (tools/trust.py: trust/verified.json, trust/trusted.json), every new
 native version is scanned (tools/binary_scan.py); a dangerous finding not in index/cleared.json
@@ -54,15 +59,22 @@ import media  # noqa: E402
 import trust  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = "https://github.com/OpenRAC/openrac-mods"
+# OpenRAC's Forgejo: this repository, its releases and the index are there. Listed mods of other
+# authors are on GitHub.
+FORGE = (os.environ.get("CI_FORGE_URL") or "https://git.openrac.dev").rstrip("/")
+SOURCE = f"{FORGE}/OpenRAC/openrac-mods"
+OLD_SOURCE = "https://github.com/OpenRAC/openrac-mods"  # in entries written before the move
 INDEX_TAG = "index"
 MEDIA_BASE = f"{SOURCE}/releases/download/{INDEX_TAG}/"
 INDEX_URL = MEDIA_BASE + "index.json"
 PORT_REPO = "OpenRAC/OpenRAC"
 PORT_HEADER = "sdk/include/openrac/openrac_mod.h"
 DEV_BRANCH = "develop"
-STABLE_MANIFEST = f"https://github.com/{PORT_REPO}/releases/latest/download/latest.json"
-DEV_MANIFEST = f"https://github.com/{PORT_REPO}/releases/download/launcher-dev-{DEV_BRANCH}/latest.json"
+# Each channel's latest.json: on Forgejo, else the last one GitHub got.
+STABLE_MANIFESTS = (f"{FORGE}/{PORT_REPO}/releases/download/launcher-stable/latest.json",
+                    f"https://github.com/{PORT_REPO}/releases/latest/download/latest.json")
+DEV_MANIFESTS = (f"{FORGE}/{PORT_REPO}/releases/download/launcher-dev-{DEV_BRANCH}/latest.json",
+                 f"https://github.com/{PORT_REPO}/releases/download/launcher-dev-{DEV_BRANCH}/latest.json")
 
 FORMAT = 1
 EXPIRES = dt.timedelta(days=7)
@@ -81,6 +93,8 @@ API_RE = re.compile(r"^\d+\.\d+$")
 CONSTRAINT_RE = re.compile(r"^(>=|=)" + SEMVER + "$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 REPO_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
+OWN_REPOS = (SOURCE.removeprefix(FORGE + "/"), PORT_REPO)  # read from Forgejo
+FORGE_PAGE = 50  # Forgejo's largest page
 SETTING_KEY_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 
 MAX_ID = 64
@@ -103,6 +117,10 @@ TOO_BIG = "an archive too large to scan"
 SCANS_PER_RUN = 20  # full archive scans in one build; the rest wait for the next hour
 WORKERS = 8  # mods built at once: most of the time is waiting for GitHub
 GONE_RUNS = 3  # hourly builds a deleted or private repo's mod stays listed
+API_BUDGET = 40  # GitHub API calls a build spends on repos' releases: GitHub gives 60 an hour with no token
+API_RESERVE = 10  # calls of the hour left for the rest: attestations of new versions, the bot
+API_CACHE = "github-cache.json"  # the answers kept between builds, beside index.json
+MAX_REFS = 8 * 1024 * 1024
 AUTHOR_LISTING = "openrac-listing.json"  # listing fields the author keeps in their own repo
 AUTHOR_REVOKED = "openrac-revoked.json"  # versions the author pulled: [{versions, reason}]
 LISTING_KEYS = {"id", "description", "tags", "impact", "links", "recommends", "suggests", "aliases", "featured",
@@ -121,6 +139,10 @@ class ReleaseError(Exception):
 
 class RepoGone(Exception):
     """The repo of an external entry is deleted or private."""
+
+
+class NotRead(Exception):
+    """An external repo with no kept answer, in a build with no API calls left: read in a later one."""
 
 
 class HeadError(EntryError):
@@ -227,7 +249,7 @@ class Http:
             except urllib.error.HTTPError as e:
                 wait = self.wait_for(e.code, e.headers, attempt) if e.code in (403, 429) or e.code >= 500 else None
                 if wait is None:
-                    return Response(e.code, e.headers, b"")
+                    return Response(e.code, e.headers, e.read(2048) if e.fp else b"")
                 if wait > 900:
                     raise NetError(f"{url}: rate limited for {int(wait)} s") from None
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
@@ -274,11 +296,178 @@ class Offline(Http):
 # GitHub
 # ------------------------------------------------------------------------------------------------
 
+def why(r: Response) -> str:
+    """GitHub's reason for a refusal, short: a refused token says so."""
+    try:
+        message = str(r.json().get("message") or "")
+    except (ValueError, AttributeError):
+        message = ""
+    if not message:
+        return ""
+    if r.status == 401 or "suspended" in message.lower() or "bad credentials" in message.lower():
+        return f": {message[:120]} (the token is refused: replace GITHUB_TOKEN)"
+    return f": {message[:120]}"
+
+
+RELEASE_KEYS = ("tag_name", "draft", "prerelease", "published_at", "created_at", "body")
+ASSET_KEYS = ("name", "state", "size", "digest", "browser_download_url", "download_count")
+
+
+def slim(releases: list) -> list:
+    """The parts of GitHub's releases the index reads: what is kept between builds."""
+    out = []
+    for rel in releases:
+        item = {k: rel[k] for k in RELEASE_KEYS if k in rel}
+        item["body"] = str(item.get("body") or "")[:MAX_TEXT]
+        item["assets"] = [{k: a[k] for k in ASSET_KEYS if k in a} for a in rel.get("assets", [])]
+        out.append(item)
+    return out
+
+
+def valid_record(record) -> bool:
+    """Whether a kept answer has the shape this tool wrote, with every file on github.com."""
+    try:
+        return (isinstance(record["read"], int) and isinstance(record["releases"], list)
+                and (record["info"] is None or isinstance(record["info"]["owner"], dict))
+                and isinstance(record.get("commits", {}), dict)
+                and all(isinstance(a["name"], str) and a["browser_download_url"].startswith("https://github.com/")
+                        for rel in record["releases"] for a in rel["assets"]))
+    except (KeyError, TypeError, AttributeError):
+        return False
+
+
+def ref_state(refs: dict[str, str] | None) -> tuple[str | None, str | None]:
+    """(a hash of every tag and its commit, the default branch's commit); (None, None) when unread."""
+    if refs is None:
+        return None, None
+    tags = "\n".join(f"{name} {sha}" for name, sha in sorted(refs.items()) if name.startswith("refs/tags/"))
+    return hashlib.sha256(tags.encode()).hexdigest(), refs.get("HEAD")
+
+
 class GitHub:
+    """The repositories' releases and files: GitHub's, and Forgejo's for OpenRAC's own (OWN_REPOS)."""
+
     def __init__(self, http: Http):
         self.http = http
         self._releases: dict[str, list] = {}
         self._locks: dict[str, threading.Lock] = {}
+        self.modes: dict[str, str] = {}  # per planned repo: "fresh", "kept" or "skip" (plan)
+        self.old: dict[str, dict] = {}  # the last build's answers
+        self.new: dict[str, dict] = {}  # this build's
+
+    def refs(self, owner: str, repo: str) -> dict[str, str] | None:
+        """{ref: commit} of a GitHub repo, read the way git does (not the API, so no limit). None
+        when it cannot be read. It only says whether a repo changed: nothing in the index comes from it."""
+        url = f"https://github.com/{owner}/{repo}.git/info/refs?service=git-upload-pack"
+        try:
+            r = self.http.get(url, limit=MAX_REFS)
+        except NetError:
+            return None
+        if r.status != 200:
+            return None
+        out, body, at = {}, r.body, 0
+        while at + 4 <= len(body):
+            try:
+                size = int(body[at:at + 4], 16)
+            except ValueError:
+                return None
+            if size == 0:  # a flush line
+                at += 4
+                continue
+            if size < 4 or at + size > len(body):
+                return None
+            line = body[at + 4:at + size].split(b"\0")[0].rstrip(b"\n")
+            at += size
+            if line.startswith(b"#"):
+                continue
+            m = re.fullmatch(rb"([0-9a-f]{40}|[0-9a-f]{64}) (\S+)", line)
+            if not m:
+                return None
+            out[m.group(2).decode("utf-8", "replace")] = m.group(1).decode()
+        return out if at == len(body) and out else None
+
+    def calls_left(self) -> int | None:
+        """The API calls GitHub still gives this address in this hour, or None when it does not say.
+        Asking is free: it is not counted."""
+        try:
+            r = self.http.get("https://api.github.com/rate_limit", {"Accept": "application/vnd.github+json"})
+            left = r.json()["resources"]["core"]["remaining"] if r.status == 200 else None
+        except (NetError, ValueError, KeyError, TypeError):
+            return None
+        return left if isinstance(left, int) and not isinstance(left, bool) else None
+
+    def plan(self, repos: list[tuple[str, str]], cache, budget: int, now: float) -> None:
+        """Which external repos this build asks GitHub's API about, within BUDGET calls and what
+        GitHub has left for this hour (another run may have used it): first the ones with no kept
+        answer, then the ones whose tags changed (refs), then the longest unread. The others get
+        the last build's answers."""
+        cache = cache if isinstance(cache, dict) else {}
+        left = self.calls_left()
+        if left is not None:
+            budget = max(0, min(budget, left - API_RESERVE))
+        keys = sorted({f"{o}/{r}" for o, r in repos})
+        self.old = {k: cache[k] for k in keys if valid_record(cache.get(k))}
+        with ThreadPoolExecutor(WORKERS) as pool:
+            states = dict(zip(keys, pool.map(lambda k: ref_state(self.refs(*k.split("/", 1))), keys)))
+
+        def rank(k: str):
+            old = self.old.get(k)
+            if old is None:
+                return (0, 0, k)
+            tags, head = states[k]
+            changed = tags is None or tags != old.get("tags") or (old.get("commits") and head != old.get("head"))
+            return (1 if changed else 2, old["read"], k)
+
+        for k in sorted(keys, key=rank):
+            cost = 2 + len((self.old.get(k) or {}).get("commits") or {})
+            if cost <= budget:
+                budget -= cost
+                self.modes[k] = "fresh"
+                self.new[k] = {"read": int(now), "tags": states[k][0], "head": states[k][1], "commits": {}}
+            else:
+                self.modes[k] = "kept" if k in self.old else "skip"
+
+    def answer(self, key: str, what: str, read, commit: str | None = None):
+        """One API answer about an external repo: read now and kept for the next builds, or the
+        kept one. A repo outside the plan is always read (the bot's checks)."""
+        mode = self.modes.get(key)
+        if mode is None:
+            return read()
+        if mode == "skip":
+            raise NotRead(f"{key}: not read in this build (GitHub's hourly limit); it is next")
+        old = self.old.get(key) or {}
+        had = (old.get("commits") or {}) if commit is not None else old
+        name = commit if commit is not None else what
+        if mode == "kept" and name in had:
+            return had[name]
+        with self._locks.setdefault(key, threading.Lock()):
+            new = self.new.setdefault(key, {**old, "commits": dict(old.get("commits") or {})})
+            got = new["commits"] if commit is not None else new
+            if name not in got:
+                try:
+                    got[name] = read()
+                except NetError as err:
+                    if name not in had:
+                        if err.status in (403, 429) or "rate limited" in str(err):
+                            raise NotRead(f"{key}: GitHub's hourly limit is used up; it is read in a later build") from None
+                        raise
+                    got[name] = had[name]  # GitHub did not answer: the last answer stays
+                    new["read"] = old["read"]
+            return got[name]
+
+    def cache(self) -> dict:
+        """The answers to keep for the next build (API_CACHE)."""
+        return {k: self.new.get(k) or self.old[k] for k in sorted(self.modes) if k in self.new or k in self.old}
+
+    def repo_info(self, owner: str, repo: str) -> dict | None:
+        """{"owner": {login, id}} of a GitHub repo, or None when it is not there."""
+        def read():
+            info = self.api(f"repos/{owner}/{repo}")
+            if info is None:
+                return None
+            who = info.get("owner") or {}
+            return {"owner": {"login": who.get("login", owner), "id": who.get("id")}}
+        return self.answer(f"{owner}/{repo}", "info", read)
 
     def api(self, path: str):
         r = self.http.get("https://api.github.com/" + path.lstrip("/"),
@@ -286,25 +475,66 @@ class GitHub:
         if r.status == 404:
             return None
         if r.status != 200:
-            raise NetError(f"GitHub API {path}: HTTP {r.status}", status=r.status)
+            raise NetError(f"GitHub API {path}: HTTP {r.status}{why(r)}", status=r.status)
+        return r.json()
+
+    def forge(self, path: str):
+        """One call of Forgejo's API, with no sign-in: OpenRAC's repositories are public."""
+        r = self.http.get(f"{FORGE}/api/v1/{path.lstrip('/')}")
+        if r.status == 404:
+            return None
+        if r.status != 200:
+            raise NetError(f"Forgejo API {path}: HTTP {r.status}", status=r.status)
         return r.json()
 
     def releases(self, owner: str, repo: str) -> list:
         key = f"{owner}/{repo}"
+        own = key in OWN_REPOS
+        size = FORGE_PAGE if own else 100
+        def read() -> list:
+            out = []
+            for page in range(1, 11):
+                if own:
+                    batch = self.forge(f"repos/{key}/releases?limit={size}&page={page}") or []
+                else:
+                    batch = self.api(f"repos/{key}/releases?per_page={size}&page={page}") or []
+                out += batch
+                if len(batch) < size:
+                    break
+            return out
+
+        if not own and key in self.modes:
+            return self.answer(key, "releases", lambda: slim(read()))
         with self._locks.setdefault(key, threading.Lock()):  # mods of one repo read its releases once
             if key not in self._releases:
-                out = []
-                for page in range(1, 11):
-                    batch = self.api(f"repos/{owner}/{repo}/releases?per_page=100&page={page}") or []
-                    out += batch
-                    if len(batch) < 100:
-                        break
-                self._releases[key] = out
+                self._releases[key] = read()
             return self._releases[key]
 
+    def release(self, owner: str, repo: str, tag: str) -> dict | None:
+        """The release of TAG, or None."""
+        path = f"repos/{owner}/{repo}/releases/tags/{urllib.parse.quote(tag, safe='')}"
+        return self.forge(path) if f"{owner}/{repo}" in OWN_REPOS else self.api(path)
+
+    def last_commit(self, owner: str, repo: str, path: str) -> dict | None:
+        """The newest commit that changed PATH, or None."""
+        where = urllib.parse.quote(path)
+        if f"{owner}/{repo}" in OWN_REPOS:
+            found = self.forge(f"repos/{owner}/{repo}/commits?path={where}&limit=1&stat=false&verification=false&files=false")
+            return found[0] if found else None
+
+        def read():
+            found = self.api(f"repos/{owner}/{repo}/commits?path={where}&per_page=1")
+            c = found[0] if found else None
+            return c and {"sha": c["sha"], "commit": {"committer": {"date": c["commit"]["committer"]["date"]}}}
+        return self.answer(f"{owner}/{repo}", "commits", read, commit=path)
+
     def raw(self, owner: str, repo: str, ref: str, path: str, limit: int = MAX_TEXT * 4) -> bytes | None:
-        url = f"https://raw.githubusercontent.com/{owner}/{repo}/{urllib.parse.quote(ref, safe='')}/" + \
-            urllib.parse.quote(path.lstrip("/"))
+        if f"{owner}/{repo}" in OWN_REPOS:
+            at = "" if ref == "HEAD" else f"?ref={urllib.parse.quote(ref, safe='')}"
+            url = f"{FORGE}/api/v1/repos/{owner}/{repo}/raw/{urllib.parse.quote(path.lstrip('/'))}{at}"
+        else:
+            url = f"https://raw.githubusercontent.com/{owner}/{repo}/{urllib.parse.quote(ref, safe='')}/" + \
+                urllib.parse.quote(path.lstrip("/"))
         r = self.http.get(url, limit=limit)
         if r.status == 404:
             return None
@@ -501,7 +731,9 @@ def load_entries(root: Path, extra: Path | None = None) -> tuple[list[dict], lis
             mid = check_id(d.get("id"), where)
             if f.stem != mid:
                 raise EntryError(f"{where}: the file is named {f.stem}.json but its id is {mid!r}")
-            if not REPO_RE.match(d.get("repo") or ""):
+            if d.get("repo") == OLD_SOURCE:
+                d["repo"] = SOURCE
+            if d.get("repo") != SOURCE and not REPO_RE.match(d.get("repo") or ""):
                 raise EntryError(f"{where}: repo must be https://github.com/<owner>/<repo>")
             path = d.get("path", "")
             if not isinstance(path, str) or path.startswith("/") or ".." in path.split("/"):
@@ -630,8 +862,8 @@ def parse_sums(text: bytes) -> dict[str, str]:
 
 
 def owner_repo(url: str) -> tuple[str, str]:
-    m = REPO_RE.match(url)
-    return m.group(1), m.group(2)
+    owner, repo = url.rsplit("/", 2)[1:]
+    return owner, repo
 
 
 def join(path: str, name: str) -> str:
@@ -784,7 +1016,7 @@ def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool,
         a = assets.get(name)
         if a is None:
             continue
-        # GitHub's hash of the upload; older uploads have none, and need a SHA256SUMS line.
+        # GitHub's hash of the upload; older uploads and Forgejo's have none, and need a SHA256SUMS line.
         digest = (a.get("digest") or "").lower().removeprefix("sha256:")
         digest = digest if HEX64.match(digest) else None
         listed = sums.get(name)
@@ -1029,10 +1261,10 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
                                      lists) if lists else None
         return build_pack(entry), pack_downloads(gh, mid, prev)
     if entry["local"] is None and lists is not None:
-        info = gh.api(f"repos/{owner}/{repo}")
+        info = gh.repo_info(owner, repo)
         if info is None:
             raise RepoGone(f"{entry['where']}: {entry['repo']} is not found (deleted or private)")
-        entry["owner"] = {"login": (info.get("owner") or {}).get("login", owner), "id": (info.get("owner") or {}).get("id")}
+        entry["owner"] = dict(info["owner"])
         author_files(entry, gh, log)
     if lists is not None:
         entry["trust"] = trust.label(mid, entry["local"] is not None or entry["repo"] == SOURCE, entry.get("owner"), lists)
@@ -1086,6 +1318,9 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
             continue
         old = prev_versions.get(tag)
         kinds[tag] = info["type"]
+        if old and entry["repo"] == SOURCE:
+            # The date first listed stays: a release copied from GitHub to Forgejo has the copy's date.
+            v["released"] = old["released"]
         if old and entry["local"] is None and (old.get("platforms"), old.get("maps")) != (v["platforms"], v.get("maps")):
             # External archives swapped after they were indexed: keep the hashes first seen.
             log(f"{mid}: {tag}'s archives changed after they were indexed; kept the first ones")
@@ -1105,9 +1340,8 @@ def build_mod(entry: dict, gh: GitHub, prev: dict | None, log, hold: dict | None
             continue
         versions.append(v)
     if not versions and head_f["type"] == "script":
-        commits = gh.api(f"repos/{owner}/{repo}/commits?path={urllib.parse.quote(entry['path'])}&per_page=1") or []
-        if commits:
-            c = commits[0]
+        c = gh.last_commit(owner, repo, entry["path"])
+        if c:
             kinds[c["sha"]] = "script"
             versions.append({
                 "version": head_f["version"], "api": head_f["api"], "games": head_f["games"],
@@ -1387,11 +1621,14 @@ def parse_api(header: str) -> str:
 def read_ports(http: Http, gh: GitHub, prev: dict | None, log) -> dict:
     owner, repo = PORT_REPO.split("/")
     out = {}
-    for channel, manifest_url in (("stable", STABLE_MANIFEST), ("dev", DEV_MANIFEST)):
+    for channel, manifest_urls in (("stable", STABLE_MANIFESTS), ("dev", DEV_MANIFESTS)):
         try:
-            r = http.get(manifest_url, limit=4 * 1024 * 1024)
-            if r.status != 200:
-                raise NetError(f"{manifest_url}: HTTP {r.status}")
+            for manifest_url in manifest_urls:
+                r = http.get(manifest_url, limit=4 * 1024 * 1024)
+                if r.status == 200:
+                    break
+            else:
+                raise NetError(f"{manifest_urls[0]}: HTTP {r.status}")
             launcher = str(r.json()["version"]).removeprefix("launcher-v").removeprefix("v")
             ref = f"launcher-v{launcher}" if channel == "stable" else DEV_BRANCH
             header = gh.raw(owner, repo, ref, PORT_HEADER, limit=1024 * 1024)
@@ -1421,6 +1658,30 @@ def update_stats(stats: dict | None, totals: dict[str, int], now: dt.datetime) -
     for mid, total in totals.items():
         growth[mid] = max(0, total - int(days[base_day].get(mid, 0))) if base_day else 0
     return {"format": 1, "days": days}, growth
+
+
+def carried_downloads(stats: dict | None, gh: GitHub) -> tuple[dict[str, int], dict[str, int]]:
+    """The downloads this repository's releases no longer count, by mod id, and each release's count
+    now, by tag. CI deletes a mod's releases but the two newest: stats.json keeps each release's
+    last count ("releases") and adds it to the mod's "carried" once the release is gone, so a total
+    never goes down. "carried" also holds what GitHub counted before the files moved to Forgejo."""
+    old = stats if isinstance(stats, dict) else {}
+    carried = {mid: int(n) for mid, n in (old.get("carried") or {}).items()}
+    before = {tag: int(n) for tag, n in (old.get("releases") or {}).items()}
+    try:
+        found = gh.releases(*owner_repo(SOURCE))
+    except NetError:
+        return carried, before
+    now = {}
+    for rel in found:
+        tag = rel.get("tag_name", "")
+        if not rel.get("draft") and re.match(rf"^.+-v{SEMVER}$", tag):
+            now[tag] = sum(int(a.get("download_count", 0)) for a in rel.get("assets", []) if a["name"] != "SHA256SUMS")
+    for tag, count in before.items():
+        if tag not in now:
+            mid = re.sub(rf"-v{SEMVER}$", "", tag)
+            carried[mid] = carried.get(mid, 0) + count
+    return carried, now
 
 
 def load_map(path: Path, kind) -> dict:
@@ -1745,6 +2006,10 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
                 if x == e["id"]:
                     errors.append(f"{e['where']}: {key} itself")
     mods, totals, by_id = {}, {}, {e["id"]: e for e in entries}
+    old_stats = previous(http, "stats.json")
+    carried, release_counts = carried_downloads(old_stats, gh)
+    outside = [owner_repo(e["repo"]) for e in entries if e["local"] is None and e["repo"] != SOURCE]
+    gh.plan([x for x in outside if "/".join(x) not in OWN_REPOS], previous(http, API_CACHE), API_BUDGET, now)
 
     def one(e: dict):
         """build_mod in a worker: its warnings are kept and logged in the entries' order."""
@@ -1775,6 +2040,14 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
             else:
                 log(f"{err}; not listed")
             continue
+        except NotRead as err:
+            old = prev_mods.get(e["id"])
+            # A new mod is never passed unread: --check fails, and is run again later.
+            (errors.append if check and not old else log)(f"{e['where']}: {err}" + ("; kept its last listing" if old else ""))
+            if old:
+                mods[e["id"]] = kept(old)
+                totals[e["id"]] = int(old.get("downloads", 0))
+            continue
         except HeadError as err:
             old = prev_mods.get(e["id"])
             if check or not old:
@@ -1791,6 +2064,8 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
             errors.append(f"{e['where']}: {err}")
             continue
         revoked += e.get("author_revoked", [])
+        if e["repo"] == SOURCE:
+            downloads += carried.get(e["id"], 0)
         totals[e["id"]] = downloads
         if mod is not None:
             mod["downloads"] = downloads
@@ -1817,7 +2092,8 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
                 log(f"{mod['id']}: {key} {', '.join(gone)} dropped (not listed)")
             mod[key] = [x for x in mod[key] if x in mods]
     when = dt.datetime.fromtimestamp(int(now), dt.timezone.utc)
-    stats, growth = update_stats(previous(http, "stats.json"), totals, when)
+    stats, growth = update_stats(old_stats, totals, when)
+    stats.update(carried=dict(sorted(carried.items())), releases=dict(sorted(release_counts.items())))
     for mid, mod in mods.items():
         mod["downloads7d"] = growth.get(mid, 0)
     revoked = sorted(revoked, key=lambda r: r["id"])
@@ -1907,6 +2183,7 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
             write_json(out / "community.json", community_index)
         write_json(out / "maps.json", maps_index)
         write_json(out / "stats.json", stats)
+        write_json(out / API_CACHE, gh.cache())
         write_json(out / "review.json", hold["review"] if policy["review"] == "approve" else [])
         write_json(out / "held.json", {"held": held_items, "cache": hold["cache"], "policy": policy})
         if picks_file:
@@ -1922,7 +2199,7 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
         write_json(out / "media-src" / "cache.json", previous(http, "media-cache.json") or {})
         existing = []
         try:
-            rel = gh.api(f"repos/{SOURCE.removeprefix('https://github.com/')}/releases/tags/{INDEX_TAG}")
+            rel = gh.release(*owner_repo(SOURCE), INDEX_TAG)
             existing = sorted(a["name"] for a in (rel or {}).get("assets", []))
         except NetError:
             pass

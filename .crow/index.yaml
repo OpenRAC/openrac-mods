@@ -1,6 +1,6 @@
 # The mod index: built from master's mods and index/ (tools/build_index.py), its pictures made
 # with no network (tools/media.py), signed with minisign and published on the `index`
-# pre-release on GitHub (tools/publish_index.py), then the review and held issues on Forgejo and
+# pre-release on Forgejo (tools/publish_index.py), then the review and held issues on Forgejo and
 # the GitHub Discussions. A failure keeps the last good index live and opens or adds to the
 # index-broken issue. Every hour (cron "hourly"), after each push to master, after a release, and on
 # a manual run with INDEX=true. Always from master's newest commit.
@@ -12,10 +12,6 @@ when:
     cron: hourly
   - event: push
     branch: master
-  # A tag CI pushed itself belongs to the release that pushed it: nothing to do.
-  - event: tag
-    ref: refs/tags/*-v*
-    evaluate: 'CI_PIPELINE_AUTHOR != "openrac-ci"'
   - event: manual
     evaluate: '(INDEX ?? "false") == "true" || ((RELEASE ?? "") != "" && (DRY_RUN ?? "false") != "true")'
 
@@ -45,8 +41,6 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      GITHUB_READ_TOKEN:
-        from_secret: github_read_token
     commands:
       - bash .crow/scripts/ci.sh index-build
   - name: media
@@ -60,10 +54,8 @@ steps:
         from_secret: mod_index_minisign_key
       MINISIGN_PASSWORD:
         from_secret: mod_index_minisign_password
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
     commands:
       - bash .crow/scripts/ci.sh index-publish
   - name: issues
@@ -71,12 +63,6 @@ steps:
     environment:
       FORGEJO_REPO_TOKEN:
         from_secret: forgejo_repo_token
-      GITHUB_READ_TOKEN:
-        from_secret: github_read_token
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
     commands:
       - bash .crow/scripts/ci.sh index-issues
   - name: discussions
@@ -94,10 +80,8 @@ steps:
   - name: fixed
     image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     environment:
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
     commands:
       - bash .crow/scripts/ci.sh index-fixed
   - name: broken
@@ -105,9 +89,7 @@ steps:
     when:
       - status: [failure]
     environment:
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
     commands:
       - bash .crow/scripts/ci.sh index-broken
