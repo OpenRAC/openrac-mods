@@ -116,6 +116,19 @@ def live(name: str) -> bytes | None:
         raise
 
 
+def details_live(index: bytes | None) -> dict[str, str]:
+    """{details file: its SHA-256} as the live lists name them. index.json is uploaded last, so a
+    file it names was uploaded whole."""
+    found = {}
+    for data in (index, live("community.json"), live("maps.json")):
+        try:
+            mods = json.loads(data)["mods"] if data else []
+            found.update({m["details"]["asset"]: m["details"]["sha256"] for m in mods if m.get("details")})
+        except (ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -138,14 +151,17 @@ def main(argv: list[str]) -> int:
             return
         forge.put(release, path, live=True)
 
-    # Pictures and a pack's own files are named by their hash: each is uploaded once.
+    # Pictures and a pack's own files are named by their hash: each is uploaded once, in one call.
     for folder in ("media", "packs"):
         for path in sorted((out / folder).glob("*")) if (out / folder).is_dir() else []:
             if path.is_file() and path.name not in have:
-                put(path)
-    # The details (index.json names them by hash) and the bot's files, then the lists, index.json last.
+                forge.add(release, path)
+    # The details, then the bot's files, then the lists, index.json last. The live lists name each
+    # details file by its hash: one they name with our hash is there already, and is not read again.
+    same = details_live(now)
     for path in sorted((out / "details").glob("*.json")) if (out / "details").is_dir() else []:
-        put(path)
+        if path.name not in have or same.get(path.name) != forge.sha256(path):
+            put(path)
     for name in ("held.json", "picks.json", "community.json", "community.json.minisig", "maps.json",
                  "maps.json.minisig", "stats.json", "github-cache.json", "media-cache.json", "index.json", "index.json.minisig"):
         if (out / name).is_file():

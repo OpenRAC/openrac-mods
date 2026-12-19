@@ -178,6 +178,16 @@ def put(release, path, name=None, live=False):
     print(f"{release['tag_name']}: {name}")
 
 
+def add(release, path):
+    """Uploads a file that is not on the release yet, in one call: for files named by their hash,
+    which are never replaced."""
+    size = path.stat().st_size
+    with path.open("rb") as stream:
+        call("POST", f"{repo('releases', release['id'], 'assets')}?{urllib.parse.urlencode({'name': path.name})}",
+             data=stream, headers={"Content-Type": "application/octet-stream", "Content-Length": str(size)})
+    print(f"{release['tag_name']}: {path.name}")
+
+
 def read(asset):
     """A file's bytes."""
     return call("GET", asset["browser_download_url"], raw=True)

@@ -806,7 +806,7 @@ class KeptAnswers(unittest.TestCase):
         self.assertNotIn("ext-hud", [m["id"] for m in index["mods"]])
         self.assertTrue(any("hourly limit is used up" in w for w in warnings), warnings)
         _, errors, _ = self.fx.build(check=True)
-        self.assertTrue(any("hourly limit is used up" in e for e in errors), errors)
+        self.assertEqual(errors, [])
         self.fx.route(b.MEDIA_BASE + "index.json", good)
         index, errors, _ = self.fx.build()
         self.assertEqual(errors, [])
@@ -817,14 +817,33 @@ class KeptAnswers(unittest.TestCase):
         record = cache["someone/ext-hud"]
         record["releases"][0]["assets"][0]["browser_download_url"] = "https://example.com/x.zip"
         self.assertFalse(b.valid_record(record))
-        for bad in (None, [], {}, {"read": "1", "releases": [], "info": None}, {"read": 1, "releases": {}, "info": None},
-                    {"read": 1, "releases": [], "info": {"owner": 3}}):
+        for bad in (None, [], {}, {"read": "1", "releases": [], "info": None},
+                    {"read": 1, "releases": {}, "info": {"owner": {}}}, {"read": 1, "releases": [], "info": {"owner": 3}}):
             self.assertFalse(b.valid_record(bad), bad)
         self.assertTrue(b.valid_record({"read": 1, "releases": [], "info": None}))
 
+    def test_a_gone_repo_is_remembered_and_costs_one_call(self):
+        self.refs()
+        self.fx.routes[self.API] = {"status": 404}
+        (self.fx.dir / "routes.json").write_text(json.dumps(self.fx.routes))
+        index, errors, warnings = self.fx.build(out=self.out)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("is not found" in w for w in warnings), warnings)
+        cache = json.loads((self.out / b.API_CACHE).read_text())
+        self.assertIsNone(cache["someone/ext-hud"]["info"])
+        self.assertTrue(b.valid_record(cache["someone/ext-hud"]))
+        gh = b.GitHub(b.Offline(self.fx.dir))
+        gh.refs = lambda o, r: None
+        gh.plan([("someone", "ext-hud"), ("a", "new")], cache, 2, NOW)
+        self.assertEqual(gh.modes, {"a/new": "fresh", "someone/ext-hud": "kept"})
+        gh.plan([("someone", "ext-hud")], cache, 1, NOW)
+        self.assertEqual(gh.modes["someone/ext-hud"], "fresh")
+        _, errors, _ = self.fx.build(check=True)
+        self.assertEqual(errors, [])
+
     def test_changed_tags_are_read_first(self):
         http = b.Offline(self.fx.dir)
-        kept = {"read": 5, "releases": [], "info": None, "head": "a" * 40}
+        kept = {"read": 5, "releases": [], "info": {"owner": {"login": "x", "id": 1}}, "head": "a" * 40}
         states = {"a/same": {"HEAD": "a" * 40, "refs/tags/v1.0.0": "1" * 40},
                   "b/moved": {"HEAD": "a" * 40, "refs/tags/v1.0.0": "2" * 40},
                   "c/unread": None, "d/new": {"HEAD": "a" * 40}}
@@ -843,9 +862,10 @@ class KeptAnswers(unittest.TestCase):
         gh = b.GitHub(b.Offline(self.fx.dir))
         state = {"HEAD": "b" * 40}
         gh.refs = lambda o, r: state
-        old = {"read": 9, "releases": [], "info": None, "head": "a" * 40, "tags": b.ref_state(state)[0],
+        who = {"owner": {"login": "x", "id": 1}}
+        old = {"read": 9, "releases": [], "info": who, "head": "a" * 40, "tags": b.ref_state(state)[0],
                "commits": {"mod": {"sha": "a" * 40, "commit": {"committer": {"date": "2026-01-01T00:00:00Z"}}}}}
-        new = {"read": 1, "releases": [], "info": None, "head": "c" * 40, "tags": b.ref_state(state)[0]}
+        new = {"read": 1, "releases": [], "info": who, "head": "c" * 40, "tags": b.ref_state(state)[0]}
         gh.plan([("x", "script"), ("y", "other")], {"x/script": old, "y/other": new}, 3, NOW)
         self.assertEqual(gh.modes, {"x/script": "fresh", "y/other": "kept"})
 
@@ -1028,6 +1048,17 @@ class Workflow(unittest.TestCase):
                 if secrets and batch_workflow:
                     self.assertIn("when:", block, (name, block.split()[0]))
                     self.assertNotIn("queue/master", block, (name, block.split()[0]))
+
+    def test_no_empty_key(self):
+        # Crow refuses a key with nothing under it ("Expected object, got null").
+        for name, text in self.workflows().items():
+            lines = text.splitlines() + [""]
+            for i, line in enumerate(lines[:-1]):
+                if re.fullmatch(r"\s*[A-Za-z_]+:", line):
+                    here = len(line) - len(line.lstrip())
+                    after = next((x for x in lines[i + 1:] if x.strip() and not x.lstrip().startswith("#")), "")
+                    self.assertGreater(len(after) - len(after.lstrip()) + (2 if after.lstrip().startswith("- ") else 0), here,
+                                       (name, i + 1, line))
 
     def test_every_job_exists(self):
         script = (ROOT / ".crow" / "scripts" / "ci.sh").read_text()

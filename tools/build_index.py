@@ -327,8 +327,10 @@ def slim(releases: list) -> list:
 def valid_record(record) -> bool:
     """Whether a kept answer has the shape this tool wrote, with every file on github.com."""
     try:
+        if record["info"] is None:  # the repo is gone: nothing else was asked
+            return isinstance(record["read"], int)
         return (isinstance(record["read"], int) and isinstance(record["releases"], list)
-                and (record["info"] is None or isinstance(record["info"]["owner"], dict))
+                and isinstance(record["info"]["owner"], dict)
                 and isinstance(record.get("commits", {}), dict)
                 and all(isinstance(a["name"], str) and a["browser_download_url"].startswith("https://github.com/")
                         for rel in record["releases"] for a in rel["assets"]))
@@ -415,11 +417,14 @@ class GitHub:
             if old is None:
                 return (0, 0, k)
             tags, head = states[k]
+            if tags is None and old["info"] is None:  # gone, and still not readable: no hurry
+                return (2, old["read"], k)
             changed = tags is None or tags != old.get("tags") or (old.get("commits") and head != old.get("head"))
             return (1 if changed else 2, old["read"], k)
 
         for k in sorted(keys, key=rank):
-            cost = 2 + len((self.old.get(k) or {}).get("commits") or {})
+            old = self.old.get(k) or {}
+            cost = 1 if old and old["info"] is None else 2 + len(old.get("commits") or {})
             if cost <= budget:
                 budget -= cost
                 self.modes[k] = "fresh"
@@ -2042,8 +2047,8 @@ def build(root: Path, http: Http, now: float, out: Path | None, check: bool, ext
             continue
         except NotRead as err:
             old = prev_mods.get(e["id"])
-            # A new mod is never passed unread: --check fails, and is run again later.
-            (errors.append if check and not old else log)(f"{e['where']}: {err}" + ("; kept its last listing" if old else ""))
+            # Not an error, in --check too: nothing is listed before a build has read it.
+            log(f"{e['where']}: {err}" + ("; kept its last listing" if old else ""))
             if old:
                 mods[e["id"]] = kept(old)
                 totals[e["id"]] = int(old.get("downloads", 0))
