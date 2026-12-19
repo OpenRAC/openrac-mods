@@ -592,7 +592,8 @@ class Bot:
         """The checklist line that USER speaks for OWNER/REPO. Unknown: a maintainer confirms it."""
         perm = self.permission(owner, repo, user)
         if perm == "unknown":
-            why = f"{owner}/{repo} has no {FORGEJO_PROOF}" if ON_FORGE else f"Can't check that you can push to {owner}/{repo}"
+            why = (f"{owner}/{repo} has no {FORGEJO_PROOF}" if ON_FORGE
+                   else f"Can't check that you can push to {owner}/{repo}")
             self.item(True, f"{why}: a maintainer confirms it")
             self.confirm = f"Maintainer: confirm that @{user} can speak for {owner}/{repo} before merging."
             return True
@@ -737,7 +738,8 @@ def check(event: dict, root: Path, http: b.Http, now: float, out: Path, vips=Non
     result.update({"skip": False, "form": form_name, "id": mid, "ok": bot.ok and bool(bot.changed or bot.deleted),
                    "items": bot.items, "media": bot.media_rows, "title": meta.get("title", mid),
                    "branch": meta.get("branch") or f"listing/{mid}", "changed": bot.changed,
-                   "deleted": bot.deleted, "confirm": meta.get("confirm") or bot.confirm, "auto": bool(meta.get("auto")),
+                   "deleted": bot.deleted, "confirm": meta.get("confirm") or bot.confirm,
+                   "auto": bool(meta.get("auto")),
                    "unchanged": bot.ok and bool(bot.items) and not bot.changed and not bot.deleted})
     for rel in bot.changed:
         dst = out / "files" / rel
