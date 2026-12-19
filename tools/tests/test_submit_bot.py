@@ -342,6 +342,63 @@ class Submit(Base):
         self.assertIn("| shot1.png | 4.1 MB | 182 KB | 96% | GPS removed |", text)
 
 
+class OnForgejo(Base):
+    """Issues on Forgejo: a Forgejo login is not a GitHub one, so the repository names its accounts."""
+    PROOF = "https://raw.githubusercontent.com/someone/ext-hud/HEAD/.openrac/forgejo"
+
+    def setUp(self):
+        super().setUp()
+        (self.fx.repo / "index" / "ext-hud.json").unlink()
+        self.fx.edit("lock-strafe/listing.json", lambda d: d.update(suggests=[]))
+        self.fields = {"kind": "Mod", "repo": EXT, "mods": "ext-hud", "description": "A HUD.", "tags": "ui",
+                       "impact": "cosmetic", "ai": "No", "screenshots": f"![s]({SHOT}) | The HUD", "rules": True}
+        patch = mock.patch.object(bot, "ON_FORGE", True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.run_cmd = FakeRun({"issue list": "[]"})
+        patch = mock.patch.object(bot, "run_cmd", self.run_cmd)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_same_name_without_the_file_waits_for_a_maintainer(self):
+        r = self.check(event(self.fields))  # "someone" owns someone/ext-hud on GitHub
+        self.assertEqual(self.failed(r), [])
+        self.assertIn("Maintainer: confirm that @someone can speak for someone/ext-hud", r["confirm"])
+        self.assertFalse(r["auto"])
+
+    def test_named_in_the_file(self):
+        self.fx.raw(self.PROOF, "# who may speak for this repo\n@Ann\n")
+        r = self.check(event(self.fields, user="ann"))
+        self.assertEqual(self.failed(r), [])
+        self.assertEqual(r["confirm"], "")
+        self.assertTrue(any(i["text"] == "someone/ext-hud names you in .openrac/forgejo" for i in r["items"]))
+
+    def test_not_named_in_the_file(self):
+        self.fx.raw(self.PROOF, "ann\n")
+        r = self.check(event(self.fields, user="someone"))
+        self.assertEqual(self.failed(r), ["someone/ext-hud names you in .openrac/forgejo"])
+
+    def test_removal_by_a_named_account_merges_by_itself(self):
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        self.fx.raw(self.PROOF, "ann\n")
+        r = self.check(event({"mod": "ext-hud", "reason": "x"}, user="ann", form="mod-removal"))
+        self.assertTrue(r["ok"], self.failed(r))
+        self.assertTrue(r["auto"])
+
+    def test_removal_without_the_file_waits_for_a_maintainer(self):
+        shutil.copy(HERE / "fixtures/github/repo/index/ext-hud.json", self.fx.repo / "index/ext-hud.json")
+        r = self.check(event({"mod": "ext-hud", "reason": "x"}, user="someone", form="mod-removal"))
+        self.assertTrue(r["ok"], self.failed(r))
+        self.assertFalse(r["auto"])
+        self.assertIn("Maintainer: confirm", r["confirm"])
+
+    def test_forgejo_pictures(self):
+        uuid = "0f1e2d3c-aaaa-bbbb-cccc-1234567890ab"
+        self.assertEqual(bot.pictures(f"![s](/attachments/{uuid}) | HUD"),
+                         ([(f"https://git.openrac.dev/attachments/{uuid}", "HUD")], []))
+        self.assertEqual(bot.pictures(f"![s](https://git.openrac.dev/attachments/{uuid})")[1], [])
+
+
 class Pack(Base):
     def test_pack(self):
         r = self.check(event({"kind": "Modpack", "name": "Night pack", "mods": "lock-strafe@>=1.1.0, button-swap",

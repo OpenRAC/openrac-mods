@@ -73,10 +73,6 @@ steps:
         from_secret: forgejo_repo_token
       GITHUB_READ_TOKEN:
         from_secret: github_read_token
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
     commands:
       - bash .crow/scripts/ci.sh index-issues
   - name: discussions
@@ -94,10 +90,8 @@ steps:
   - name: fixed
     image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     environment:
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
     commands:
       - bash .crow/scripts/ci.sh index-fixed
   - name: broken
@@ -105,9 +99,7 @@ steps:
     when:
       - status: [failure]
     environment:
-      GITHUB_APP_ID:
-        from_secret: github_app_id
-      GITHUB_APP_KEY:
-        from_secret: github_app_key
+      FORGEJO_REPO_TOKEN:
+        from_secret: forgejo_repo_token
     commands:
       - bash .crow/scripts/ci.sh index-broken

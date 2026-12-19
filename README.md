@@ -5,7 +5,7 @@
 >
 > - **This GitHub repository** stays up to date, but it is a read-only mirror
 > - **Pull requests:** [sign in](https://git.openrac.dev/user/login) with your Discord or GitHub account
-> - **Mod submissions** stay on [GitHub Issues](https://github.com/OpenRAC/openrac-mods/issues/new/choose)
+> - **Mod submissions** are on [Forgejo issues](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new/choose)
 > - **Downloads** stay on [GitHub Releases](https://github.com/OpenRAC/openrac-mods/releases)
 
 Mods for [OpenRAC](https://github.com/OpenRAC/OpenRAC)'s native PC port of
@@ -196,12 +196,13 @@ by Crow CI ([`.crow/index.yaml`](.crow/index.yaml)) and signed.
   updated, never over a value the player chose. A change of mods or settings is
   a new pack version.
 
-- **Without git**: the [Submit a mod](https://github.com/OpenRAC/openrac-mods/issues/new?template=submit-mod.yml)
-  issue form. A bot checks it, takes the pictures you add, and opens the pull
-  request on git.openrac.dev, within the hour. *Remove my mod* works the same
-  way. You need write access to the mod's repository. If you own the repository
-  (your own account, not an organization), the pull request merges by itself
-  once its checks pass; otherwise a maintainer decides. At most 3 open
+- **Without git**: the [Submit a mod](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new?template=.github%2fISSUE_TEMPLATE%2fsubmit-mod.yml)
+  issue form on git.openrac.dev. A bot checks it, takes the pictures you add,
+  and opens the pull request, within the hour. *Remove my mod* works the same
+  way. To show the bot that your Forgejo account speaks for the mod's GitHub
+  repository, add a file `.openrac/forgejo` there with your Forgejo login on
+  one line. With it, the pull request merges by itself once its checks pass.
+  Without it, a maintainer checks and decides. At most 3 open
   submissions per account;
   ids and names with "OpenRAC" are only for the mods of this repository.
 - **Your listing lives in your repo**: `openrac-listing.json` next to your

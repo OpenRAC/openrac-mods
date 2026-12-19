@@ -227,7 +227,7 @@ class Http:
             except urllib.error.HTTPError as e:
                 wait = self.wait_for(e.code, e.headers, attempt) if e.code in (403, 429) or e.code >= 500 else None
                 if wait is None:
-                    return Response(e.code, e.headers, b"")
+                    return Response(e.code, e.headers, e.read(2048) if e.fp else b"")
                 if wait > 900:
                     raise NetError(f"{url}: rate limited for {int(wait)} s") from None
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
@@ -274,6 +274,19 @@ class Offline(Http):
 # GitHub
 # ------------------------------------------------------------------------------------------------
 
+def why(r: Response) -> str:
+    """GitHub's reason for a refusal, short: a refused token says so (the secret github_read_token)."""
+    try:
+        message = str(r.json().get("message") or "")
+    except (ValueError, AttributeError):
+        message = ""
+    if not message:
+        return ""
+    if r.status == 401 or "suspended" in message.lower() or "bad credentials" in message.lower():
+        return f": {message[:120]} (the token is refused: replace GITHUB_TOKEN, the secret github_read_token)"
+    return f": {message[:120]}"
+
+
 class GitHub:
     def __init__(self, http: Http):
         self.http = http
@@ -286,7 +299,7 @@ class GitHub:
         if r.status == 404:
             return None
         if r.status != 200:
-            raise NetError(f"GitHub API {path}: HTTP {r.status}", status=r.status)
+            raise NetError(f"GitHub API {path}: HTTP {r.status}{why(r)}", status=r.status)
         return r.json()
 
     def releases(self, owner: str, repo: str) -> list:

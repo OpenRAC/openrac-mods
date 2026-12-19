@@ -101,9 +101,9 @@ The tag `index` must stay on Forgejo: the push mirror deletes GitHub tags that F
 
 ## The listing bot
 
-Issues stay on GitHub; the code and its pull requests are on Forgejo. Crow has no issue event, so
-`bot` runs every hour and on a manual run. It reads the open issues on GitHub
-(`tools/forge_issues.py`) and hands each to `tools/submit_bot.py`:
+Issues, code and pull requests are on Forgejo. Crow has no issue event, so `bot` runs every hour
+and on a manual run. It reads the open issues (`tools/forge_issues.py`) and hands each to
+`tools/submit_bot.py`:
 
 - a form (by its label or its title, `Submit:`, `Remove:`, `Revoke:`): checks it, opens the pull
   request, writes the checklist comment;
@@ -114,25 +114,32 @@ An issue is answered once. The bot's checklist comment keeps a hidden key of wha
 Editing the form, or labelling it again, makes the bot answer it again. `ISSUE=<number>` answers
 one issue at once. Issues the old GitHub workflow answered count as answered: no duplicates.
 
-The pull request's body starts `From GH-<issue>`. Forgejo can't close a GitHub issue, so each run
+The pull request's body starts `From #<issue>` (`From GH-<issue>` before the issues moved). Each run
 looks at the bot's closed pull requests. The checklist comment gets a status line: done (merged,
 and the issue is closed) or not added (closed without merge, and why). Once per pull request.
 The bot's pull requests moved from GitHub (poster Ghost, body `From #<issue>`) count too. When
 their form is edited, the bot pushes to the same `listing/<id>` branch, so the open pull request
 gets the change; no second one is opened.
 
-On GitHub, the bot is OpenRAC's GitHub App (`openrac-bot[bot]`, the App's logo); on Forgejo it is
-the user `openrac-ci`. Maintainers for labels are those with admin or maintain rights on
-`OpenRAC/openrac-mods` on GitHub. A submission merges by itself when its GitHub author owns the
-mod's repository (policy `selfMerge`).
+The bot is the Forgejo user `openrac-ci`. Maintainers for labels are those with owner or admin
+rights on `OpenRAC/openrac-mods` on Forgejo.
+
+A Forgejo account is not a GitHub account. So a mod's GitHub repository names the Forgejo logins
+that speak for it, one per line, in `.openrac/forgejo` (only someone who can push there can add
+it). Named: the bot treats the author as the repository's owner, and the pull request merges by
+itself (policy `selfMerge`). Not named, or no file: a maintainer confirms before merging; the pull
+request body says so.
+
+Issues moved from GitHub are Forgejo's Ghost's. The bot's old comments there still count as its
+own, and their forms are not answered again.
 
 ## Set-up
 
 ### Forgejo
 
-- External issue tracker: `https://github.com/OpenRAC/openrac-mods/issues`, format
-  `https://github.com/{user}/{repo}/issues/{index}`, regular expression `GH-(\d+)`. Then
-  `GH-12` in a pull request links GitHub's issue 12.
+- Issues on (the repository's own tracker). The issue forms are read from `.github/ISSUE_TEMPLATE`.
+- The `CI` team (`openrac-ci`) needs Issues: write. To read who is a maintainer, `openrac-ci` needs
+  admin rights on the repository: Forgejo shows other users' rights only to admins.
 - The push mirror to GitHub with "sync when commits are pushed".
 - `master` protected: push allowed for `openrac-ci`, required status `queue`, apply to
   administrators. "Allow manual merge" on (the queue squashes each pull request and marks it
@@ -154,7 +161,7 @@ gets no token and fetches nothing: the clone holds what it needs.
 | Secret | Events | Used by |
 |---|---|---|
 | `forgejo_repo_token` (organization) | push, tag, cron, manual | releases (also the builds' release step), `index`, `bot`: the `openrac-ci` bot's token (repository and issue read and write, user read) |
-| `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`, `bot`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents, Issues and Discussions read and write |
+| `github_app_id`, `github_app_key` | push, tag, cron, manual | releases, `index`: OpenRAC's GitHub App, installed on `OpenRAC/openrac-mods` with Contents and Discussions read and write |
 | `github_read_token` | push, tag, cron, manual | `tools`, `index`, `bot`: a GitHub token with no rights: a classic token with no scope ticked and no expiry, or a fine-grained one with "Public repositories (read-only)". It lifts the API limit. It may reach a batch's code, so give it nothing else |
 | `mod_index_minisign_key`, `mod_index_minisign_password` | push, tag, cron, manual | `index`: the minisign secret key file's text and its password |
 

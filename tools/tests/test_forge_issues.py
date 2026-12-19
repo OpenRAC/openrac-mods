@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (c) 2026 the OpenRAC contributors
-"""forge_issues.py and forge_gh.py: issues on GitHub, pull requests on Forgejo."""
+"""forge_issues.py and forge_gh.py: issues and pull requests on Forgejo, Discussions on GitHub."""
 
 import sys
 import unittest
@@ -29,7 +29,7 @@ class RelinkTest(unittest.TestCase):
                "body": "✅ Ready: https://github.com/OpenRAC/openrac-mods/pull/456. A maintainer reviews it."}
         other = {"id": 8, "user": {"login": "someone"}, "body": "https://github.com/OpenRAC/openrac-mods/pull/456"}
         calls = []
-        with mock.patch.object(forge_gh, "github", lambda *a, **k: calls.append((a, k))), \
+        with mock.patch.object(forge_gh, "forgejo", lambda *a, **k: calls.append((a, k))), \
                 mock.patch.object(forge_issues, "comments", lambda n: [old, other]):
             forge_issues.relink(455, BOT, "https://git.openrac.dev/OpenRAC/openrac-mods/pulls/456")
         self.assertEqual(len(calls), 1)
@@ -65,7 +65,7 @@ class MergedTest(unittest.TestCase):
             return {}
 
         with mock.patch.object(forge_issues.forge, "request", forgejo), \
-                mock.patch.object(forge_gh, "github", github), \
+                mock.patch.object(forge_gh, "forgejo", github), \
                 mock.patch.object(forge_issues, "comments", lambda n: list(comments)):
             forge_issues.merged(BOT)
         return [c for c in calls if c[0] != "GET"]
@@ -76,8 +76,7 @@ class MergedTest(unittest.TestCase):
         self.assertEqual(writes[0][1], f"repos/{forge_gh.REPO}/issues/comments/99")
         self.assertIn("✅ Done", writes[0][2]["body"])
         self.assertIn("<!-- openrac-status:5 -->", writes[0][2]["body"])
-        self.assertEqual(writes[1], ("PATCH", f"repos/{forge_gh.REPO}/issues/12",
-                                     {"state": "closed", "state_reason": "completed"}))
+        self.assertEqual(writes[1], ("PATCH", f"repos/{forge_gh.REPO}/issues/12", {"state": "closed"}))
 
     def test_a_pull_request_moved_from_github_counts(self):
         body = "From #455, checked by the listing bot. @OpenRAC/maintainers, please review.\n\nCloses #455"
@@ -137,21 +136,53 @@ class SeenTest(unittest.TestCase):
 
 
 class ShimTest(unittest.TestCase):
-    def test_labels_and_comments_go_to_github(self):
+    LABELS = [{"name": "approved", "id": 3}, {"name": "held", "id": 4}]
+
+    def test_labels_and_comments_go_to_forgejo(self):
         calls = []
-        with mock.patch.object(forge_gh, "github", lambda *a, **k: calls.append((a, k)) or {}), \
-                mock.patch.object(sys, "stdin", None):
+
+        def forgejo(method, path, body=None, ok_missing=False):
+            calls.append((method, path, body))
+            return self.LABELS if "/labels?" in path else {}
+
+        with mock.patch.object(forge_gh, "forgejo", forgejo), mock.patch.object(sys, "stdin", None):
             forge_gh.main(["issue", "edit", "7", "--label", "approved", "--remove-label", "held"])
             forge_gh.main(["issue", "comment", "7", "--body", "hi"])
-        paths = [(a[0], a[1]) for a, _ in calls]
-        self.assertEqual(paths, [("DELETE", f"repos/{forge_gh.REPO}/issues/7/labels/held"),
-                                 ("POST", f"repos/{forge_gh.REPO}/issues/7/labels"),
-                                 ("POST", f"repos/{forge_gh.REPO}/issues/7/comments")])
+        writes = [c for c in calls if c[0] != "GET"]
+        self.assertEqual(writes, [("DELETE", f"repos/{forge_gh.REPO}/issues/7/labels/4", None),
+                                  ("POST", f"repos/{forge_gh.REPO}/issues/7/labels", {"labels": [3]}),
+                                  ("POST", f"repos/{forge_gh.REPO}/issues/7/comments", {"body": "hi"})])
 
     def test_issue_list_skips_pull_requests(self):
         page = [{"number": 1, "title": "Review a 1.0.0"}, {"number": 2, "title": "x", "pull_request": {}}]
-        with mock.patch.object(forge_gh, "github", lambda *a, **k: page):
-            self.assertEqual([i["number"] for i in forge_gh.issues("open", None, "review a")], [1])
+        seen = []
+        with mock.patch.object(forge_gh, "forgejo", lambda m, path, **k: seen.append(path) or page):
+            self.assertEqual([i["number"] for i in forge_gh.issues("open", None, "review a", "ann")], [1])
+        self.assertIn("type=issues", seen[0])
+        self.assertIn("created_by=ann", seen[0])
+
+    def test_discussions_stay_on_github(self):
+        calls = []
+        with mock.patch.object(forge_gh, "github", lambda *a, **k: calls.append(a) or {}), \
+                mock.patch.object(forge_gh, "forgejo", lambda *a, **k: self.fail("not Forgejo")), \
+                mock.patch.object(sys, "stdin", None), mock.patch("builtins.print"):
+            forge_gh.main(["api", "graphql", "-f", "query={ x }"])
+        self.assertEqual(calls, [("POST", "graphql")])
+
+
+class GhostTest(unittest.TestCase):
+    def test_moved_bot_comments_count(self):
+        moved = {"id": 5, "user": {"login": "Ghost", "id": -1}, "body": forge_issues.bot.MARKER + " ok"}
+        other = {"id": 6, "user": {"login": "Ghost", "id": -1}, "body": "a user's comment"}
+        with mock.patch.object(forge_issues, "comments", lambda n: [moved, other]):
+            self.assertEqual([c["id"] for c in forge_issues.mine(3, "openrac-ci")], [5])
+
+    def test_label_from_timeline(self):
+        items = [{"type": "label", "body": "1", "id": 1, "label": {"name": "approved"}, "user": {"login": "a"}},
+                 {"type": "label", "body": "", "id": 2, "label": {"name": "approved"}, "user": {"login": "b"}},
+                 {"type": "comment", "id": 3}]
+        with mock.patch.object(forge_gh, "pages", lambda path: items):
+            self.assertEqual(forge_issues.last_label(3, "approved")["id"], 1)
 
 
 if __name__ == "__main__":

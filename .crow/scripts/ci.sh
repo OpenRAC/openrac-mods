@@ -503,10 +503,10 @@ job_index_publish() {
     python3 tools/publish_index.py out
 }
 
-# The review and held issues of the build, on GitHub.
+# The review and held issues of the build, on Forgejo.
 job_index_issues() {
     setup_pixi index
-    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}" "${GITHUB_APP_ID:?the secret github_app_id is missing}"
+    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     export BOT_FORGE=1
     export GITHUB_TOKEN=${GITHUB_READ_TOKEN:-}
     python3 tools/submit_bot.py review --file out/review.json
@@ -537,7 +537,7 @@ job_index_fixed() {
 # ISSUE=N for one issue, else every open issue changed since the bot last answered it.
 job_bot() {
     setup_pixi index
-    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}" "${GITHUB_APP_ID:?the secret github_app_id is missing}"
+    : "${FORGEJO_REPO_TOKEN:?the secret forgejo_repo_token is missing}"
     python3 tools/forge_issues.py bot ${ISSUE:+--issue "$ISSUE"}
 }
 
