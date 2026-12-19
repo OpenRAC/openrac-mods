@@ -1,0 +1,24 @@
+{
+  "id": "starlenes-big-naturals",
+  "repo": "https://github.com/glawks/Starlenes-big-naturals",
+  "path": "",
+  "description": "Turns up the hoverboard girl easter egg on Rilgar: every flip adds ten steps instead of one, and the caps are far higher than the game's.",
+  "tags": [
+    "gameplay",
+    "qol"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/glawks/Starlenes-big-naturals/issues"
+  },
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/starlenes-big-naturals/9ebfffe8cbc9.png"
+      }
+    ]
+  }
+}
