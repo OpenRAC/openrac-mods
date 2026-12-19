@@ -1,11 +1,20 @@
 # Mods for Ratchet & Clank on OpenRAC
 
+> [!WARNING]
+> ## Add your mod with a Forgejo issue
+>
+> **[Submit a mod on git.openrac.dev](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new?template=.github%2fISSUE_TEMPLATE%2fsubmit-mod.yml)**
+>
+> - Mod submissions, removals and reports go to **Forgejo issues** only.
+> - **Do not open GitHub issues.** Nobody reads them and the bot ignores them.
+> - Sign in to git.openrac.dev with your Discord or GitHub account.
+
 > [!IMPORTANT]
 > **openrac-mods has moved to [git.openrac.dev](https://git.openrac.dev/OpenRAC/openrac-mods)**
 >
 > - **This GitHub repository** stays up to date, but it is a read-only mirror
 > - **Pull requests:** [sign in](https://git.openrac.dev/user/login) with your Discord or GitHub account
-> - **Mod submissions** are on [Forgejo issues](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new/choose)
+> - **Mod submissions:** only on [Forgejo issues](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new/choose), never on GitHub
 > - **Downloads** stay on [GitHub Releases](https://github.com/OpenRAC/openrac-mods/releases)
 
 Mods for [OpenRAC](https://github.com/OpenRAC/OpenRAC)'s native PC port of
