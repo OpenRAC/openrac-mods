@@ -393,6 +393,9 @@ codes and New games only).
 
 ## History
 
+- 2.7.1: Going Commando: a platinum bolt whose place gives something else is had as the hero
+  touches it, with no pickup scene (the fade, the hero holding it up, the camera held): the game
+  plays it unless the short at +0xC of the bolt's vars is set, and the mod sets it for those bolts.
 - 2.7.0: the mod's page in the launcher: the items received, the newest first, the last game's
   spoiler log, and its playthrough in a tab of its own, for Ratchet & Clank and Going Commando.
 - 2.7.17: Going Commando: Barlow's elevator stays down after the inventor's place is bought

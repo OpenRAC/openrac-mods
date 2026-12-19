@@ -2258,8 +2258,27 @@ static void platinum_touched(openrac_mod_load_fn load, openrac_mod* mod, const r
     s_hero_at[1] = 100.0f; /* by no bolt */
     CHECK(strcmp(text_at(text(0x124B)), "You got a \x0cPlatinum Bolt\x08!") == 0);
 
+    // The bolt whose place gives no platinum bolt is had with no pickup scene (+0xC of its vars set);
+    // a bolt whose place gives a platinum bolt, or that is no place, keeps the game's scene.
+    int other = -1;
+    for (int j = 0; j < 4 && other < 0; ++j) {
+        const int at = location_of(R2K_PLATINUM, l->level * 4 + j);
+        if (j != index && (at < 0 || !plan.shuffled[at] || plan.reward[at].kind == R2R_PLATINUM)) {
+            other = j;
+        }
+    }
+    CHECK(other >= 0);
+    set32(vars, (uint32_t)other);
+    tick(l->level, 2);
+    uint16_t quick = 0;
+    memcpy(&quick, s_memory + vars + 0x10u + 0xCu, 2);
+    CHECK(quick == 1);
+    memcpy(&quick, s_memory + vars + 0xCu, 2);
+    CHECK(quick == 0);
+
     memcpy(s_memory + table, keep, 12);
     memset(s_memory + first, 0, 2u * 0x100u);
+    memset(s_memory + vars, 0, 2u * 0x10u);
     memset(s_hero_at, 0, sizeof s_hero_at);
     s_platinum = 0;
 }

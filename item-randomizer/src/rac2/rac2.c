@@ -2434,6 +2434,53 @@ static void boldan_clock_hook(uint32_t clock) {
     boldan_show();
 }
 
+/* ---- A platinum bolt that gives something else: no pickup scene ----
+ *
+ * A platinum bolt (platinum_bolt_update, class 0x46E, each level's own copy) touched plays its pickup
+ * scene (teleporter_start_arrival: a fade, the hero facing it with his animation 0x7B, the camera
+ * held) unless the short at +0xC of its vars is set: then it is had at once, as the hero touches it
+ * (its sound, its "You got", the count on the screen). So, a platinum bolt whose place gives no
+ * platinum bolt has it set, and the reward is had with no scene. Its place: the bolt's index (the
+ * first word of its vars) plus the level's times four, as the game keeps its byte. */
+#define PLATINUM_CLASS 0x46E
+#define PLATINUM_QUICK 0xCu /* s16 of its vars: set, no pickup scene */
+
+static int platinum_place(int level, int32_t index) {
+    if (index < 0 || index >= 4) {
+        return -1;
+    }
+    const int key = level * 4 + (int)index;
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == R2K_PLATINUM && r2_locations[i].key == key) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static void platinum_quick(int level) {
+    uint32_t first = 0, count = 0;
+    if (s_boldan_disc == NULL
+        || !bn_mobys(s_api->memory, s_api->relocate_data(s_boldan_disc->moby_table), &first, &count)) {
+        return;
+    }
+    for (uint32_t k = 0; k < count; ++k) {
+        const uint32_t moby = first + k * BN_MOBY_SIZE;
+        if (bn_class(s_api->memory, moby) != PLATINUM_CLASS || s_api->memory[moby + 0x20u] >= 0x7Fu) {
+            continue;
+        }
+        const uint32_t vars = bn_u32(s_api->memory, moby + 0x68u);
+        if (vars == 0 || vars > BN_RAM - 0x10u) {
+            continue;
+        }
+        const int i = platinum_place(level, (int32_t)bn_u32(s_api->memory, vars));
+        if (i < 0 || !s_plan.shuffled[i] || s_plan.reward[i].kind == R2R_PLATINUM || had(i)) {
+            continue;
+        }
+        bn_put_u16(s_api->memory, vars + PLATINUM_QUICK, 1);
+    }
+}
+
 /* ---- each tick ---- */
 
 static void endako_sets(void) {
@@ -2658,6 +2705,7 @@ static void each_tick(void* user) {
 
     records_tick(st.loads);
     order_tick(st.loads);
+    platinum_quick(st.level);
 
     // A pack had (the Heli-Pack or the Thruster-Pack, from anywhere): Clank on his back now. The game
     // sets him off as a level loads when he has none (before Endako), so a pack given mid-level
