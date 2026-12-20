@@ -434,9 +434,11 @@ static int s_moby_slots[4];
 static int s_moby_classes[4];
 static int s_moby_count;
 static float s_hero_at[3] = {0.0f, 0.0f, 0.0f}; /* hero_pose's position */
+static int s_hero_state;                         /* and state (63 to 95: Clank) */
 static int host_hero_pose(openrac_pose* out) {
     out->position[0] = s_hero_at[0], out->position[1] = s_hero_at[1], out->position[2] = s_hero_at[2];
     out->health = 15;
+    out->state = s_hero_state;
     return OPENRAC_HOOK_OK;
 }
 
@@ -467,6 +469,7 @@ static void host_fail(openrac_mod* mod, const char* reason) {
 static int s_show_rewards = 1; /* Show what places give */
 static int s_boldan_any_hour; /* Boldan Nanotech at any hour */
 static int s_item_puzzles_on; /* Item puzzles win when started */
+static int s_skip_clank;      /* Skip Clank sections */
 static int setting_bool(openrac_mod* mod, const char* key) {
     (void)mod;
     static const struct { const char* key; int* value; } k[] = {
@@ -485,6 +488,7 @@ static int setting_bool(openrac_mod* mod, const char* key) {
         {"rac2_show_rewards", &s_show_rewards},
         {"boldan_nanotech_any_hour", &s_boldan_any_hour},
         {"item_puzzles", &s_item_puzzles_on},
+        {"skip_clank_sections", &s_skip_clank},
     };
     for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
         if (strcmp(key, k[i].key) == 0) {
@@ -2443,6 +2447,59 @@ static void boldan_any_hour(openrac_mod_load_fn load, openrac_mod* mod, const r2
     s_boldan_any_hour = 0;
 }
 
+/* Skip Clank sections: Clank on Endako, then Aranos Prison's two sections, is put at each one's end
+ * for 3 ticks; off, as Ratchet, or Endako's section done, he stays. */
+static float hero_x(const r2_disc* disc) {
+    float x;
+    memcpy(&x, s_memory + disc->clank_off - 0x24FCu + 0x80u, sizeof x);
+    return x;
+}
+
+static void skip_clank(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    const uint32_t at = disc->clank_off - 0x24FCu + 0x80u;
+    for (int on = 0; on < 2; ++on) {
+        s_skip_clank = on;
+        openrac_api api = make_api(disc->version);
+        CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+        if (s_frame == NULL) {
+            break;
+        }
+        memset(s_memory + at, 0, 12);
+        s_hero_state = 0; /* Ratchet */
+        tick(R2_ENDAKO, 800);
+        CHECK(hero_x(disc) == 0.0f);
+        s_hero_state = 63;
+        tick(R2_ENDAKO, 800);
+        CHECK(hero_x(disc) == (on ? 212.3f : 0.0f));
+        for (int k = 0; k < 3; ++k) {
+            memset(s_memory + at, 0, 12);
+            tick(R2_ENDAKO, 800);
+        }
+        CHECK(hero_x(disc) == 0.0f); /* 3 ticks, then left */
+        s_hero_state = 0;
+        tick(R2_ENDAKO, 800);
+        s_memory[disc->progress + 0x08u] = 1; /* Ratchet back: done */
+        s_hero_state = 63;
+        tick(R2_ENDAKO, 800);
+        CHECK(hero_x(disc) == 0.0f);
+        s_memory[disc->progress + 0x08u] = 0;
+        tick(R2_ARANOS_PRISON, 801);
+        CHECK(hero_x(disc) == (on ? 344.7f : 0.0f));
+        s_hero_state = 0;
+        tick(R2_ARANOS_PRISON, 801);
+        s_memory[disc->progress + 0x29u] = 1;
+        memset(s_memory + at, 0, 12);
+        s_hero_state = 64;
+        tick(R2_ARANOS_PRISON, 801);
+        CHECK(hero_x(disc) == (on ? 344.8f : 0.0f));
+        s_memory[disc->progress + 0x29u] = 0;
+        memset(s_memory + at, 0, 12);
+        s_hero_state = 0;
+    }
+    s_skip_clank = 0;
+}
+
 /* Joba's Infiltrator locks: marked solved in their nibbles (an odd spawn id's the high half), and a
  * lock waiting for the player (state 1) put back to its first update, to open; elsewhere, none. */
 #define LOCK_SLOT 12u
@@ -3140,6 +3197,7 @@ int main(int argc, char** argv) {
         seed_per_new_game(load, mod, &k_r2_discs[d]);
         thermanator_elevator(load, mod, &k_r2_discs[d]);
         boldan_any_hour(load, mod, &k_r2_discs[d]);
+        skip_clank(load, mod, &k_r2_discs[d]);
         platinum_touched(load, mod, &k_r2_discs[d]);
         landing_hide(load, mod, &k_r2_discs[d]);
         joba_lock(load, mod, &k_r2_discs[d]);

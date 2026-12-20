@@ -407,6 +407,9 @@ codes and New games only).
   prefix; Ratchet rides Clank's Orxon elevator once his path is done; the lines after an NPC's
   gift or a pickup ("You got the Gadgetron PDA") name the reward the place gave; Logic's text says
   what it does since Panda291's rules.
+- 2.7.9: Going Commando: a Skip Clank sections option. When the hero becomes Clank on Endako or on
+  Aranos Prison (the cell, then the swap by the lift), Clank is put at his section's end and the
+  game ends it there, as if he had walked: its scene plays and Ratchet comes back.
 - 2.7.8: Going Commando: the Item puzzles win when started option (off by default): an Electrolyzer or
   Infiltrator puzzle you start is won at once, by the game's own win; nothing is solved before.
 - 2.7.7: Going Commando: the scene at Fizzwidget, Boldan's path's end, plays when Aranos Prison's

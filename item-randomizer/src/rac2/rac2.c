@@ -2527,6 +2527,70 @@ static void cell_tick(const openrac_play_status* st) {
     s_cell_in = 0;
 }
 
+/* ---- Skip Clank sections (the setting skip_clank_sections) ----
+ *
+ * The hero as Clank (his states 63 to 95; 97 is a scene's) on Endako or Aranos Prison, playing, is
+ * put where his section ends, by g_hero_position (the hero's +0x80: 0x189EA0 on NTSC-U; the hero is
+ * clank_off - 0x24FC on each disc), for 3 ticks, once each time he becomes Clank; the game's own end
+ * does the rest. Endako's (after Clank's rescue) ends on the button past the two-bot door, its scene
+ * giving Ratchet back (the story's byte +0x08, 0x1395C0, then on: no skip). Aranos Prison's first
+ * (the cell) ends on the swap pad by the lift (+0x29, 0x1395E1, then on); its second (from that pad)
+ * on the pad at its far end. */
+#define CLANK_TICKS 3
+
+static int s_skip_clank;
+static int s_clank_ticks;
+static int s_clank_level = -1;
+
+static void clank_skip(const openrac_play_status* st) {
+    if (!s_skip_clank || s_disc == NULL || s_api->hero_pose == NULL
+        || (st->level != R2_ENDAKO && st->level != R2_ARANOS_PRISON)) {
+        s_clank_ticks = 0;
+        return;
+    }
+
+    if (st->level != s_clank_level) {
+        s_clank_level = st->level;
+        s_clank_ticks = 0;
+    }
+
+    openrac_pose pose;
+    memset(&pose, 0, sizeof pose);
+    pose.size = sizeof pose;
+
+    if (s_api->hero_pose(&pose) != OPENRAC_HOOK_OK) {
+        return;
+    }
+
+    if (pose.state < 63 || pose.state > 95) {
+        if (pose.state != 97) {
+            s_clank_ticks = 0;
+        }
+        return;
+    }
+
+    if (s_clank_ticks >= CLANK_TICKS || st->phase != OPENRAC_PLAY_PLAYING) {
+        return;
+    }
+
+    static const float k_endako[3] = {212.3f, 318.0f, 134.1f};
+    static const float k_cell[3] = {344.7f, 202.4f, 119.2f};
+    static const float k_far[3] = {344.8f, 296.4f, 143.3f};
+    const float* to;
+
+    if (st->level == R2_ENDAKO) {
+        if (*byte_at(s_disc->progress + 0x08u) != 0) {
+            return;
+        }
+        to = k_endako;
+    } else {
+        to = *byte_at(s_disc->progress + 0x29u) == 0 ? k_cell : k_far;
+    }
+
+    memcpy(byte_at(s_disc->clank_off - 0x24FCu + 0x80u), to, 3 * sizeof(float));
+    ++s_clank_ticks;
+}
+
 /* ---- Boldan's Nanotech at any hour (the setting boldan_nanotech_any_hour) ----
  *
  * The boldan-nanotech mod's (boldan.h): Boldan's clock tower shows the Nanotech Boost by it only on
@@ -2829,6 +2893,7 @@ static void each_tick(void* user) {
 
     text_tick();
     cell_tick(&st);
+    clank_skip(&st);
 
     if (rando_on()) {
         item_puzzles();
@@ -3443,6 +3508,7 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
 
     // Boldan's Nanotech at any hour: the clock's update, an OpenRAC with its hook point; each tick too.
     s_boldan = api->setting_bool(mod, "boldan_nanotech_any_hour");
+    s_skip_clank = api->setting_bool(mod, "skip_clank_sections");
     s_boldan_disc = bn_disc_of(api->version);
     s_boldan_clock = NULL;
 

@@ -652,6 +652,17 @@
       ]
     },
     {
+      "key": "skip_clank_sections",
+      "multiplayer": "own",
+      "name": "Skip Clank sections",
+      "type": "bool",
+      "default": false,
+      "description": "Going Commando: when you become Clank on Endako (after Clank's rescue) or on Aranos Prison (the cell, then the swap by the lift), he is put at the end of his section: the game ends it as if you had walked there, plays its scene and gives Ratchet back. Off: play them as the game has them.",
+      "games": [
+        "rac2"
+      ]
+    },
+    {
       "key": "boldan_nanotech_any_hour",
       "multiplayer": "own",
       "name": "Boldan Nanotech at any hour",
