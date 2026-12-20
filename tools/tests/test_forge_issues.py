@@ -37,6 +37,25 @@ class RelinkTest(unittest.TestCase):
         self.assertEqual(calls[0][1]["body"]["body"],
                          "✅ Ready: https://git.openrac.dev/OpenRAC/openrac-mods/pulls/456. A maintainer reviews it.")
 
+    def test_a_comment_it_may_not_edit_is_left(self):
+        old = {"id": 7, "user": {"login": "Ghost", "id": -1},
+               "body": forge_issues.bot.MARKER + " https://github.com/OpenRAC/openrac-mods/pull/456"}
+
+        def forbidden(*a, **k):
+            raise forge_issues.forge.ForgeError("PATCH: HTTP 403", 403)
+
+        with mock.patch.object(forge_gh, "forgejo", forbidden), \
+                mock.patch.object(forge_issues, "comments", lambda n: [old]):
+            forge_issues.relink(455, BOT, "https://git.openrac.dev/OpenRAC/openrac-mods/pulls/456")
+
+        def broken(*a, **k):
+            raise forge_issues.forge.ForgeError("PATCH: HTTP 500", 500)
+
+        with mock.patch.object(forge_gh, "forgejo", broken), \
+                mock.patch.object(forge_issues, "comments", lambda n: [old]):
+            with self.assertRaises(forge_issues.forge.ForgeError):
+                forge_issues.relink(455, BOT, "https://git.openrac.dev/OpenRAC/openrac-mods/pulls/456")
+
     def test_listing_pulls_by_issue(self):
         pages = [[pull(456, "From #455, checked by the listing bot.", login="Ghost", user_id=-1),
                   pull(463, "fix(ci): something", login="nickyy00", user_id=1),

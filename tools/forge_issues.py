@@ -303,12 +303,18 @@ def listing_pulls() -> dict[int, str]:
 
 def relink(number: int, login: str, url: str) -> None:
     """The GitHub workflow's comments point at the pull request on GitHub: point them at URL, its
-    copy on Forgejo."""
+    copy on Forgejo. Only a link: a comment the bot may not edit (403) is left as it is."""
     for c in mine(number, login):
         body = c.get("body") or ""
         new = GITHUB_PULL.sub(url, body)
-        if new != body:
+        if new == body:
+            continue
+        try:
             forge_gh.forgejo("PATCH", f"repos/{forge_gh.REPO}/issues/comments/{c['id']}", body={"body": new})
+        except forge.ForgeError as error:
+            if error.code != 403:
+                raise
+            print(f"#{number}: may not edit comment {c['id']}, its link stays on GitHub")
 
 
 def when(text: str) -> datetime.datetime:

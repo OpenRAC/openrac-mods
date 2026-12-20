@@ -41,7 +41,9 @@ REPO = os.environ.get("CI_REPO") or "OpenRAC/openrac-mods"
 
 
 class ForgeError(Exception):
-    pass
+    def __init__(self, message, code=None):
+        super().__init__(message)
+        self.code = code  # the HTTP status, when the server answered
 
 
 def request(method, path, body=None, ok_missing=False):
@@ -67,7 +69,7 @@ def request(method, path, body=None, ok_missing=False):
         if error.code == 404 and ok_missing:
             return None
         detail = error.read().decode(errors="replace")[:300]
-        raise ForgeError(f"{method} {path}: HTTP {error.code} {detail}") from None
+        raise ForgeError(f"{method} {path}: HTTP {error.code} {detail}", error.code) from None
     return json.loads(text) if text.strip() else None
 
 
