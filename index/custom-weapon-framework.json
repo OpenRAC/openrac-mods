@@ -1,0 +1,26 @@
+{
+  "id": "custom-weapon-framework",
+  "repo": "https://github.com/glawks/custom-weapon-framework",
+  "path": "",
+  "description": "A framework for creating and integrating custom weapons into Ratchet & Clank 2, providing the foundation for new weapons, custom functionality and expanded weapon modding possibilities.",
+  "tags": [
+    "gameplay",
+    "ui",
+    "tools"
+  ],
+  "impact": [
+    "gameplay",
+    "touches-saves"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/glawks/custom-weapon-framework/issues"
+  },
+  "media": {
+    "screenshots": [
+      {
+        "src": "index/media/custom-weapon-framework/e778b21e42d7.png"
+      }
+    ]
+  }
+}
