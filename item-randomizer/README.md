@@ -393,6 +393,10 @@ codes and New games only).
 
 ## History
 
+- 2.7.2: Going Commando: a giver's equip hands over its place's reward only when the hand holds it
+  (a weapon or a hand-held gadget): the boots, the packs, the Levitator, the Mapper and the Box
+  Breaker are kept but not put on. Oozla's Dynamo pickup equips its item, and Grindboots there
+  left Ratchet unable to move.
 - 2.7.1: Going Commando: a platinum bolt whose place gives something else is had as the hero
   touches it, with no pickup scene (the fade, the hero holding it up, the camera held): the game
   plays it unless the short at +0xC of the bolt's vars is set, and the mod sets it for those bolts.

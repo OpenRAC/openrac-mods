@@ -813,6 +813,28 @@ static int vendor_shuffled_open(void) {
     return (s_plan.settings.rac2 & (field32(root, 0x744) != 0 ? R2O_GADGETRON : R2O_MEGACORP)) != 0;
 }
 
+/* An item the hand holds (its record's +0xC is 0): a giver's equip may hand a reward over only
+ * then. The boots (Gravity, Grind, Glider, Charge), the packs and Levitator, and the Mapper and Box
+ * Breaker are worn or kept: the Grindboots put on by Oozla's Dynamo pickup left Ratchet unable to
+ * move. */
+static int in_hand(int id) {
+    switch (id) {
+        case R2_HELI_PACK:
+        case R2_THRUSTER_PACK:
+        case R2_HYDRO_PACK:
+        case R2_MAPPER:
+        case R2_LEVITATOR:
+        case R2_GRAVITY_BOOTS:
+        case R2_GRINDBOOTS:
+        case R2_GLIDER:
+        case R2_BOX_BREAKER:
+        case R2_CHARGE_BOOTS:
+            return 0;
+        default:
+            return 1;
+    }
+}
+
 static int32_t equip_hook(int32_t id) {
     const int replaying = s_api->party_replaying != NULL && s_api->party_replaying();
 
@@ -835,7 +857,7 @@ static int32_t equip_hook(int32_t id) {
 
     const r2_reward r = s_plan.reward[s_location_of[id]];
 
-    if (r.kind == R2R_ITEM && r.value != id && real_owned(r.value)) {
+    if (r.kind == R2R_ITEM && r.value != id && real_owned(r.value) && in_hand(r.value)) {
         return s_equip(r.value);
     }
 
