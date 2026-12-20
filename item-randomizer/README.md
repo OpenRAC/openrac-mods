@@ -406,6 +406,8 @@ codes and New games only).
   prefix; Ratchet rides Clank's Orxon elevator once his path is done; the lines after an NPC's
   gift or a pickup ("You got the Gadgetron PDA") name the reward the place gave; Logic's text says
   what it does since Panda291's rules.
+- 2.7.5: Going Commando: a Raritanium Multiplier setting, 1 to 30 (1, the default, is the game's
+  own): each Raritanium picked up counts that many times.
 - 2.7.4: Going Commando: the spaceship challenges' race menu names its platinum bolt's reward too
   ("All Rings: X"), and each reward is on a line of its own: the first challenge's after its
   description, the race's two as the box's last lines (on NTSC; elsewhere after a space).

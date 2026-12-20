@@ -73,7 +73,7 @@ static const char* s_shack = "L1+R1+L2+R2+Start";
 static int s_new_game_only;
 static int s_platinum, s_platinum_progression = 1, s_megacorp, s_gadgetron, s_challenges;
 static int s_wupash, s_multiplier, s_kills, s_extend;
-static int s_weapon_xp = 100, s_nanotech_xp = 100;
+static int s_weapon_xp = 100, s_nanotech_xp = 100, s_raritanium = 1;
 
 typedef struct hooked {
     const char* name;
@@ -496,6 +496,7 @@ static int64_t setting_int(openrac_mod* mod, const char* key) {
     (void)mod;
     return strcmp(key, "weapon_xp_multiplier") == 0     ? s_weapon_xp
            : strcmp(key, "nanotech_xp_multiplier") == 0 ? s_nanotech_xp
+           : strcmp(key, "raritanium_multiplier") == 0  ? s_raritanium
                                                          : 0;
 }
 static double setting_float(openrac_mod* mod, const char* key) {
@@ -1326,6 +1327,62 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
     s_table_moves = 0;
     s_wupash = s_multiplier = s_kills = s_extend = 0;
     s_weapon_xp = s_nanotech_xp = 100;
+}
+
+/* Raritanium Multiplier: each Raritanium the game adds counts that many times; spending, a load and
+ * the setting at 1 are left as the game has them. */
+static void raritanium(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    // The counter next to the bolts, on each disc.
+    CHECK(disc->raritanium == disc->bolts + 4u);
+
+    // Off (1, the default): a pickup is 1.
+    openrac_api api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0);
+    set32(disc->raritanium, 5);
+    tick(R2_OOZLA, 1);
+    set32(disc->raritanium, 6);
+    tick(R2_OOZLA, 1);
+    CHECK(get32(disc->raritanium) == 6);
+
+    s_raritanium = 10;
+    api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0);
+    set32(disc->raritanium, 5);
+    tick(R2_OOZLA, 1);
+    CHECK(get32(disc->raritanium) == 5); // the first tick only reads it
+    set32(disc->raritanium, 6);          // 1 picked up: 10
+    tick(R2_OOZLA, 1);
+    CHECK(get32(disc->raritanium) == 15);
+    tick(R2_OOZLA, 1);
+    CHECK(get32(disc->raritanium) == 15);
+    set32(disc->raritanium, 18);         // 3 at once: 30
+    tick(R2_OOZLA, 1);
+    CHECK(get32(disc->raritanium) == 45);
+    set32(disc->raritanium, 5);          // spent at a vendor: as it is
+    tick(R2_OOZLA, 1);
+    CHECK(get32(disc->raritanium) == 5);
+    set32(disc->raritanium, 100);        // a save loaded (the loads count moves): as it is
+    tick(R2_OOZLA, 2);
+    CHECK(get32(disc->raritanium) == 100);
+    set32(disc->raritanium, 0x7FFFFFF0u); // no overflow (another load: read as it is)
+    tick(R2_OOZLA, 3);
+    CHECK(get32(disc->raritanium) == 0x7FFFFFF0u);
+    set32(disc->raritanium, 0x7FFFFFF2u);
+    tick(R2_OOZLA, 3);
+    CHECK(get32(disc->raritanium) == 0x7FFFFFFFu);
+
+    // Past the slider's end: 30.
+    s_raritanium = 99;
+    api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0);
+    set32(disc->raritanium, 0);
+    tick(R2_OOZLA, 1);
+    set32(disc->raritanium, 1);
+    tick(R2_OOZLA, 1);
+    CHECK(get32(disc->raritanium) == 30);
+    set32(disc->raritanium, 0);
+    s_raritanium = 1;
 }
 
 /* Start at the Ship Shack: the tutorial is skipped, and a game that leaves it anyway is sent on. */
@@ -2992,6 +3049,7 @@ int main(int argc, char** argv) {
         play_disc(load, mod, &k_r2_discs[d]);
         new_places(load, mod, &k_r2_discs[d]);
         tweaks(load, mod, &k_r2_discs[d]);
+        raritanium(load, mod, &k_r2_discs[d]);
         shack_start(load, mod, &k_r2_discs[d]);
         coordinates(load, mod, &k_r2_discs[d]);
         ap_places(load, mod, &k_r2_discs[d]);

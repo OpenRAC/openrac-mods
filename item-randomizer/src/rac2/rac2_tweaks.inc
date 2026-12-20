@@ -15,6 +15,9 @@
  *   - Enable Bolt Multiplier: while a kill counts (rac2.combat.count_kill), the multiplier shows on.
  *   - Nanotech and Weapon XP Multipliers: the experience tables scaled, from the game's own values
  *     (tables2.inc), at each level.
+ *   - Raritanium Multiplier: each Raritanium the game adds (its counter up since the last tick, in
+ *     the same level) is had that many times over; the counter read again after a load, so a save
+ *     loaded or a level changed is not multiplied. The mod itself gives no Raritanium.
  *   - Extended Weapon Progression: every weapon's records chained to its last, and a weapon with
  *     the experience levels up again (rac2.weapon.level_up), each tick, with the game's message of
  *     the upgrade (help_show_message_for_id; a RaC1 weapon's third version its own, 0x268C plus the
@@ -46,6 +49,9 @@ static const struct { const char* version; const char* message; const char* set;
 static uint8_t* table_at(int32_t offset);
 static int s_tweak_wupash, s_tweak_multiplier, s_tweak_revisit, s_tweak_kills, s_tweak_challenges;
 static int s_tweak_extend, s_tweak_weapon_xp = 100, s_tweak_nanotech_xp = 100;
+static int s_tweak_raritanium = 1;
+static int32_t s_raritanium_last = -1;
+static uint32_t s_raritanium_loads = 0xFFFFFFFFu;
 static uint32_t s_tweak_loads = 0xFFFFFFFFu;
 static int32_t s_decoy_ammo = -1;
 
@@ -289,7 +295,25 @@ static void progression_tick(void) {
     }
 }
 
+/* Raritanium Multiplier: the counter's rise since the last tick, in the same level, multiplied. */
+static void raritanium_tick(const openrac_play_status* st) {
+    int32_t now = (int32_t)get32(s_disc->raritanium);
+    if (st->loads == s_raritanium_loads && s_raritanium_last >= 0 && now > s_raritanium_last) {
+        int64_t total = s_raritanium_last + (int64_t)(now - s_raritanium_last) * s_tweak_raritanium;
+        if (total > 0x7FFFFFFF) {
+            total = 0x7FFFFFFF;
+        }
+        now = (int32_t)total;
+        set32(s_disc->raritanium, (uint32_t)now);
+    }
+    s_raritanium_loads = st->loads;
+    s_raritanium_last = now;
+}
+
 static void tweaks_tick(const openrac_play_status* st) {
+    if (s_tweak_raritanium > 1) {
+        raritanium_tick(st);
+    }
     if (st->phase == OPENRAC_PLAY_PLAYING && st->loads != s_tweak_loads) {
         s_tweak_loads = st->loads;
         tweaks_level();
@@ -326,6 +350,9 @@ static void tweaks_install(const openrac_api* api, openrac_mod* mod) {
     s_tweak_extend = api->setting_bool(mod, "extend_weapon_progression");
     s_tweak_weapon_xp = clamp_setting(api, mod, "weapon_xp_multiplier", 30, 600);
     s_tweak_nanotech_xp = clamp_setting(api, mod, "nanotech_xp_multiplier", 20, 600);
+    s_tweak_raritanium = api->setting_int != NULL ? clamp_setting(api, mod, "raritanium_multiplier", 1, 30) : 1;
+    s_raritanium_last = -1;
+    s_raritanium_loads = 0xFFFFFFFFu;
 
     if (s_tweak_multiplier
         && !try_hook(api, mod, "rac2.combat.count_kill", "void(u32,i32)", (void*)kill_hook,
