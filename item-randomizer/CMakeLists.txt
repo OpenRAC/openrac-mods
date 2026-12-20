@@ -11,8 +11,10 @@ set(item_randomizer_core src/logic.c src/seed.c src/solver.c src/config.c src/pa
 
 # The mod's library and the manifest it is packaged with.
 openrac_add_mod(item_randomizer MANIFEST openrac-mod.json SOURCES src/mod.c src/item_randomizer.c src/rac2/rac2.c
+                src/reward_models/reward_store.c
                 ${item_randomizer_core})
 target_compile_definitions(item_randomizer PRIVATE ITEM_RANDOMIZER_EXTENDED_POOLS=1)
+target_link_libraries(item_randomizer PRIVATE ${CMAKE_DL_LIBS})
 # The mod's page in the launcher (the manifest's "tool"): what the player has received, and the
 # spoiler log.
 get_target_property(item_randomizer_package item_randomizer OPENRAC_MOD_PACKAGE_DIR)
@@ -302,13 +304,16 @@ if(BUILD_TESTING)
 endif()
 
 # Only the asset generator is distributable. Generated meshes and textures stay on the player's machine.
+# It goes in the manifest's assets folder (ui): package_mod.py packs that folder whole and leaves out
+# any other folder of the package, so a top-level tools/ never reached the archive.
 get_target_property(reward_package item_randomizer OPENRAC_MOD_PACKAGE_DIR)
-file(COPY tools/reward_models DESTINATION "${reward_package}/tools"
+file(COPY tools/reward_models DESTINATION "${reward_package}/ui/tools"
      PATTERN "__pycache__" EXCLUDE PATTERN "*.pyc" EXCLUDE)
 
 if(BUILD_TESTING)
-  add_executable(item_randomizer_reward_models_test tests/reward_models_test.c)
-  target_link_libraries(item_randomizer_reward_models_test PRIVATE OpenRAC::mod)
+  add_executable(item_randomizer_reward_models_test tests/reward_models_test.c src/reward_models/reward_store.c)
+  # reward_store.c finds the mod's folder with dladdr: libdl on older glibc.
+  target_link_libraries(item_randomizer_reward_models_test PRIVATE OpenRAC::mod ${CMAKE_DL_LIBS})
   if(MSVC)
     target_compile_options(item_randomizer_reward_models_test PRIVATE /UNDEBUG)
   else()
@@ -316,6 +321,16 @@ if(BUILD_TESTING)
     target_link_libraries(item_randomizer_reward_models_test PRIVATE m)
   endif()
   add_test(NAME item_randomizer_reward_models_test COMMAND item_randomizer_reward_models_test)
+  # The generated models kept in the data folder across the mod's updates.
+  add_executable(item_randomizer_reward_store_test tests/reward_store_test.c src/reward_models/reward_store.c)
+  target_link_libraries(item_randomizer_reward_store_test PRIVATE ${CMAKE_DL_LIBS})
+  if(MSVC)
+    target_compile_options(item_randomizer_reward_store_test PRIVATE /UNDEBUG)
+  else()
+    target_compile_options(item_randomizer_reward_store_test PRIVATE -UNDEBUG)
+  endif()
+  add_test(NAME item_randomizer_reward_store COMMAND item_randomizer_reward_store_test
+           "${CMAKE_CURRENT_BINARY_DIR}/reward_store_test")
 endif()
 
 if(BUILD_TESTING)

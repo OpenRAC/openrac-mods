@@ -26,12 +26,12 @@ def read_values(j,raw,i):
     v=j['bufferViews'][a['bufferView']];at=v.get('byteOffset',0)+a.get('byteOffset',0)
     return [struct.unpack_from('<16f',raw,at+k*v.get('byteStride',64)) for k in range(a['count'])]
 
-def bake(source,path_out,pose=True,overrides=None):
+def bake(source,path_out,pose=True,overrides=None,sequence=None):
     cls=int(source.stem.split("_")[-1])
     path=Path(source);data=path.read_bytes();n=struct.unpack_from('<I',data,12)[0]
     j=json.loads(data[20:20+n]);raw=bytearray(data[28+n:]);nodes=copy.deepcopy(j['nodes'])
     # Sequence 0 collapses the robots for spawning; sequence 1 is their full-sized idle.
-    animation=j.get('animations',[])[1 if cls in (3250,2818) else 0] if pose and j.get('animations') else None
+    animation=j.get('animations',[])[sequence if sequence is not None else 1 if cls in (3250,2818) else 0] if pose and j.get('animations') else None
     if animation:
         for ch in animation['channels']:
             sampler=animation['samplers'][ch['sampler']];v=read_values(j,raw,sampler['output']);key=1 if sampler.get('interpolation')=='CUBICSPLINE' else 0

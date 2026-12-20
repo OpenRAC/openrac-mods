@@ -740,14 +740,32 @@ on USA v1.01; PAL and USA v2.00 gameplay tests pass, but their visual placements
 #### Prepare reward models locally
 
 The mod does **not** distribute game meshes, textures or animation frames. Generate them once from
-your own extracted RAC2 data and disc, using Python 3.10+ and the `extractor` folder from an OpenRAC
-source checkout. From the installed mod's folder, run:
+your own extracted RAC2 data and disc. The generator comes with the mod, in
+`ui/tools/reward_models`, and needs nothing beyond the OpenRAC launcher: its install folder has
+the Python (3.10 or later) and the `extractor` folder the generator uses. On Windows the launcher
+is in `%LOCALAPPDATA%\OpenRAC Launcher\openrac` and your game data in `%USERPROFILE%\OpenRAC`. From
+the installed mod's folder (`%USERPROFILE%\OpenRAC\active\rac2\data\plugins\item-randomizer`),
+run in PowerShell:
 
-```text
-python tools/reward_models/generate.py --levels "<OpenRAC>/active/rac2/data/port/ntsc" --iso "<OpenRAC>/active/rac2/data/iso_data/rac2/disc.iso" --extractor "<OpenRAC-source>/extractor" --output reward-models
+```powershell
+& "$env:LOCALAPPDATA\OpenRAC Launcher\openrac\python\python.exe" ui\tools\reward_models\generate.py --levels "$env:USERPROFILE\OpenRAC\active\rac2\data\port\ntsc" --iso "$env:USERPROFILE\OpenRAC\active\rac2\data\iso_data\rac2\disc.iso" --extractor "$env:LOCALAPPDATA\OpenRAC Launcher\openrac\extractor" --output reward-models
 ```
 
-Choose your own extracted region in `--levels`. The generator reads those files, assembles and
+You only do this once. At its next start the mod keeps a copy of the generated models in its data
+folder, which the mod's updates leave alone, and copies them back after an update. The log says
+"Reward models kept in the mod's data folder for its updates." and, after an update, "Reward
+models restored after the mod's update." Models generated before this version are kept too, and if
+an update took them before a copy was made, they come back from the launcher's copy of the mod's
+previous folder (`plugins/.previous`). Run the generator again after a mod update only if the mod
+asks for it (a release with new models).
+
+Elsewhere, or with your own Python and an OpenRAC source checkout's `extractor`:
+
+```text
+python ui/tools/reward_models/generate.py --levels "<OpenRAC>/active/rac2/data/port/ntsc" --iso "<OpenRAC>/active/rac2/data/iso_data/rac2/disc.iso" --extractor "<OpenRAC>/extractor" --output reward-models
+```
+
+Choose your own extracted region in `--levels` (`ntsc`, `pal` or `ntsc2`). The generator reads those files, assembles and
 poses the reward models, and creates `reward-models` beside the mod manifest. It makes no downloads,
 never edits the original level pack, and preserves the mod's fixed display calibration. Reload the
 mod afterwards. When generated files are missing, the game keeps its original model and logs one

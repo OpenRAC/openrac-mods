@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: MIT
 """Build RAC2 reward assets from the player's own extracted data; never distribute the output.
 
-python tools/reward_models/generate.py --levels <port/ntsc> --iso <disc.iso>
+python ui/tools/reward_models/generate.py --levels <port/ntsc> --iso <disc.iso>
     --extractor <OpenRAC/extractor> --output <installed-mod>/reward-models
+
+(from the installed mod's folder; in this repository it is tools/reward_models/generate.py)
 """
-import argparse,colorsys,copy,json,math,shutil,struct,sys,zlib
+import argparse,colorsys,copy,json,math,os,shutil,struct,sys,zlib
 from pathlib import Path
 from gltf import load,save,accessor,add
 from pose import bake
@@ -135,6 +137,8 @@ def generate(levels,output,iso,extractor):
     if not (levels/'level_00/manifest.json').is_file():raise ValueError('--levels must be the extracted RAC2 port/<region> folder')
     if output==levels or output.is_relative_to(levels):raise ValueError('Output must be separate from the original level pack')
     output.mkdir(parents=True,exist_ok=True)
+    # generated.json marks a complete set (the mod keeps a copy of it for its updates): it goes first and comes back last.
+    for marker in ('generated.json','files.txt'):(output/marker).unlink(missing_ok=True)
     paths={}
     for path in sorted(levels.glob('level_*/mobys/moby_*.glb')):paths.setdefault(int(path.stem.split('_')[-1]),path)
     def find_model(cls):
@@ -149,6 +153,8 @@ def generate(levels,output,iso,extractor):
             src=contained(levels,source.parent/image['uri']);dst=contained(output,out.parent/image['uri']);dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst)
     assemble(find_model,output)
     for cls,name in [(601,'clank-zapper-preview.glb'),(3250,'synthenoid-idle.glb'),(2818,'kilonoid-idle.glb')]:bake(find_model(cls),output/name)
+    # The vendors show the Bomb and Decoy Gloves in their second sequence's held pose.
+    for cls,name in [(192,'bomb-glove-vendor.glb'),(562,'decoy-glove-vendor.glb')]:bake(find_model(cls),output/name,sequence=1)
     for cls in [1490,3077]:glow(find_model(cls),output/f'glow-{cls}.glb',levels,output,[1,.36,.035])
     glow(levels/'level_06/mobys/moby_4548.glb',output/'nanotech-native.glb',levels,output,[1,1,1])
     source=find_model(208);j,raw=load(source);remove_box(j,raw);rewrite_images(j,source,output/'swingshot-clean.glb',levels,output);save(j,raw,output/'swingshot-clean.glb')
@@ -174,7 +180,9 @@ def generate(levels,output,iso,extractor):
             if 'uri' in image:
                 texture=contained(output,glb.parent/image['uri'])
                 if not texture.is_file():raise ValueError('Missing generated texture: '+str(texture))
-    (output/'generated.json').write_text(json.dumps({'format':1,'generated_locally':True,'distributable':False})+'\n',encoding='utf-8')
+    names=sorted(p.relative_to(output).as_posix() for p in output.rglob('*') if p.is_file() and p.relative_to(output).as_posix() not in ('generated.json','files.txt'))
+    (output/'files.txt').write_text(''.join(n+'\n' for n in names),encoding='utf-8')
+    (output/'generated.json').write_text(json.dumps({'format':1,'generated_locally':True,'distributable':False,'id':os.urandom(8).hex()})+'\n',encoding='utf-8')
     print('Generated player-local reward models in '+str(output)+'. Do not upload this folder.')
 
 

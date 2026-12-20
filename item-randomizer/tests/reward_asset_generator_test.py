@@ -42,4 +42,28 @@ class GeneratorTests(unittest.TestCase):
             root=Path(d);j,raw=cube();source=root/'source.glb';save(j,raw,source);rainbow(source,root)
             png=(root/'other-player-bolt.png').read_bytes();self.assertEqual(png[:8],b'\x89PNG\r\n\x1a\n');self.assertEqual(struct.unpack_from('>II',png,16),(128,128))
 
+class PackageTests(unittest.TestCase):
+    def test_the_generator_ships_in_the_assets_folder(self):
+        # package_mod.py packs only the manifest, the plugin, the assets folder and the top-level
+        # README/LICENSE: the generator must be copied into the assets folder to reach players.
+        mod=Path(__file__).resolve().parents[1]
+        assets=json.loads((mod/'openrac-mod.json').read_text(encoding='utf-8'))['assets']
+        cmake=(mod/'CMakeLists.txt').read_text(encoding='utf-8')
+        self.assertIn('file(COPY tools/reward_models DESTINATION "${reward_package}/'+assets+'/tools"',cmake)
+        where=assets+'/tools/reward_models/generate.py'
+        self.assertIn(where,(mod/'src/reward_models/reward_models.h').read_text(encoding='utf-8'))
+        self.assertIn(where,(mod/'README.md').read_text(encoding='utf-8'))
+
+    def test_a_generated_set_lists_its_files_and_is_marked_last(self):
+        # The mod keeps the set in its data folder for its updates (reward_store.c): it copies the
+        # files files.txt lists, and takes a set as complete only with its generated.json.
+        source=(Path(__file__).resolve().parents[1]/'tools/reward_models/generate.py').read_text(encoding='utf-8')
+        start=source.index("for marker in ('generated.json','files.txt'):(output/marker).unlink(missing_ok=True)")
+        listing=source.index("(output/'files.txt').write_text(")
+        marker=source.index("(output/'generated.json').write_text(")
+        self.assertLess(start,source.index('assemble(find_model,output)'))
+        self.assertLess(listing,marker)
+        self.assertIn("'id':os.urandom(8).hex()",source[marker:])
+
+
 if __name__=='__main__':unittest.main()

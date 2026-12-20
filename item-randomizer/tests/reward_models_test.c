@@ -7,7 +7,8 @@
 #include "../src/reward_models/reward_models.h"
 static unsigned char memory[0x2000000];
 static int result_item = 0, level = 3, slot_calls, clears, preview_calls, preview_item,
-           preview_ammo;
+           preview_ammo, preview_model;
+static int drawn_icon[4], drawn_color[4];
 static int missing_assets, warnings, status_calls, list_calls;
 
 static void log_message(openrac_mod* m, int level, const char* text) {
@@ -79,9 +80,21 @@ static void preview(void) {
     ++preview_calls;
     preview_item = rm_read(0x21F240 + 0x140);
     preview_ammo = rm_read(0x21F240 + 0x144);
+    preview_model = rm_read(0x21F240 + 0x148);
 }
 
-static void draw(void) {}
+/* As the game's list draws: each row's icon and colour from its item's record. */
+static void draw(void) {
+    int i;
+
+    for (i = 0; i < 4 && i < rm_read(0x21F240 + 0x740); ++i) {
+        uint32_t record = rm_record(rm_read(0x21F240 + 0x140 + i * 0x18));
+        uint16_t icon;
+        memcpy(&icon, memory + record + 0x3C, 2);
+        drawn_icon[i] = icon;
+        drawn_color[i] = memory[record + 4];
+    }
+}
 
 static int hook(openrac_mod* m, const char* name, const char* sig, void* fn, void** original) {
     (void)m;
@@ -202,16 +215,28 @@ int main(void) {
             }
         }
     }
-    /* Vendor preview borrows the reward identity only during the native renderer, retaining the slot's purchase identity. */
+    /* Weapon records: item i's is record i (the game's sub-id table), its vendor model 1000 + i,
+     * its icon 500 + i, its colour 1. */
+    for (i = 0; i < 56; ++i) {
+        memory[0x139568 + i] = (unsigned char)i;
+        rm_write(0x239BA0 + i * 0xE0 + 0x14, 1000 + (int)i);
+        memory[0x239BA0 + i * 0xE0 + 0x3C] = (unsigned char)(500 + i);
+        memory[0x239BA0 + i * 0xE0 + 0x3D] = (unsigned char)((500 + i) >> 8);
+        memory[0x239BA0 + i * 0xE0 + 4] = 1;
+    }
+    /* A reward weapon is the mod's model too, with its adjustment, in the preview of the ammunition
+     * model; the row is the slot weapon's again at once (its price, purchase and texts). */
     rm_write(0x1A8BB0, 5);
     rm_write(0x21F240 + 0x740, 1);
     rm_write(0x21F240 + 0x80, 0);
     rm_write(0x21F240 + 0x140, 30);
     rm_write(0x21F240 + 0x144, 0);
+    rm_write(0x21F240 + 0x148, 1030);
     result_item = 28;
     rm_preview();
-    assert(preview_item == rm_items[28].value && preview_ammo == 0);
-    assert(rm_read(0x21F240 + 0x140) == 30);
+    assert(preview_item == 30 && preview_ammo == 1 && preview_model == 1030 && rm.menu_custom);
+    assert(rm_read(0x21F240 + 0x140) == 30 && rm_read(0x21F240 + 0x144) == 0
+           && rm_read(0x21F240 + 0x148) == 1030);
     result_item = 0;
     rm_preview();
     assert(preview_ammo == 1 && rm_read(0x21F240 + 0x144) == 0 && rm.menu_custom);
@@ -229,6 +254,30 @@ int main(void) {
     rm_preview();
     assert(warnings == 1);
     missing_assets = 0;
+    /* The list's icons: a slot's row shows its reward's icon. Alone, from its weapon's record. */
+    result_item = 97;
+    rm_write(0x21F240 + 0x140, 25);
+    rm_write(0x21F240 + 0x740, 1);
+    rm_draw();
+    assert(drawn_icon[0] == rm_items[97].icon && drawn_color[0] == 1);
+    /* With its weapon's ammunition in the list (the same record), the slot's row draws from a carrier
+     * with the reward's icon and the ammunition keeps its own; all is put back after the draw. */
+    rm_write(0x21F240 + 0x140 + 0x18, 25);
+    rm_write(0x21F240 + 0x144 + 0x18, 1);
+    rm_write(0x21F240 + 0x740, 2);
+    memory[0x239BA0 + 1 * 0xE0 + 4] = 0;
+    rm_draw();
+    assert(drawn_icon[0] == rm_items[97].icon && drawn_color[0] == 1 && drawn_icon[1] == 500 + 25);
+    assert(rm_read(0x21F240 + 0x140) == 25 && rm_record(25) == 0x239BA0 + 25 * 0xE0);
+    assert(memory[0x239BA0 + 25 * 0xE0 + 0x3C] == (unsigned char)(500 + 25));
+    assert(memory[0x239BA0 + 1 * 0xE0 + 0x3C] == (unsigned char)501 && memory[0x239BA0 + 1 * 0xE0 + 4] == 0);
+    /* A special-coloured slot weapon (12) keeps the list's colour for it on the carrier. */
+    rm_write(0x21F240 + 0x140, 12);
+    rm_write(0x21F240 + 0x140 + 0x18, 12);
+    rm_draw();
+    assert(drawn_icon[0] == rm_items[97].icon && drawn_color[0] == 2 && drawn_icon[1] == 500 + 12);
+    rm_write(0x21F240 + 0x740, 0);
+    result_item = 0;
     /* Calibrated upgrade inheritance keeps Heavy Lancer independent and all upgraded meshes distinct. */
 
     for (i = 0; i < 9; ++i) {

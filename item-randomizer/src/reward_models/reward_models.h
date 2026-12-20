@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "openrac/openrac_mod.h"
+#include "reward_store.h"
 
 typedef struct {
     const char* path;
@@ -94,10 +95,6 @@ static int rm_ap_item(int id) {
     return -1;
 }
 
-static int rm_native_vendor(int item) {
-    return item >= 21 && item <= 43 && item != 23;
-}
-
 static void rm_clear_menu(void) {
     openrac_moby_model m;
     memset(&m, 0, sizeof m);
@@ -124,7 +121,9 @@ static int rm_vendor_item(void) {
     }
 
     memcpy(row, rm.api->memory + root + 0x140 + c * 0x18, sizeof row);
-    return row[1] == 0 && row[4] == 0 && row[5] == 0
+    /* A row's +0x10 is the game's mark of a Gadgetron special weapon the player owns (12, 14, 17,
+     * 18, 53; shop_mark_item_owned): its slot is still for sale, as a slot, so it is not looked at. */
+    return row[1] == 0 && row[5] == 0
                ? rm.resolve(rm.context, rm_read(root + 0x744) ? 5 : 4, -1, row[0])
                : -1;
 }
@@ -146,6 +145,12 @@ static int rm_handle(int item, int profile) {
     int variant = (profile == 6 || profile == 7) ? 1 : 0;
     const char* path = rm_items[item].path;
     char full[256];
+
+    /* In the vendors the Bomb and Decoy Gloves (and their Mega forms) hold the vendor's pose. */
+    if ((profile == 0 || profile == 1) && (rm_items[item].cls == 192 || rm_items[item].cls == 562)) {
+        variant = 2;
+        path = rm_items[item].cls == 192 ? "bomb-glove-vendor.glb" : "decoy-glove-vendor.glb";
+    }
 
     if (variant) {
         if (item == 6) {
@@ -170,7 +175,7 @@ static int rm_handle(int item, int profile) {
     }
 
     if (rm.handles[variant][item] == -2) {
-        return -1;
+        return variant == 2 ? rm_handle(item, 2) : -1;
     }
 
     snprintf(full, sizeof full, "reward-models/%s", path);
@@ -179,13 +184,19 @@ static int rm_handle(int item, int profile) {
     if (rm.handles[variant][item] < 0) {
         rm.handles[variant][item] = -2;
 
+        /* Models generated before the posed gloves: the gloves' own model. */
+        if (variant == 2) {
+            return rm_handle(item, 2);
+        }
+
         if (!rm.asset_warning) {
             rm.asset_warning = 1;
             rm.api->log(
                 rm.mod,
                 OPENRAC_LOG_WARN,
-                "Reward models not prepared: run tools/reward_models/generate.py with your "
-                "extracted RAC2 data, then reload the mod. Original models remain visible."
+                "Reward models not prepared: run ui/tools/reward_models/generate.py with your "
+                "extracted RAC2 data (the mod's README says how), then reload the mod. Original "
+                "models remain visible."
             );
         }
 
@@ -217,6 +228,7 @@ static void rm_matrix(openrac_moby_model* out, int item, int profile, const open
             carrier = 1;
             scale = model->scale * a->size * 1.5f / 80.f;
         }
+
 
         for (k = 0; k < 3; ++k) {
             offset[k] *= carrier;
@@ -268,6 +280,19 @@ static void rm_matrix(openrac_moby_model* out, int item, int profile, const open
     }
 }
 
+/* An item's weapon record (the game's table, by its sub-id): its icon at +0x3C, its colour at +4, its
+ * vendor model at +0x14. 0 when it is not in memory. */
+static uint32_t rm_record(int id) {
+    uint32_t subid = rm_addr(0x139568u) + (uint32_t)id, record;
+
+    if (id < 0 || id >= 56 || !rm_fits(subid, 1)) {
+        return 0;
+    }
+
+    record = rm_addr(0x239BA0u) + rm.api->memory[subid] * 0xE0u;
+    return rm_fits(record, 0xE0) ? record : 0;
+}
+
 static void rm_preview(void) {
     int item = rm_vendor_item();
     uint32_t root = rm_addr(0x21F240u), entry;
@@ -283,24 +308,17 @@ static void rm_preview(void) {
     entry = root + 0x140 + rm_read(root + 0x80) * 0x18;
     memcpy(row, rm.api->memory + entry, sizeof row);
 
-    if (rm_native_vendor(item)) {
-        /* Use the reward weapon's original native vendor presentation, retaining its normal scale,
-
-   * spin and preview pose. The original slot/price is restored before purchase logic runs. */
-        rm_write(entry, rm_items[item].value);
-        rm_write(entry + 8, rm_items[item].cls);
+    /* Every reward, a weapon too, is the mod's model with its tuned adjustment (profile 0 or 1), in
+     * the vendor's preview of the game's ammunition model (class 3291): the game's own preview of
+     * some weapons (the Pulse Rifle) is too large for the vendor's window. */
+    if (rm_handle(item, rm_read(root + 0x744) ? 1 : 0) < 0) {
         rm.preview();
-    } else {
-        if (rm_handle(item, rm_read(root + 0x744) ? 1 : 0) < 0) {
-            rm.preview();
-            return;
-        }
-
-        rm_write(entry + 4, 1);
-        rm.preview();
-        rm.menu_custom = 1;
+        return;
     }
 
+    rm_write(entry + 4, 1);
+    rm.preview();
+    rm.menu_custom = 1;
     memcpy(rm.api->memory + entry, row, sizeof row);
 }
 
@@ -348,11 +366,54 @@ static uint32_t rm_moves_alias(unsigned char* saved) {
     return 0;
 }
 
+#define RM_RECORD_HEAD 0x40 /* a record's bytes the list's icons read: its colour (+4), its icon (+0x3C) */
+
+/* Whether a row of the vendor's list other than `skip` draws from `record`. */
+static int rm_record_drawn(uint32_t root, int n, uint32_t record, int skip) {
+    int j;
+
+    for (j = 0; j < n; ++j) {
+        if (j != skip && rm_record(rm_read(root + 0x140 + j * 0x18)) == record) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+/* An item that can carry a slot's reward icon for one draw: one whose record no row draws and no
+ * record changed for this draw is, and not one the list colours by its own rule (12, 14, 17, 18,
+ * 53). -1 when there is none. */
+static int rm_carrier(uint32_t root, int n, const uint32_t* changed, int count) {
+    int id, k;
+
+    for (id = 1; id < 56; ++id) {
+        uint32_t record = rm_record(id);
+        int taken = !record || id == 12 || id == 14 || id == 17 || id == 18 || id == 53
+                    || rm_record_drawn(root, n, record, -1);
+
+        for (k = 0; k < count && !taken; ++k) {
+            taken = changed[k] == record;
+        }
+
+        if (!taken) {
+            return id;
+        }
+    }
+
+    return -1;
+}
+
+/* The list draws each row's icon and colour from its item's record. A slot's row shows its reward's
+ * icon: its weapon's record has it for this draw. That record can be another row's too, the slot
+ * weapon's ammunition: then the slot's row draws from a carrier's record (rm_carrier) for this draw,
+ * with the reward's icon and the slot weapon's colour, and the ammunition keeps its own icon. */
 static void rm_draw(void) {
-    uint32_t root = rm_addr(0x21F240u), table = rm_addr(0x239BA0u), subid = rm_addr(0x139568u);
-    uint32_t addresses[64];
-    uint16_t original[64];
-    int count = 0, n = rm_read(root + 0x740), i;
+    static unsigned char saved[64][RM_RECORD_HEAD];
+    uint32_t root = rm_addr(0x21F240u);
+    uint32_t changed[64], rows[64];
+    int32_t ids[64];
+    int count = 0, moved = 0, n = rm_read(root + 0x740), i;
     unsigned char alias_saved[8];
     uint32_t alias = 0;
 
@@ -362,45 +423,66 @@ static void rm_draw(void) {
         return;
     }
 
-    for (i = 0; i < n; ++i) {
-        uint32_t at = root + 0x140 + i * 0x18;
-        int key = rm_read(at), item;
+    for (i = 0; i < n && count < 64; ++i) {
+        uint32_t at = root + 0x140 + i * 0x18, record, target;
+        int key = rm_read(at), item, k, duplicate = 0;
+        uint16_t icon;
 
-        if (key < 0 || key >= 56 || rm_read(at + 4) != 0 || rm_read(at + 16) != 0
-            || rm_read(at + 20) != 0) {
+        if (key < 0 || key >= 56 || rm_read(at + 4) != 0 || rm_read(at + 20) != 0) {
             continue;
         }
 
         item = rm.resolve(rm.context, rm_read(root + 0x744) ? 5 : 4, -1, key);
+        record = rm_record(key);
 
-        if (item < 0 || item >= 102) {
+        if (item < 0 || item >= 102 || !record) {
             continue;
         }
 
-        {
-            uint32_t record = table + rm.api->memory[subid + key] * 0xE0u + 0x3c;
-            uint16_t icon = (uint16_t)rm_items[item].icon;
-            int k, duplicate = 0;
+        target = record;
 
-            for (k = 0; k < count; ++k) {
-                if (addresses[k] == record) {
-                    duplicate = 1;
-                }
+        if (rm_record_drawn(root, n, record, i)) {
+            int carrier = rm_carrier(root, n, changed, count);
+
+            if (carrier < 0) {
+                continue;
             }
 
-            if (!duplicate && rm_fits(record, 2)) {
-                addresses[count] = record;
-                memcpy(&original[count++], rm.api->memory + record, 2);
-                memcpy(rm.api->memory + record, &icon, 2);
-            }
+            target = rm_record(carrier);
+            rows[moved] = at;
+            ids[moved++] = key;
+            rm_write(at, carrier);
         }
+
+        for (k = 0; k < count; ++k) {
+            duplicate |= changed[k] == target;
+        }
+
+        if (duplicate) {
+            continue;
+        }
+
+        changed[count] = target;
+        memcpy(saved[count++], rm.api->memory + target, RM_RECORD_HEAD);
+        /* The slot weapon's colour, as the list gives it (its own rule for 12, 14, 17, 18, 53). */
+        rm.api->memory[target + 4] = rm.api->memory[record + 4] == 1
+                                             && (key == 12 || key == 14 || key == 17 || key == 18
+                                                 || key == 53)
+                                         ? 2
+                                         : rm.api->memory[record + 4];
+        icon = (uint16_t)rm_items[item].icon;
+        memcpy(rm.api->memory + target + 0x3C, &icon, 2);
     }
 
     alias = rm_moves_alias(alias_saved);
     rm.draw();
 
-    for (i = 0; i < count; ++i) {
-        memcpy(rm.api->memory + addresses[i], &original[i], 2);
+    for (i = count - 1; i >= 0; --i) {
+        memcpy(rm.api->memory + changed[i], saved[i], RM_RECORD_HEAD);
+    }
+
+    for (i = 0; i < moved; ++i) {
+        rm_write(rows[i], ids[i]);
     }
 
     if (alias) {
@@ -545,9 +627,25 @@ static void rm_boundary(void* user, uint32_t phase) {
             continue;
         }
 
+        /* A Nanotech Boost reward at a Nanotech pickup keeps the pickup's own mesh and size. */
+        if (item == 19 && profile == 4) {
+            continue;
+        }
+
         {
             openrac_moby_model m;
-            rm_matrix(&m, item, profile, o);
+            openrac_moby still = *o;
+
+            /* Clank's apartment and Tabora's OmniWrench 10000 case: the displays were tuned on a
+             * pickup with no turn of its own (the Swingshot's stands at -85 degrees in the level):
+             * it is given none, as there. */
+            if ((profile == 6 || profile == 7 || profile == 8) && rm.api->moby_pose) {
+                still.rotation[0] = still.rotation[1] = still.rotation[2] = 0;
+                rm.api->moby_pose(rm.mod, o->slot, &still);
+            }
+
+            rm_matrix(&m, item, profile, &still);
+
 
             if (m.model < 0) {
                 continue;
@@ -575,6 +673,45 @@ static void rm_boundary(void* user, uint32_t phase) {
     }
 
     memcpy(rm.overridden, seen, sizeof seen);
+}
+
+/* An update of the mod replaces its folder and the reward-models the player generated in it: keep
+ * a copy of them in the mod's data folder, and copy them back when they are gone. */
+static void rm_keep(void) {
+    char mod[1000], models[1024], store[1024], previous[1024];
+    const char* data;
+    int result;
+
+    if (rm.api->size < offsetof(openrac_api, data_dir) + sizeof rm.api->data_dir
+        || !rm.api->data_dir || !(data = rm.api->data_dir(rm.mod)) || rs_mod_dir(mod, sizeof mod)
+        || snprintf(store, sizeof store, "%s/reward-models", data) >= (int)sizeof store) {
+        return;
+    }
+
+    snprintf(models, sizeof models, "%s/reward-models", mod);
+
+    if (rs_previous_dir(mod, previous, sizeof previous - 16) == 0) {
+        strcat(previous, "/reward-models");
+    } else {
+        previous[0] = 0;
+    }
+
+    result = rs_sync(models, store, previous[0] ? previous : NULL);
+
+    if (result == RS_SAVED) {
+        rm.api->log(
+            rm.mod, OPENRAC_LOG_INFO, "Reward models kept in the mod's data folder for its updates."
+        );
+    } else if (result == RS_RESTORED) {
+        rm.api->log(
+            rm.mod, OPENRAC_LOG_INFO, "Reward models restored after the mod's update."
+        );
+    } else if (result < 0) {
+        rm.api->log(
+            rm.mod, OPENRAC_LOG_WARN,
+            "Reward models could not be copied to or from the mod's data folder."
+        );
+    }
 }
 
 static int rm_install(
@@ -606,6 +743,7 @@ static int rm_install(
         return 1;
     }
 
+    rm_keep();
     rm.ready = 1;
     return 0;
 }
