@@ -1624,6 +1624,20 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
         tick(R2_JAMMING_ARRAY, 8);
         CHECK(s_memory[barlow] == 1);
         s_memory[barlow] = 0;
+        // Siberius with Tabora on the map is as after the Thief: the truck's back door to him is
+        // shut. Its place not had, Tabora is off the map on Siberius only; the Thief beaten (Tabora
+        // unlocked there) has the place, and Tabora is left on the map after.
+        const uint32_t tabora = disc->map + R2_TABORA;
+        s_memory[tabora] = 1;
+        tick(R2_TABORA, 7);
+        CHECK(s_memory[tabora] == 1);
+        tick(R2_SIBERIUS, 8);
+        CHECK(s_memory[tabora] == 0);
+        unlock(R2_TABORA); /* the Thief beaten: the place had */
+        s_memory[tabora] = 1;
+        tick(R2_SIBERIUS, 8);
+        CHECK(s_memory[tabora] == 1);
+        s_memory[tabora] = 0;
         // Maktar's Photo Booth, no reward trigger, waits with Endako off the map only: its place not
         // had, Endako is off the map by the booth, and the player's away from it; had, left be.
         const uint32_t endako = disc->map + R2_ENDAKO, booth = first + 0x100u;

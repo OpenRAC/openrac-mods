@@ -2156,25 +2156,39 @@ static void silo_hold(const openrac_play_status* st) {
     s_silo_loads = st->loads;
 }
 
-/* The Jamming Array (level 26, Maktar Nebula's challenge): its towers destroyed, the scene that
- * ends it and puts Barlow on the map (the place Maktar: Deactivate Jamming Array) did not play when
- * Barlow was on the map already, given by another place; its code is no reward trigger the mod's
- * trigger_hook sees. So while the player is on the Jamming Array, its place not had, Barlow is off
- * the map; anywhere else, Barlow had, it is on it again. */
-static void jamming_hold(int level) {
-    const int i = s_coord_of[R2_BARLOW];
+/* Levels that turn their scene off by a planet's byte, not by a reward trigger the mod's
+ * trigger_hook sees: while the player is on the level, its place not had, the planet is off the
+ * map's bytes; anywhere else, the planet had, it is on again. The map's list (the menu) keeps it.
+ *   - The Jamming Array (level 26, Maktar Nebula's challenge): its towers destroyed, the scene that
+ *     ends it and puts Barlow on the map (Maktar: Deactivate Jamming Array) did not play when Barlow
+ *     was on the map already, given by another place.
+ *   - Siberius: with Tabora on the map, the level is as after the Thief (func_L07_003F7BF0,
+ *     func_L07_003FF618, func_L07_0040E198 read Tabora's byte), and the truck's back door to the
+ *     Thief (Siberius: Defeat Thief) is shut. */
+static const struct {
+    int planet, level;
+} k_level_holds[] = {
+    {R2_BARLOW, R2_JAMMING_ARRAY},
+    {R2_TABORA, R2_SIBERIUS},
+};
 
-    if (i < 0) {
-        return;
-    }
+static void level_hold(int level) {
+    for (size_t k = 0; k < sizeof k_level_holds / sizeof k_level_holds[0]; ++k) {
+        const int planet = k_level_holds[k].planet;
+        const int i = s_coord_of[planet];
 
-    uint8_t* on = byte_at(s_disc->map + (uint32_t)R2_BARLOW);
-    const int held = level == R2_JAMMING_ARRAY && !had(i);
+        if (i < 0) {
+            continue;
+        }
 
-    if (held) {
-        *on = 0;
-    } else if (*on == 0 && planet_had(R2_BARLOW)) {
-        *on = 1;
+        uint8_t* on = byte_at(s_disc->map + (uint32_t)planet);
+        const int held = level == k_level_holds[k].level && !had(i);
+
+        if (held) {
+            *on = 0;
+        } else if (*on == 0 && planet_had(planet)) {
+            *on = 1;
+        }
     }
 }
 
@@ -2707,7 +2721,7 @@ static void each_tick(void* user) {
         coords_hold(st.level);
     } else if (rando_on() && (s_plan.settings.rac2 & R2O_COORDS)) {
         terminal_hold(st.level);
-        jamming_hold(st.level);
+        level_hold(st.level);
         booth_hold(st.level);
         silo_hold(&st);
     }
