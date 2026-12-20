@@ -1484,6 +1484,14 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
         unlock = (void (*)(int32_t))hook_named("rac2.planet.unlock");
         tick(R2_ARANOS, 1);
         s_memory[maktar] = 1;
+        // Oozla's store scene is Oozla's own copy of the reward trigger (class 3950): its place not
+        // had, Maktar is off the map as Oozla loads and for 30 ticks of play, then left be.
+        tick(R2_OOZLA, 2);
+        CHECK(s_memory[maktar] == 0);
+        for (int t = 0; t < 30; ++t) {
+            tick(R2_OOZLA, 2);
+        }
+        s_memory[maktar] = 1;
         tick(R2_OOZLA, 2);
         CHECK(s_memory[maktar] == 1);
         s_trigger_saw = -1;
@@ -2519,19 +2527,23 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             for (uint32_t k = 0; k < 28; ++k) {
                 set32(disc->map_order + k * 4u, 0);
             }
+            // Maktar Nebula (a starting planet of this seed, put back on the map after Oozla's hold)
+            // is listed already.
+            s_memory[disc->map + (uint32_t)R2_MAKTAR] = 1;
             set32(disc->map_order, R2_SHIP_SHACK);
-            set32(disc->map_order + 4u, 5);
-            set32(disc->map_order + 8u, R2_SHIP_SHACK);
+            set32(disc->map_order + 4u, R2_MAKTAR);
+            set32(disc->map_order + 8u, 5);
+            set32(disc->map_order + 12u, R2_SHIP_SHACK);
             s_memory[disc->map + (uint32_t)planet] = 1;
             tick(5, 503);
-            CHECK(get32(disc->map_order) == R2_SHIP_SHACK && get32(disc->map_order + 4u) == 5);
-            CHECK(get32(disc->map_order + 8u) == 0); /* the duplicate dropped; the planet not had yet */
+            CHECK(get32(disc->map_order) == R2_SHIP_SHACK && get32(disc->map_order + 8u) == 5);
+            CHECK(get32(disc->map_order + 12u) == 0); /* the duplicate dropped; the planet not had yet */
             ((void (*)(int32_t))hook_named("rac2.planet.unlock"))(r2_locations[place].key); /* its scene */
             s_memory[disc->map + (uint32_t)planet] = 1;
             tick(5, 504);
-            CHECK(get32(disc->map_order + 8u) == (uint32_t)planet && get32(disc->map_order + 12u) == 0);
+            CHECK(get32(disc->map_order + 12u) == (uint32_t)planet && get32(disc->map_order + 16u) == 0);
             tick(5, 505);
-            CHECK(get32(disc->map_order + 8u) == (uint32_t)planet && get32(disc->map_order + 12u) == 0);
+            CHECK(get32(disc->map_order + 12u) == (uint32_t)planet && get32(disc->map_order + 16u) == 0);
         }
     }
     // Grelbin's Mystic: the reward of his part's place for the moonstones, in colour; elsewhere the game's.

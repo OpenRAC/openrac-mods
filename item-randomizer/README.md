@@ -406,6 +406,9 @@ codes and New games only).
   prefix; Ratchet rides Clank's Orxon elevator once his path is done; the lines after an NPC's
   gift or a pickup ("You got the Gadgetron PDA") name the reward the place gave; Logic's text says
   what it does since Panda291's rules.
+- 2.7.3: Going Commando: with Shuffle coordinates, the scene at the end of Oozla's Megacorp store
+  (the place that gives Maktar Nebula's coordinates in the game) plays with Maktar on the map, as Todano's
+  Rocket Silo does: it is Oozla's own copy of the reward trigger and deleted itself as Oozla loaded.
 - 2.7.2: Going Commando: a giver's equip hands over its place's reward only when the hand holds it
   (a weapon or a hand-held gadget): the boots, the packs, the Levitator, the Mapper and the Box
   Breaker are kept but not put on. Oozla's Dynamo pickup equips its item, and Grindboots there

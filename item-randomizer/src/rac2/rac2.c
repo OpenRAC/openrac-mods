@@ -2106,45 +2106,54 @@ static void booth_hold(int level) {
     }
 }
 
-/* Todano's Rocket Silo scene (the place Todano: Search Rocket Silo, Boldan's coordinates) is
- * Todano's own copy of the reward trigger (requirement_trigger_update, class 3950), which the reward
- * trigger's hook point does not see: at its first update, as the level loads, it deletes itself
- * when Boldan is on the map. So, its place not had, Boldan is off the map while Todano loads and for
- * LANDING_HIDE_TICKS of play after; then the ship's map is the player's. */
-static int s_silo_from = -1, s_silo_ticks;
+/* Two scenes are their level's own copy of the reward trigger (requirement_trigger_update, class
+ * 3950), which the reward trigger's hook point does not see: Todano's Rocket Silo (the place Todano:
+ * Search Rocket Silo, Boldan's coordinates) and Oozla's at the Megacorp store's end (the place
+ * Oozla: End of Store Cutscene, Maktar Nebula's, func_L01_00410AD0). At its first update, as the
+ * level loads, each deletes itself when its planet is on the map. So, its place not had, its
+ * planet is off the map while its level loads and for LANDING_HIDE_TICKS of play after; then the
+ * ship's map is the player's. */
+static const int k_silo_planets[] = {R2_BOLDAN, R2_MAKTAR};
+#define SILO_COUNT (sizeof k_silo_planets / sizeof k_silo_planets[0])
+static int s_silo_from = -1, s_silo_ticks[SILO_COUNT];
 static uint32_t s_silo_loads = ~0u;
 
 static void silo_hold(const openrac_play_status* st) {
     const int from = s_silo_from;
     s_silo_from = st->level;
-    const int i = s_coord_of[R2_BOLDAN];
 
-    if (i < 0) {
-        return;
-    }
+    for (size_t k = 0; k < SILO_COUNT; ++k) {
+        const int planet = k_silo_planets[k];
+        const int i = s_coord_of[planet];
 
-    int held = 0;
-
-    if (scene_on(i, st->level) && !had(i)) {
-        if (from != st->level || st->loads != s_silo_loads) {
-            s_silo_ticks = 0;
+        if (i < 0) {
+            continue;
         }
 
-        held = s_silo_ticks < LANDING_HIDE_TICKS;
+        int held = 0;
 
-        if (st->phase == OPENRAC_PLAY_PLAYING) {
-            ++s_silo_ticks;
+        if (scene_on(i, st->level) && !had(i)) {
+            if (from != st->level || st->loads != s_silo_loads) {
+                s_silo_ticks[k] = 0;
+            }
+
+            held = s_silo_ticks[k] < LANDING_HIDE_TICKS;
+
+            if (st->phase == OPENRAC_PLAY_PLAYING) {
+                ++s_silo_ticks[k];
+            }
+        }
+
+        uint8_t* on = byte_at(s_disc->map + (uint32_t)planet);
+
+        if (held) {
+            *on = 0;
+        } else if (*on == 0 && planet_had(planet)) {
+            *on = 1;
         }
     }
 
     s_silo_loads = st->loads;
-    uint8_t* on = byte_at(s_disc->map + (uint32_t)R2_BOLDAN);
-
-    if (held) {
-        *on = 0;
-    } else if (*on == 0 && planet_had(R2_BOLDAN)) {
-        *on = 1;
-    }
 }
 
 /* The Jamming Array (level 26, Maktar Nebula's challenge): its towers destroyed, the scene that
