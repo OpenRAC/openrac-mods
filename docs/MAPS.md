@@ -1,9 +1,10 @@
-# Publishing a map
+# Publishing a planet (map)
 
-A map is a level made in [OpenRAC Editor](https://github.com/OpenRAC/OpenRAC-Editor),
+A map is a planet made in [OpenRAC Editor](https://github.com/OpenRAC/OpenRAC-Editor),
 saved as a `.openrac-map` file. It holds no code and no game bytes: the
-launcher builds the level from the player's own disc. Players install it from
-**Mods** like any mod, or add the file by hand.
+launcher builds the planet from the player's own disc. Players install it from
+**Mods** like any mod, or add the file by hand. On openrac.dev/mods planets have
+their own **Planets** list.
 
 ## What your repository needs
 
@@ -39,7 +40,8 @@ launcher builds the level from the player's own disc. Players install it from
    file in the release.
 
 Then fill in [Submit a mod](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new?template=.github%2fISSUE_TEMPLATE%2fsubmit-mod.yml)
-with **Kind: Map**.
+with **Kind: Map**. The bot checks that the kind and the manifest's `type`
+match.
 
 ## What the index checks
 

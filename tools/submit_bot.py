@@ -457,6 +457,14 @@ class Bot:
                 self.item(False, f"{mid}: the manifest is valid",
                           f"{md(e)}. Check it with the SDK's package_mod.py --check.")
                 continue
+            # Kind: Map is a planet from OpenRAC Editor; its manifest must say so, or it is listed as a mod.
+            # A form with no kind (an old issue) is not judged.
+            kind = (form.get("kind") or "").strip()
+            if kind in ("Mod", "Map") and not self.item(
+                    (manifest.get("type") == "map") == (kind == "Map"), f"{mid}: Kind matches the manifest",
+                    "Pick Kind: Map for a planet from OpenRAC Editor (type \"map\" in openrac-mod.json, "
+                    "see docs/MAPS.md), and Kind: Mod for any other mod. Send planets and mods in separate forms."):
+                continue
             old = entries.get(mid)
             same = old is not None and old["repo"] == repo_url
             if not self.item(old is None or same, f"{mid}: the id is free",

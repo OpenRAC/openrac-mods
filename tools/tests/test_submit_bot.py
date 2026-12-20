@@ -160,6 +160,13 @@ class Submit(Base):
         self.assertEqual(r["branch"], "listing/ext-hud")
         self.assertEqual(r["media"][0]["size"], "640x360")
 
+    def test_kind_must_match_the_manifest(self):
+        r = self.check(event({**self.fields, "kind": "Map"}))
+        self.assertFalse(r["ok"])
+        self.assertIn("ext-hud: Kind matches the manifest", self.failed(r))
+        r = self.check(event({**self.fields, "kind": ""}))
+        self.assertNotIn("ext-hud: Kind matches the manifest", self.failed(r))
+
     def test_mod_must_answer_ai_assistance(self):
         r = self.check(event({**self.fields, "ai": ""}))
         self.assertFalse(r["ok"])
