@@ -199,7 +199,7 @@ def run_bot(only: int | None) -> int:
     links = listing_pulls()
     failed = 0
     for issue in wanted:
-        if "pull_request" in issue or issue.get("state") != "open":
+        if issue.get("pull_request") or issue.get("state") != "open":
             continue
         number = issue["number"]
         names = {l["name"] for l in issue.get("labels") or []}
@@ -256,7 +256,7 @@ def merged(login: str) -> int:
         if number is None:
             continue
         issue = forge_gh.forgejo("GET", f"repos/{forge_gh.REPO}/issues/{number}", ok_missing=True)
-        if not issue or issue.get("state") != "open" or "pull_request" in issue:
+        if not issue or issue.get("state") != "open" or issue.get("pull_request"):
             continue
         url = pull["html_url"]
         if pull.get("merged"):

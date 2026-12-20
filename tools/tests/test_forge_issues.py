@@ -61,7 +61,9 @@ class MergedTest(unittest.TestCase):
         def github(method, path, body=None, ok_missing=False):
             calls.append((method, path, body))
             if method == "GET":
-                return issues.get(int(path.rsplit("/", 1)[-1]))
+                issue = issues.get(int(path.rsplit("/", 1)[-1]))
+                # Forgejo gives every issue the key, null when it is no pull request.
+                return issue and {"pull_request": None, **issue}
             return {}
 
         with mock.patch.object(forge_issues.forge, "request", forgejo), \
@@ -106,8 +108,27 @@ class MergedTest(unittest.TestCase):
             pull(8, "From GH-15"),                          # issue already closed
             pull(9, "From GH-16"),                          # a pull request on GitHub
         ], {13: {"state": "open"}, 14: {"state": "open"}, 15: {"state": "closed"},
-            16: {"state": "open", "pull_request": {}}})
+            16: {"state": "open", "pull_request": {"merged": False}}})
         self.assertEqual(writes, [])
+
+
+class RunBotTest(unittest.TestCase):
+    def test_answers_a_form_with_a_null_pull_request(self):
+        # Forgejo gives "pull_request": null on every issue: that is no pull request.
+        issue = {"number": 492, "state": "open", "title": "Submit: x", "pull_request": None,
+                 "labels": [{"name": "mod-submission"}], "user": {"login": "someone", "id": 24}}
+        answered = []
+        with mock.patch.object(forge_issues, "git_auth", lambda: None), \
+                mock.patch.object(forge_issues, "me", lambda: "openrac-ci"), \
+                mock.patch.object(forge_issues.forge_gh, "issues", lambda *a: [issue]), \
+                mock.patch.object(forge_issues, "listing_pulls", lambda: {}), \
+                mock.patch.object(forge_issues, "seen", lambda *a: False), \
+                mock.patch.object(forge_issues, "fresh_master", lambda: None), \
+                mock.patch.object(forge_issues, "answer_form", lambda i, r: answered.append(i["number"])), \
+                mock.patch.object(forge_issues, "mark", lambda *a: None), \
+                mock.patch.object(forge_issues, "merged", lambda login: 0):
+            self.assertEqual(forge_issues.run_bot(None), 0)
+        self.assertEqual(answered, [492])
 
 
 class SeenTest(unittest.TestCase):
