@@ -1557,6 +1557,91 @@ static void joba_locks(const openrac_play_status* st) {
     }
 }
 
+/* ---- Item puzzles: won once started (the item_puzzles option) ----
+ *
+ * An Electrolyzer puzzle or an Infiltrator puzzle the player starts (Triangle at it) is won at once,
+ * by the game's own win: nothing is solved before the player starts it, and its win does what a win
+ * does (its count saved, what it opens opened, the camera and the hero given back).
+ *   - The Electrolyzer board (class 2198, the same code in each level) plays in its state 6 and goes
+ *     to state 8 when its gates are all through: state 8 counts it, sets off its linked mobys, puts
+ *     the camera and the hero back and rests in state 5. A board in state 6 is put in state 8.
+ *   - The Infiltrator lock's puzzle is the Infiltrator Ball (class 2856, UpdateTimedPathPuzzle),
+ *     which runs while the hero is in the Infiltrator's mode: in its state 2 it waits for the
+ *     player's next node, and with the route whole it goes to state 5, which after 120 ticks tells
+ *     the lock it was won (g_scene_switch_moby), ends the mode and removes itself; the lock then
+ *     opens and saves it. A ball in state 2 is put in state 5.
+ * A moby is reached through the level's moby array (the reward models' pointer, 0x1B1B5C). */
+#define BOARD_CLASS 2198
+#define BOARD_PLAYING 6u
+#define BOARD_WON 8u
+#define BALL_CLASS 2856
+#define BALL_WAITING 2u
+#define BALL_WON 5u
+
+static int s_item_puzzles; /* the option */
+
+static uint32_t reward_model_address(void* context, uint32_t primary);
+
+/* A moby's byte: the level's moby array is no global, so its addresses are not relocated. */
+static uint8_t* moby_byte(uint32_t moby, uint32_t offset) {
+    return (uint8_t*)OPENRAC_G(s_api, moby + offset);
+}
+
+/* moby_set_state(moby, state, -1): its last state, the new, the state timer, +0xBE bit 0. */
+static void puzzle_state(uint32_t moby, uint8_t state) {
+    *moby_byte(moby, 0x94u) = *moby_byte(moby, 0x20u);
+    *moby_byte(moby, 0x20u) = state;
+    memset(moby_byte(moby, 0x96u), 0, 2);
+    *moby_byte(moby, 0xBEu) &= (uint8_t)~1u;
+}
+
+/* Each tick of a level, in any phase: the port tells an Electrolyzer board's play as a menu
+ * (OPENRAC_PLAY_MENU). */
+static void item_puzzles(void) {
+    static openrac_moby mobys[ARENA_MOBYS];
+
+    if (!s_item_puzzles || s_api->moby_list == NULL) {
+        return;
+    }
+
+    /* The array's pointer: reward_model_address gives its place in this game, read as it is. */
+    uint32_t base = 0;
+    memcpy(&base, OPENRAC_G(s_api, reward_model_address(NULL, 0x1B1B5Cu)), 4);
+    int n = s_api->moby_list(mobys, ARENA_MOBYS);
+
+    if (n > ARENA_MOBYS) {
+        n = ARENA_MOBYS;
+    }
+
+    for (int k = 0; base != 0 && k < n; ++k) {
+        const int board = mobys[k].oclass == BOARD_CLASS && mobys[k].state == BOARD_PLAYING,
+                  ball = mobys[k].oclass == BALL_CLASS && mobys[k].state == BALL_WAITING;
+
+        if ((!board && !ball) || (mobys[k].flags & OPENRAC_MOBY_DEAD) || mobys[k].slot < 0) {
+            continue;
+        }
+
+        const uint32_t at = base + (uint32_t)mobys[k].slot * 0x100u;
+        int16_t oclass;
+
+        if (at < base || at > 0x2000000u - 0x100u) {
+            continue;
+        }
+
+        memcpy(&oclass, moby_byte(at, 0xAAu), 2);
+
+        if (oclass != mobys[k].oclass || *moby_byte(at, 0x20u) != mobys[k].state) {
+            continue; /* not the moby the array's slot holds */
+        }
+
+        puzzle_state(at, board ? BOARD_WON : BALL_WON);
+        log_line(
+            OPENRAC_LOG_INFO, board ? "item randomizer: an Electrolyzer puzzle started: won"
+                                    : "item randomizer: an Infiltrator puzzle started: won"
+        );
+    }
+}
+
 static uint32_t s_arena_ticks;                  /* each_tick's count */
 static uint32_t s_arena_triangle = 0x80000000u; /* the tick Triangle went down at */
 static uint32_t s_arena_cross = 0x80000000u;    /* and Cross */
@@ -2745,6 +2830,10 @@ static void each_tick(void* user) {
     text_tick();
     cell_tick(&st);
 
+    if (rando_on()) {
+        item_puzzles();
+    }
+
     if ((st.phase != OPENRAC_PLAY_PLAYING && st.phase != OPENRAC_PLAY_SCENE) || !rando_on()) {
         return;
     }
@@ -3309,6 +3398,7 @@ int rac2_mod_load(const openrac_api* api, openrac_mod* mod) {
     s_own_settings = s_plan.settings;
     s_own_tag = seed_tag();
     s_new_game_only = api->setting_bool(mod, "new_game_only");
+    s_item_puzzles = api->setting_bool(mod, "item_puzzles");
     s_seed_blank = source == SEED_FROM_REMEMBERED || source == SEED_FROM_NEW;
     seed_history_load();
 

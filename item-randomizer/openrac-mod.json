@@ -512,6 +512,16 @@
       "description": "Write where everything is, and a way through, to the mod's data folder."
     },
     {
+      "key": "item_puzzles",
+      "name": "Item puzzles win when started",
+      "type": "bool",
+      "default": false,
+      "games": [
+        "rac2"
+      ],
+      "description": "Going Commando: an Electrolyzer or Infiltrator puzzle you start (Triangle at it, with the item) is won at once, as if you had played it: what it opens opens, and the game saves it. Nothing is solved before you start it. Off: play them as the game has them."
+    },
+    {
       "key": "reward_models",
       "name": "Reward models",
       "type": "bool",

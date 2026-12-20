@@ -466,6 +466,7 @@ static void host_fail(openrac_mod* mod, const char* reason) {
 }
 static int s_show_rewards = 1; /* Show what places give */
 static int s_boldan_any_hour; /* Boldan Nanotech at any hour */
+static int s_item_puzzles_on; /* Item puzzles win when started */
 static int setting_bool(openrac_mod* mod, const char* key) {
     (void)mod;
     static const struct { const char* key; int* value; } k[] = {
@@ -483,6 +484,7 @@ static int setting_bool(openrac_mod* mod, const char* key) {
         {"shuffle_coordinates", &s_coords},
         {"rac2_show_rewards", &s_show_rewards},
         {"boldan_nanotech_any_hour", &s_boldan_any_hour},
+        {"item_puzzles", &s_item_puzzles_on},
     };
     for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
         if (strcmp(key, k[i].key) == 0) {
@@ -571,7 +573,14 @@ static int host_on_frame(openrac_mod* mod, openrac_frame_fn fn, void* user) {
  * their first 0x100 bytes move with them, a place further in does not (the port's guess keeps it). */
 #define TABLE_MOVE 0x00020000u
 static int s_table_moves;
+/* The moby array's pointer (g_mobyTableBase, 0x1B1B5C; NTSC Greatest Hits' 0x80 before) moved by
+ * the port too: an address relocated twice lands past it, where nothing is. */
+#define ARRAY_MOVE 0x00030000u
+static int s_array_moves;
 static openrac_gaddr identity(openrac_gaddr a) {
+    if (s_array_moves && (a - 0x001B1A00u < 0x200u || a - (0x001B1A00u + ARRAY_MOVE) < 0x200u)) {
+        return a + ARRAY_MOVE;
+    }
     if (s_table_moves && s_disc != NULL
         && (a - s_disc->weapon_table < 0x100u || a - s_disc->vendor < 0x100u)) {
         return a + TABLE_MOVE;
@@ -2479,6 +2488,47 @@ static void joba_lock(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
     memset(s_memory + lock, 0, 0x100);
 }
 
+/* Item puzzles win when started: an Electrolyzer board playing (class 2198, state 6) is put in its
+ * win (8), an Infiltrator ball waiting for a move (class 2856, state 2) in its (5), each with its
+ * last state kept as the game's moby_set_state does; one not started is left be, and with the
+ * option off each is the game's. The port moves the moby array's pointer: relocated once it is
+ * read; a second relocation read nothing there, and no puzzle was won. */
+static void item_puzzles_won(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    const uint32_t pointer = (strcmp(disc->version, "ntsc2") == 0 ? 0x001B1ADCu : 0x001B1B5Cu) + ARRAY_MOVE;
+    const uint32_t board = MOBY_BASE + 5u * 0x100u, ball = MOBY_BASE + 6u * 0x100u, idle = MOBY_BASE + 7u * 0x100u;
+    const int16_t board_class = 2198, ball_class = 2856;
+    for (int on = 0; on < 2; ++on) {
+        s_item_puzzles_on = on;
+        openrac_api api = make_api(disc->version);
+        CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+        s_array_moves = 1;
+        set32(pointer, MOBY_BASE);
+        memcpy(s_memory + board + 0xAAu, &board_class, 2);
+        memcpy(s_memory + ball + 0xAAu, &ball_class, 2);
+        memcpy(s_memory + idle + 0xAAu, &board_class, 2);
+        s_memory[board + 0x20u] = 6;
+        s_memory[ball + 0x20u] = 2;
+        s_memory[idle + 0x20u] = 1; /* not started */
+        s_moby_slots[0] = 5, s_moby_slots[1] = 6, s_moby_slots[2] = 7;
+        s_moby_classes[0] = board_class, s_moby_classes[1] = ball_class, s_moby_classes[2] = board_class;
+        s_moby_count = 3;
+        tick(R2_ENDAKO, 800 + on);
+        if (on) {
+            CHECK(s_memory[board + 0x20u] == 8 && s_memory[board + 0x94u] == 6);
+            CHECK(s_memory[ball + 0x20u] == 5 && s_memory[ball + 0x94u] == 2);
+        } else {
+            CHECK(s_memory[board + 0x20u] == 6 && s_memory[ball + 0x20u] == 2);
+        }
+        CHECK(s_memory[idle + 0x20u] == 1);
+        s_moby_count = 0;
+        s_array_moves = 0;
+        set32(pointer, 0);
+        memset(s_memory + board, 0, 3u * 0x100u);
+    }
+    s_item_puzzles_on = 0;
+}
+
 /* A reward's name as the mod gives it: an item's the game's text, another's r2_reward_name's. */
 static void expected_name(r2_reward r, char* out, size_t size) {
     if (r.kind == R2R_ITEM) {
@@ -3093,6 +3143,7 @@ int main(int argc, char** argv) {
         platinum_touched(load, mod, &k_r2_discs[d]);
         landing_hide(load, mod, &k_r2_discs[d]);
         joba_lock(load, mod, &k_r2_discs[d]);
+        item_puzzles_won(load, mod, &k_r2_discs[d]);
         reward_texts(load, mod, &k_r2_discs[d]);
         race_menu_lines(load, mod, &k_r2_discs[d]);
     }

@@ -47,6 +47,7 @@ and start a **new game**.
 | Show what the vendor gives | on | A line above the picture says what buying a weapon at the vendor gives you. Off: buying is a surprise |
 | Starting weapons | Vanilla | RAC1: **Vanilla**: start with the Bomb Glove. **Shuffled**: shuffle the starting location, with no guaranteed weapon. **Non-Broken**: one random normal or gold weapon besides the R.Y.N.O. **Unrestricted**: any one normal or gold weapon. **Random Item**: any weapon but the Drone Device, any gold weapon, or with gadgets shuffled one of six gadgets. See [Starting weapons](#starting-weapons) |
 | Spoiler log | on | Writes where everything is, and a way through, to the data folder |
+| Item puzzles win when started | off | Going Commando only: an Electrolyzer or Infiltrator puzzle you start (Triangle at it) is won at once, as if you had played it (what it opens opens, and it is saved). Nothing is solved before you start it |
 
 The game's log names the seed's code at each start (`seed 4ZRJ-6HB7-H6Q5 (new), standard`): share
 that code. All placement settings are in it. New Game+ mode, the spoiler log and the vendor's line are selected separately.
@@ -406,6 +407,8 @@ codes and New games only).
   prefix; Ratchet rides Clank's Orxon elevator once his path is done; the lines after an NPC's
   gift or a pickup ("You got the Gadgetron PDA") name the reward the place gave; Logic's text says
   what it does since Panda291's rules.
+- 2.7.8: Going Commando: the Item puzzles win when started option (off by default): an Electrolyzer or
+  Infiltrator puzzle you start is won at once, by the game's own win; nothing is solved before.
 - 2.7.7: Going Commando: the scene at Fizzwidget, Boldan's path's end, plays when Aranos Prison's
   coordinates came from another place (Boldan's own copy of the reward trigger, held like Todano's
   Rocket Silo and Oozla's store-end scene).
