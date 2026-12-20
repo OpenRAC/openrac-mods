@@ -1,5 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "npc_reward_text.h"
+/* What an NPC's place gave, once had: its Archipelago item (0 when the place is not a location:
+ * the game's own line is right). */
+static int npc_given_label(const npc_reward_source* source, char* out, size_t size) {
+    if (s_from_title || s_judge_wait || ap_client_new_game_plus() < 0) {
+        return 0;
+    }
+    const int row = npc_reward_row(source);
+    if (row < 0 || !ap_is_location(&rando_locations[row])) {
+        return 0;
+    }
+    return ap_client_location_hint(ap_location_id(&rando_locations[row]), out, size);
+}
 static int npc_reward_label(const npc_reward_source* source, char* out, size_t size) {
     if (s_from_title || s_judge_wait || ap_client_new_game_plus() < 0) {
         return 0;

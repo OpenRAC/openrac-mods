@@ -44,6 +44,10 @@ static int special_item_acquisition(const char* name) {
 
 /* Immutable retail rows against which the approved special-item offsets were authored. */
 static int special_item_vendor_reference(const char* name) {
+    /* Bolt Packs use the same retail reference as their approved vendor framing. */
+    if (name && strcmp(name, "Bolt Pack") == 0) {
+        return ITEM_SUCK_CANNON;
+    }
     switch (special_item_acquisition(name)) {
         case 1002:
             return ITEM_SUCK_CANNON;

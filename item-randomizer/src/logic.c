@@ -140,6 +140,10 @@ const char* rando_planet_name(int planet) {
 #define TESLA BIT(ITEM_TESLA_CLAW)
 #define CODEBOT SPECIAL_BIT(SPECIAL_CODEBOT)
 
+/* What only a skill point asks for. */
+#define MORPH BIT(ITEM_MORPH_O_RAY)
+#define ZOOM SPECIAL_BIT(SPECIAL_ZOOMERATOR)
+
 /* The rules' groups, as Panda291's RAC1 Archipelago world names them (worlds/rac1/logic.py). */
 #define JUMP (HELI | THRUST) /* an improved jump */
 #define EXPLOSIVE (VISI | RYNO | BOMB | MINE | DEVAST)
@@ -184,6 +188,8 @@ const uint64_t rando_progression_items = HELI | THRUST | HYDROPACK | SONIC | O2 
     {name, LOC_FIXED, level, 0, 0, reward, step, flags, hard, 0, any, 0, any2}
 #define SPECIAL(name, level, key, reward, step, flags, hard, any, any2)                            \
     {name, LOC_SPECIAL, level, key, POOL_ITEMS, reward, step, flags, hard, 0, any, 0, any2}
+#define SKILL(name, level, flag, step, hard, any, any2)                                            \
+    {name, LOC_SKILL, level, flag, 0, GOLD, step, 0, hard, 0, any, 0, any2}
 
 /* ---- the locations ---- */
 
@@ -223,10 +229,9 @@ const rando_location rando_locations[] = {
     GIVE_G("Kerwan: Helga", LEVEL_KERWAN, ITEM_SWINGSHOT, 9, 0, 0, 0, 0),
     INFOBOT("Kerwan: the infobot", LEVEL_KERWAN, 3, LEVEL_EUDORA, 10, 0, JUMP, 0), // the robot train
     GOLDBOLT("Kerwan: gold bolt 1", LEVEL_KERWAN, 0, 11, 0, 0, 0), // Underpass
-    // Train Station (an improved jump) and Fitness Course Tower (the Heli-Pack): which slot is which
-    // is not known, so both ask for the Heli-Pack.
-    GOLDBOLT("Kerwan: gold bolt 2", LEVEL_KERWAN, 1, 11, HELI, 0, 0),
-    GOLDBOLT("Kerwan: gold bolt 3", LEVEL_KERWAN, 2, 11, HELI, 0, 0),
+    // The slots as bordplate's Lawrence numbers them (mods/randomizer/Locations.lua).
+    GOLDBOLT("Kerwan: gold bolt 2", LEVEL_KERWAN, 1, 11, HELI, 0, 0),           // Fitness Course Tower
+    GOLDBOLT("Kerwan: gold bolt 3", LEVEL_KERWAN, 2, 11, 0, HELI | THRUST, 0), // Train Station
 
     // Eudora.
     VENDOR("Eudora: the vendor's Glove of Doom", LEVEL_EUDORA, ITEM_GLOVE_OF_DOOM, 12, 0, 0),
@@ -314,8 +319,8 @@ const rando_location rando_locations[] = {
           0, 0), // Grindrail path: Scrap Merchant
     GOLDBOLT("Oltanis: gold bolt 1", LEVEL_OLTANIS, 0, 44, GRIND | MAGNE | SWING, 0, 0), // All Objectives
     GOLDBOLT("Oltanis: gold bolt 2", LEVEL_OLTANIS, 1, 44, GRIND | SWING, 0, 0), // Swingshot Upper Ledge
-    GOLDBOLT("Oltanis: gold bolt 3", LEVEL_OLTANIS, 2, 44, MAGNE, 0, 0), // Magneboot path ledges
-    GOLDBOLT("Oltanis: gold bolt 4", LEVEL_OLTANIS, 3, 44, MAGNE, 0, 0),
+    GOLDBOLT("Oltanis: gold bolt 3", LEVEL_OLTANIS, 2, 44, MAGNE, 0, 0), // Magneboot path: near the bomber
+    GOLDBOLT("Oltanis: gold bolt 4", LEVEL_OLTANIS, 3, 44, MAGNE, 0, 0), // Magneboot path: ledge hang
 
     // Quartu.
     GIVE_I("Quartu: the Bolt Grabber's pickup", LEVEL_QUARTU, ITEM_BOLT_GRABBER, 45, 0, O2 | HYDROPACK,
@@ -331,8 +336,8 @@ const rando_location rando_locations[] = {
     GIVE_G("Kalebo III: the Gadgetron CEO's race", LEVEL_KALEBO, ITEM_HOLOGUISE, 47, 0,
            HOVER | GRIND | SWING, MEDIUM_RANGE | BOMB, 0),
     GIVE_I("Kalebo III: the help desk", LEVEL_KALEBO, ITEM_MAP_O_MATIC, 48, 0, GRIND, 0, 0),
-    GOLDBOLT("Kalebo III: gold bolt 1", LEVEL_KALEBO, 0, 49, GRIND, 0, 0), // On the Grindrail
-    GOLDBOLT("Kalebo III: gold bolt 2", LEVEL_KALEBO, 1, 49, GRIND, 0, 0), // Employee break room
+    GOLDBOLT("Kalebo III: gold bolt 1", LEVEL_KALEBO, 0, 49, GRIND, 0, 0), // Employee break room
+    GOLDBOLT("Kalebo III: gold bolt 2", LEVEL_KALEBO, 1, 49, GRIND, 0, 0), // On the Grindrail
 
     // Drek's Fleet.
     INFOBOT("Drek's Fleet: the infobot", LEVEL_FLEET, 3, LEVEL_VELDIN2, 51,
@@ -451,6 +456,43 @@ const rando_location rando_locations[] = {
             LOCF_PRICEY, O2 | HELI, 0, 0),
     SPECIAL("Orxon: Ultra Nanotech", LEVEL_ORXON, 4, SPEC(SPECIAL_ULTRA_NANOTECH), 36,
             LOCF_COSTLY, O2 | HELI, 0, 0),
+
+    // The skill points (RANDO_SKILL_POINT_COUNT), last so that a seed without them places as
+    // before: locations only with "shuffle_skill_points", each a gold bolt to the pool. The key is
+    // the game's flag; the rules Panda291's (its logic.py), as the Archipelago mod's ap_skills.h.
+    // Oltanis's Shattered Glass ("the Visibomb Gun, or the Grindboots, Magneboots, Swingshot and a
+    // medium-range weapon") asks for the second way alone: a rule may ask too much, not too little.
+    SKILL("Novalis: skill point", LEVEL_NOVALIS, 0x00, 3, 0, LONG_RANGE, 0),             // Take Aim
+    SKILL("Aridia: skill point 1", LEVEL_ARIDIA, 0x01, 21, SWING, 0, 0),                 // Swing it!
+    SKILL("Aridia: skill point 2", LEVEL_ARIDIA, 0x02, 21, 0, MEDIUM_RANGE, 0),          // Transported
+    SKILL("Kerwan: skill point 1", LEVEL_KERWAN, 0x03, 11, HELI, 0, 0),                  // Strike a pose
+    SKILL("Kerwan: skill point 2", LEVEL_KERWAN, 0x04, 11, 0, LONG_RANGE, 0),            // Blimpy
+    SKILL("Kerwan: skill point 3", LEVEL_KERWAN, 0x05, 11, 0, VISI | RYNO | DEVAST, 0),  // Qwarktastic
+    SKILL("Eudora: skill point", LEVEL_EUDORA, 0x06, 13, 0, SHORT_RANGE, 0),             // Any Ten
+    SKILL("Rilgar: skill point 1", LEVEL_RILGAR, 0x07, 20, HOVER | ZOOM, JUMP, 0),       // Tricky
+    SKILL("Rilgar: skill point 2", LEVEL_RILGAR, 0x08, 20, MORPH, 0, 0),                 // Cluck, Cluck
+    SKILL("Rilgar: skill point 3", LEVEL_RILGAR, 0x09, 20, HOVER, JUMP, 0),              // Speedy
+    SKILL("Blarg: skill point", LEVEL_BLARG, 0x0A, 17, SWING, 0, 0),                     // Girl Trouble
+    SKILL("Batalia: skill point 1", LEVEL_BATALIA, 0x0B, 26, GRIND, 0, 0),               // Jumper
+    SKILL("Batalia: skill point 2", LEVEL_BATALIA, 0x0C, 26, MAGNE, 0, 0),               // Accuracy Counts
+    SKILL("Batalia: skill point 3", LEVEL_BATALIA, 0x0D, 26, SONIC | MAGNE, 0, 0),       // Eat Lead
+    SKILL("Gaspar: skill point 1", LEVEL_GASPAR, 0x0E, 28, 0, MEDIUM_RANGE, VISI | SWING), // Destroyed
+    SKILL("Gaspar: skill point 2", LEVEL_GASPAR, 0x0F, 28, 0, 0, 0),                     // Gunner
+    SKILL("Orxon: skill point 1", LEVEL_ORXON, 0x10, 36, O2 | HELI, VISI | DEVAST | BLASTER, 0), // Sniper
+    SKILL("Orxon: skill point 2", LEVEL_ORXON, 0x11, 36, O2 | HELI | MAGNE | TAUNT, 0, 0), // Hey, Over Here!
+    SKILL("Pokitaru: skill point 1", LEVEL_POKITARU, 0x12, 33, VISI, 0, 0),              // Alien Invasion
+    SKILL("Pokitaru: skill point 2", LEVEL_POKITARU, 0x13, 33, 0, 0, 0),                 // Buried Treasure
+    SKILL("Hoven: skill point 1", LEVEL_HOVEN, 0x14, 39, 0, 0, 0),                       // Pest Control
+    SKILL("Hoven: skill point 2", LEVEL_HOVEN, 0x15, 39, 0, LONG_RANGE, 0),              // Whirlybirds
+    SKILL("Gemlik: skill point", LEVEL_GEMLIK, 0x16, 40, MAGNE | SWING | TRESP | VISI, JUMP, 0), // Sitting Ducks
+    SKILL("Oltanis: skill point 1", LEVEL_OLTANIS, 0x17, 44, GRIND | MAGNE | SWING, MEDIUM_RANGE, 0), // Shattered Glass
+    SKILL("Oltanis: skill point 2", LEVEL_OLTANIS, 0x18, 44, VISI, 0, 0),                // Blast Em!
+    SKILL("Kalebo III: skill point 1", LEVEL_KALEBO, 0x19, 49, GRIND, 0, 0),             // Heavy Traffic
+    SKILL("Kalebo III: skill point 2", LEVEL_KALEBO, 0x1A, 49, HOVER | GRIND | SWING | ZOOM,
+          MEDIUM_RANGE | BOMB, 0),                                                      // Magician
+    SKILL("Drek's Fleet: skill point 1", LEVEL_FLEET, 0x1B, 52, HOLO | SWING, 0, 0),     // Sneaky
+    SKILL("Drek's Fleet: skill point 2", LEVEL_FLEET, 0x1C, 52, HYDROPACK | O2, 0, 0),   // Careful Cruise
+    SKILL("Veldin (return): skill point", LEVEL_VELDIN2, 0x1D, 54, MAGNE | THRUST | TRESP | HYDRO, 0, 0), // Going Commando
 };
 
 /* How many rows the table has. */

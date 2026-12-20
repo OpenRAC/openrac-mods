@@ -3,6 +3,7 @@
 //
 // The client's parts without a network: the WebSocket's frames and handshake key, the ids, and
 // the protocol session fed the server's packets. The WebSocket's waiting, on the loopback.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <string>
@@ -15,6 +16,7 @@
 #include "ap_gold_weapons.h"
 #include "ap_acquisition_rules.h"
 #include "ap_npc_infobots.h"
+#include "panda_world.hpp"
 #include "session.hpp"
 #include "websocket.hpp"
 
@@ -586,6 +588,100 @@ void test_starting_planet() {
     expect(s.foreign_save() && s.starting_planet() == -1, "foreign saves never redirected");
 }
 
+// The last packet sent with this command, null when none was.
+json last_packet(const std::vector<std::string>& out, const char* cmd) {
+    json found;
+    for (const std::string& m : out) {
+        for (const json& p : json::parse(m)) {
+            if (p.at("cmd") == cmd) found = p;
+        }
+    }
+    return found;
+}
+
+// Panda291's world: its 134 locations each one of this mod's, and a room of theirs played.
+void test_panda() {
+    namespace panda = ap::panda;
+    std::vector<std::int64_t> seen;
+    for (int theirs = 1; theirs <= 134; ++theirs) {
+        const std::int64_t ours = panda::location_in(theirs);
+        expect(ours >= 0, "each of Panda291's locations is one of ours");
+        expect(panda::location_out(ours) == theirs, "and back");
+        expect(std::find(seen.begin(), seen.end(), ours) == seen.end(), "no two the same");
+        seen.push_back(ours);
+    }
+    expect(panda::kLocationCount == 134, "134 locations");
+    expect(panda::location_in(135) == -1 && panda::location_in(0) == -1, "no more");
+    const std::int64_t start = panda::loc(LOC_START, LEVEL_VELDIN, ITEM_BOMB_GLOVE);
+    const std::int64_t trespasser = panda::loc(LOC_GIVE, LEVEL_ARIDIA, ITEM_TRESPASSER);
+    expect(panda::location_out(start) == -1, "no location for the starting Bomb Glove");
+    expect(panda::location_out(panda::loc(LOC_GOLD, LEVEL_OLTANIS, 0)) == 78, "Oltanis's first slot: All Objectives");
+    expect(panda::location_out(ap_skill_location_id(LEVEL_VELDIN2, 0x1D)) == 134, "Going Commando");
+    expect(panda::location_out(ap_npc_id(ap_npc_index(LEVEL_NOVALIS, LEVEL_ARIDIA))) == 1, "the plumber");
+    expect(panda::location_out(ap_gold_case_id(ITEM_BOMB_GLOVE)) == 95, "the gold Bomb Glove");
+
+    // Their items.
+    expect(panda::item_in(28) == AP_BASE + ITEM_MAGNEBOOTS, "an item");
+    expect(panda::item_in(49) == AP_BASE + AP_SPECIAL_OFFSET + SPECIAL_RARITANIUM, "Raritanium");
+    expect(panda::item_in(85) == AP_PROGRESSIVE_WEAPON + ITEM_BLASTER, "a progressive weapon");
+    expect(panda::item_in(80) == AP_PROGRESSIVE_PACK && panda::item_in(95) == AP_PROGRESSIVE_NANOTECH, "progressive items");
+    expect(panda::item_in(103) == AP_BASE + AP_PLANET_OFFSET + LEVEL_KERWAN, "a planet");
+    expect(panda::item_in(118) == AP_BASE + AP_PLANET_OFFSET + LEVEL_VELDIN2, "Veldin again");
+    expect(panda::item_in(269) == AP_BASE + AP_GOLD_BOLT_OFFSET, "a gold bolt pack");
+    expect(panda::item_in(319) == AP_BASE + AP_GOLD_WEAPON_OFFSET + ITEM_TESLA_CLAW, "a gold weapon");
+    expect(panda::item_in(302) == AP_BOLT_PACK && panda::item_in(410) == AP_BOLT_PACK, "bolt packs");
+    expect(panda::item_in(200) == panda::kNoItem && panda::item_in(8) == panda::kNoItem, "nothing here");
+
+    // A room of theirs: connected as their game, the ids turned at the edges.
+    std::vector<std::string> out;
+    ap::Session s({AP_GAME, "Ratchet", "", "uuid"});
+    s.on_open();
+    s.check(trespasser, out);  // made before the connection
+    s.on_message(R"([{"cmd":"RoomInfo","games":["Ratchet and Clank","Archipelago"],"seed_name":"p"}])", out);
+    expect(last_packet(out, "Connect").at("game") == panda::kGame && s.panda(), "connected as Panda291's world");
+    out.clear();
+    s.on_message(json::array({{{"cmd", "Connected"}, {"team", 0}, {"slot", 1}, {"players", json::array()},
+                               {"slot_info", {{"1", {{"name", "Ratchet"}, {"game", panda::kGame}}}}},
+                               {"missing_locations", {8, 105}}, {"checked_locations", {4}},
+                               {"slot_data", {{"starting_planet", 103}, {"progressive_packs_order", {4, 2, 3}},
+                                              {"pack_size_bolts", 1000}}}}}).dump(), out);
+    s.save_loaded({start, panda::loc(LOC_GOLD, LEVEL_NOVALIS, 0)}, -1, out);
+    expect(!s.foreign_save(), "the starting Bomb Glove is no sign of another seed");
+    expect(s.starting_planet() == LEVEL_KERWAN, "their starting planet, as a level");
+    expect(s.order("pack_order", 0) == AP_BASE + ITEM_HYDRO_PACK, "their pack order, as our items");
+    expect(s.npc_infobots() == 1 && s.shuffle_gold_weapons() == 1 && s.shuffle_items() == 1, "their pools' locations");
+    expect(s.option("pack_size_bolts") == 1000, "their bolt pack size");
+    expect(last_packet(out, "LocationScouts").at("locations") == json({8, 105, 4}), "scouts their ids");
+    expect(commands(out) == std::vector<std::string>({"LocationScouts", "LocationChecks", "LocationChecks"})
+           && json::parse(out[1])[0].at("locations") == json({8}) && json::parse(out[2])[0].at("locations") == json({4}),
+           "the early check and the save's, as theirs; the start none");
+    out.clear();
+    s.on_message(R"([{"cmd":"ReceivedItems","index":0,"items":[{"item":28,"location":-2,"player":0},)"
+                 R"({"item":265,"location":9,"player":1},{"item":200,"location":10,"player":1}]},)"
+                 R"({"cmd":"LocationInfo","locations":[{"item":12,"location":8,"player":1}]}])", out);
+    expect(s.items() == std::vector<std::int64_t>({AP_BASE + ITEM_MAGNEBOOTS, AP_BASE + AP_GOLD_BOLT_OFFSET, -1}),
+           "the items, as ours");
+    std::int64_t item = 0;
+    bool own = false;
+    expect(s.location_item(trespasser, item, own) && own && item == AP_BASE + ITEM_SWINGSHOT, "a scouted place, as ours");
+    s.check(start, out);
+    s.check(panda::loc(LOC_GOLD, LEVEL_KERWAN, 1), out);
+    expect(last_packet(out, "LocationChecks").at("locations") == json({20}), "checks as theirs, the start none");
+
+    // A room with both worlds: this mod's first, theirs when the server says the game is not it.
+    ap::Session both({AP_GAME, "Ratchet", "", "uuid"});
+    out.clear();
+    both.on_open();
+    both.on_message(R"([{"cmd":"RoomInfo","games":["Ratchet & Clank","Ratchet and Clank"],"seed_name":"b"}])", out);
+    expect(last_packet(out, "Connect").at("game") == AP_GAME && !both.panda(), "this mod's world first");
+    out.clear();
+    both.on_message(R"([{"cmd":"ConnectionRefused","errors":["InvalidGame"]}])", out);
+    expect(last_packet(out, "Connect").at("game") == panda::kGame && !both.refused(), "then theirs");
+    out.clear();
+    both.on_message(R"([{"cmd":"ConnectionRefused","errors":["InvalidGame"]}])", out);
+    expect(both.refused() && out.empty(), "refused by both: no more tries");
+}
+
 void test_new_game_plus() {
     std::vector<std::string> out;
     for (const json value : {json(true), json(1), json(false), json(0), json("true"), json(2), json(nullptr)}) {
@@ -713,6 +809,7 @@ int main() {
     test_save();
     test_starting_planet();
     test_new_game_plus();
+    test_panda();
     test_npc_infobots();
     test_items_menu();
     std::printf(g_failures == 0 ? "unit: ok\n" : "unit: %d failed\n", g_failures);

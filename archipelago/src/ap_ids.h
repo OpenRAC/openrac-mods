@@ -135,8 +135,12 @@ static inline int ap_id_is_skill(int64_t id) {
 /* Whether a row of the table is a location of the multiworld: every row but the fixed ones (an
  * NPC's coordinates, the Persuader, Drek), which the APWorld has as events. */
 static inline int ap_is_location(const rando_location* l) {
-    return l->kind != LOC_FIXED;
+    return l->kind != LOC_FIXED && l->kind != LOC_SKILL;
 }
+
+/* The rows of logic.c's table this mod reads: all but the item randomizer's skill points, the
+ * table's last rows (this mod's own are ap_skills.h's, with their own ids). */
+#define AP_ROW_COUNT (rando_location_count - RANDO_SKILL_POINT_COUNT)
 
 #ifdef __cplusplus
 }

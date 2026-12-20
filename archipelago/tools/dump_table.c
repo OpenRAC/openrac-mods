@@ -69,7 +69,7 @@ static void put_mask(uint64_t mask) {
 
 /* The pool a reward's item is in, from the first location that gives it: 0 for none. */
 static uint8_t pool_of(rando_reward r) {
-    for (size_t i = 0; i < rando_location_count; ++i) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
         const rando_location* l = &rando_locations[i];
 
         if (ap_is_location(l) && l->vanilla.kind == r.kind && l->vanilla.value == r.value) {
@@ -120,7 +120,7 @@ static const char* item_group(rando_reward r, uint8_t pool) {
 static uint64_t progression_items(void) {
     uint64_t items = rando_progression_items | BIT(ITEM_METAL_DETECTOR);
 
-    for (size_t i = 0; i < rando_location_count; ++i) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
         const rando_location* l = &rando_locations[i];
         items |= l->hard | l->any | l->any2;
     }
@@ -181,11 +181,11 @@ static void dump(void) {
         "# Every row of the table. A row with an id is a location; one without (an NPC's coordinates,\n"
         "# the Persuader, Drek) is an event. hard: the items the place cannot be done without; soft:\n"
         "# the items the game's own route has there. costly: bought for more bolts than a player has\n"
-        "# early on. no_progression: a gold bolt that holds progression only on expert.\n"
+        "# early on.\n"
         "LOCATIONS = (\n"
     );
 
-    for (size_t i = 0; i < rando_location_count; ++i) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
         const rando_location* l = &rando_locations[i];
         const char* option = pool_option(l->pool);
 
@@ -239,11 +239,10 @@ static void dump(void) {
 
         printf(planets == 1 ? ",)" : ")");
         printf(
-            ",\n        costly=%s,\n        pricey=%s,\n        goal=%s,\n%s    ),\n",
+            ",\n        costly=%s,\n        pricey=%s,\n        goal=%s,\n    ),\n",
             (l->flags & LOCF_COSTLY) ? "True" : "False",
             (l->flags & LOCF_PRICEY) ? "True" : "False",
-            (l->flags & LOCF_GOAL) ? "True" : "False",
-            (l->flags & LOCF_NO_PROGRESSION) ? "        no_progression=True,\n" : ""
+            (l->flags & LOCF_GOAL) ? "True" : "False"
         );
     }
 
@@ -280,8 +279,8 @@ static int check(void) {
         bad = 1;
     }
 
-    for (size_t i = 0; i < rando_location_count; ++i) {
-        for (size_t j = i + 1; j < rando_location_count; ++j) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
+        for (size_t j = i + 1; j < AP_ROW_COUNT; ++j) {
             const rando_location* a = &rando_locations[i];
             const rando_location* b = &rando_locations[j];
 
@@ -321,7 +320,7 @@ static int check(void) {
             }
         }
 
-        for (size_t r = 0; r < rando_location_count; ++r) {
+        for (size_t r = 0; r < AP_ROW_COUNT; ++r) {
             const rando_location* l = &rando_locations[r];
 
             if (strcmp(s->name, l->name) == 0 || (ap_is_location(l) && ap_location_id(l) == ap_skill_id(s))) {
@@ -331,7 +330,20 @@ static int check(void) {
         }
     }
 
-    printf(bad ? "table: FAILED\n" : "table: ok, %zu rows\n", rando_location_count);
+    // The item randomizer's skill point rows, the table's last, ask what this mod's do.
+    for (int i = 0; i < AP_SKILL_POINT_COUNT; ++i) {
+        const ap_skill_point* s = &k_ap_skill_points[i];
+        const size_t row = AP_ROW_COUNT + (size_t)i;
+        const rando_location* l = row < rando_location_count ? &rando_locations[row] : NULL;
+
+        if (l == NULL || l->kind != LOC_SKILL || strcmp(l->name, s->name) != 0 || l->key != s->flag
+            || l->level != s->level || l->hard != s->hard || l->any != s->any || l->any2 != s->any2) {
+            fprintf(stderr, "%s is not the item randomizer's skill point row\n", s->name);
+            bad = 1;
+        }
+    }
+
+    printf(bad ? "table: FAILED\n" : "table: ok, %zu rows\n", AP_ROW_COUNT);
     return bad;
 }
 

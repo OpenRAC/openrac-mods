@@ -9,6 +9,20 @@ static const npc_reward_source* s_npc_text_source;
 
 static uint32_t npc_reward_message(int32_t id) {
     const uint32_t original = s_npc_text_message(id);
+    /* The line after an NPC gave its reward: "You got" what the place gave, not its own item. */
+    const npc_reward_source* given = npc_given_source(s_disc->version, current_level(), id);
+    if (given) {
+        char reward[192], line[120];
+        if (original && s_npc_text_copy && npc_given_label(given, reward, sizeof reward)
+            && npc_label_between(line, "You got ", reward, "!")) {
+            npc_reward_wrap(line);
+            const uint32_t replacement = s_npc_text_copy(s_mod, line);
+            if (replacement) {
+                return replacement;
+            }
+        }
+        return original;
+    }
     const int special = npc_nanotech_special(id);
     if (original && s_npc_text_copy && current_level() == LEVEL_ORXON && special >= 0) {
         const npc_reward_source source = {LEVEL_ORXON, 1326, REWARD_SPECIAL, special, NULL};

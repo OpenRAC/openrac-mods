@@ -64,7 +64,7 @@ endif()
 
 # The mod's library and the manifest it is packaged with.
 openrac_add_mod(archipelago MANIFEST openrac-mod.json
-  SOURCES src/archipelago.c ${randomizer_src}/logic.c)
+  SOURCES src/archipelago.c ${randomizer_src}/logic.c ${randomizer_src}/reward_visuals.cpp)
 target_include_directories(archipelago PRIVATE src ${randomizer_src})
 set_target_properties(archipelago PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON LINKER_LANGUAGE CXX)
 # The mod's page in the launcher (the manifest's "tool"): the items received, and the locations.

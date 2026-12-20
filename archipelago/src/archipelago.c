@@ -86,7 +86,7 @@
 #define SWAP_FORCE_OWNED (-2)
 
 #define MOD_ID "archipelago"
-#define MOD_VERSION "2.6.0"
+#define MOD_VERSION "2.7.0"
 
 OPENRAC_MOD_DEFINE(MOD_ID, MOD_VERSION)
 
@@ -732,7 +732,7 @@ static void infobot_update(openrac_gaddr moby) {
     if (location < 0 && level == LEVEL_BLARG && pvars != 0
         && i32_at(pvars + INFOBOT_PLANET) == LEVEL_RILGAR && ap_client_npc_infobots() == 1) {
         const int npc = ap_npc_index(LEVEL_BLARG, LEVEL_RILGAR);
-        for (size_t i = 0; npc >= 0 && i < rando_location_count; ++i) {
+        for (size_t i = 0; npc >= 0 && i < AP_ROW_COUNT; ++i) {
             const rando_location* l = &rando_locations[i];
             if (l->kind == LOC_FIXED && l->level == LEVEL_BLARG && l->vanilla.kind == REWARD_PLANET
                 && l->vanilla.value == LEVEL_RILGAR) {
@@ -1047,7 +1047,7 @@ static void send_save(int card_slot) {
     static int64_t ids[RANDO_MAX_LOCATIONS + AP_SKILL_POINT_COUNT + AP_GOLD_WEAPON_COUNT + AP_NPC_COUNT];
     size_t n = 0;
 
-    for (size_t i = 0; i < rando_location_count; ++i) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
         if (ap_is_location(&rando_locations[i]) && had((int)i)) {
             ids[n++] = ap_location_id(&rando_locations[i]);
         }
@@ -1069,7 +1069,7 @@ static void send_save(int card_slot) {
 
 static void sync_seen(void) {
     s_restoring_save = 0;
-    for (size_t i = 0; i < rando_location_count; ++i) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
         s_seen[i] = (uint8_t)(ap_is_location(&rando_locations[i]) && had((int)i));
     }
 
@@ -1778,7 +1778,7 @@ static void each_tick(void* user) {
     s_gold_hint_location = -1;
     s_gold_hint_distance = 9.0f;
 
-    for (size_t i = 0; i < rando_location_count; ++i) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
         if (!ap_is_location(&rando_locations[i])) {
             continue;
         }
@@ -1946,7 +1946,7 @@ static void index_locations(void) {
 
     memset(s_by_infobot, 0xFF, sizeof s_by_infobot);
 
-    for (size_t i = 0; i < rando_location_count; ++i) {
+    for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
         const rando_location* l = &rando_locations[i];
 
         const int mission = rando_infobot_mission(l);

@@ -29,17 +29,23 @@ and start a **new game**.
 | Seed | blank | A **seed code** someone shared (`4ZRJ-6HB7-H6Q5`: it carries their settings, so you play their game), or any word (`ratchet`: the same word with the same settings gives the same game). Blank: a random seed, rolled the first time and kept for your next starts; to roll another, type any word, or delete `seed.txt` in the data folder below. Codes from before version 2 no longer work: their game cannot be made again |
 | New games only | on | The mod changes only a game started with it: a **new game** started with it on, or a save that game made (the save carries the seed's tag). A save from a game started without it, or with another seed, plays as the game does, so a playthrough is never changed partway; the log says why. Off: such a save is randomized from where it is |
 | Start in New Game+ | off | RAC1 only: enables New Game+ and the Goodies menu for this randomized save, without granting gold weapons or completed-save inventory. Selected separately from the seed code |
-| Logic | Standard | **Standard**: what you need is never behind a very expensive purchase, and each place is expected to be done with the weapons the game suggests there. **Relaxed**: what you need also comes early in the game, and never behind a purchase you have to save up for. **Expert**: what you need may be behind any purchase, even the most expensive, and you get by with any weapon |
+| Logic | Standard | RAC1: every setting asks the same of each place (Panda291's rules); this decides only where what you need may be put. **Standard**: never in the costly purchases (the shady salesman, the Visibomb Gun, the Tesla Claw, the Ultra Nanotech, the gold-weapon cases, ...). **Relaxed**: not in those or the Premium Nanotech either, and early in the game's own route. **Expert**: anywhere, as Panda291's world puts it; with **Vendor logic** on, Expert plays as that world does, the purchases opened once you can pay. Going Commando: see [Going Commando](#going-commando) |
 | Shuffle gadgets | on | The Heli-Pack, the Swingshot, the Magneboots, the Grindboots, ... from NPCs and pickups |
+| Shuffle packs, Shuffle helmets, Shuffle boots | on | RAC1, with Shuffle gadgets: off keeps the Heli-Pack, Thruster-Pack and Hydro-Pack (packs), the Sonic Summoner, Pilot's Helmet and O2 Mask (helmets), or the Grindboots and Magneboots (boots) where the game has them. See [Panda291's options](#panda291s-options) |
 | Shuffle weapons | on | The Suck Cannon, the Morph-o-Ray, the R.Y.N.O. |
 | Shuffle the vendor | on | RAC1: each weapon the vendor sells is a slot: buying it, at its price, gives what the seed put there (Going Commando: the two Randomize Vendor settings) |
 | Shuffle items | off | RAC1: shuffle every entry in the Items menu (listed below), independently of gadgets. Requires OpenRAC interface 1.16 or newer. |
 | Shuffle gold bolts | on | A gold bolt may be anywhere, and a gold bolt's place may hold any other reward. The pause screen counts the gold bolts you have found, wherever they were |
-| Mandatory items on gold bolts | on | RAC1, with Shuffle gold bolts: a gold bolt's place may hold something you need to go on, only where that bolt's own requirements are met. Four hard-to-reach bolts (Rilgar 2, Orxon 1, Gemlik, Oltanis 1) stay free of it on Relaxed and Standard. Off: no gold bolt holds what you need to go on, as before. Carried in seed codes as a `G:` prefix |
+| Mandatory items on gold bolts | on | RAC1, with Shuffle gold bolts: a gold bolt's place may hold something you need to go on, only where that bolt's own requirements are met. Off: no gold bolt holds what you need to go on, as before. Carried in seed codes as a `G:` prefix |
 | Shuffle gold-weapon cases | off | RAC1 only: shuffle ten gold upgrades and their cases; open the Novalis shop without New Game+ |
 | Shuffle infobots | on | Pickup Infobots and NPC coordinate rewards join the pool in new RAC1 seeds |
+| Shuffle skill points | off | RAC1: the 30 skill points give rewards too, and 30 more gold bolts join the shuffle |
+| Vendor logic | No Bolt Logic | RAC1: how a purchase of 7,500 bolts or more is judged. **All Bolts**: the Metal Detector and somewhere to dig, or enough planets open. **Only Metal Detector**: the Metal Detector and somewhere to dig |
+| Progressive weapons, packs, nanotech | Normal, Vanilla, Vanilla | RAC1: progressive rewards that give a set in order: a weapon then its gold version (with gold cases shuffled), the three packs, the two nanotech |
+| Gold bolt pack size | 1 | RAC1, with Shuffle gold bolts: how many gold bolts each gold bolt reward gives; the places left over give bolt packs |
+| Bolt pack size, Bolt multiplier, Metal Detector bolt multiplier | 15000, 1, 1 | RAC1: a bolt pack's bolts, and how many times a bolt picked up (or dug up with the Metal Detector) counts. Not in seed codes |
 | Show what the vendor gives | on | A line above the picture says what buying a weapon at the vendor gives you. Off: buying is a surprise |
-| Starting weapons | Vanilla | RAC1: **Vanilla**: start with the Bomb Glove. **Shuffled**: shuffle the starting location, with no guaranteed weapon. **Non-Broken**: one random normal or gold weapon besides the R.Y.N.O. **Unrestricted**: any one normal or gold weapon. See [Starting weapons](#starting-weapons) |
+| Starting weapons | Vanilla | RAC1: **Vanilla**: start with the Bomb Glove. **Shuffled**: shuffle the starting location, with no guaranteed weapon. **Non-Broken**: one random normal or gold weapon besides the R.Y.N.O. **Unrestricted**: any one normal or gold weapon. **Random Item**: any weapon but the Drone Device, any gold weapon, or with gadgets shuffled one of six gadgets. See [Starting weapons](#starting-weapons) |
 | Spoiler log | on | Writes where everything is, and a way through, to the data folder |
 
 The game's log names the seed's code at each start (`seed 4ZRJ-6HB7-H6Q5 (new), standard`): share
@@ -108,7 +114,8 @@ Live adjustment editors, catalogs, teleport helpers and screenshot tools are not
 **What you will notice.**
 
 - Orxon starts with Clank until his part is done, even if you already have the O2 Mask: two things
-  are found there.
+  are found there. Once Ratchet has his infobot or the gold bolt behind the Visibomb Gun, he rides
+  Clank's elevator too.
 - The Hydro-Pack does not go on your back when you get it: it comes on by itself in the water.
 
 **Where to look when you are stuck.** Places that need something say so, as in the game. A few that
@@ -393,6 +400,12 @@ codes and New games only).
 
 ## History
 
+- 2.8.0: Ratchet & Clank: Panda291's options (Shuffle packs, helmets, boots and skill points,
+  Vendor logic, Progressive weapons, packs and nanotech, Gold bolt pack size, Bolt pack size, Bolt
+  multiplier, Metal Detector bolt multiplier, Random Item start), carried in seed codes as an `X:`
+  prefix; Ratchet rides Clank's Orxon elevator once his path is done; the lines after an NPC's
+  gift or a pickup ("You got the Gadgetron PDA") name the reward the place gave; Logic's text says
+  what it does since Panda291's rules.
 - 2.7.2: Going Commando: a giver's equip hands over its place's reward only when the hand holds it
   (a weapon or a hand-held gadget): the boots, the packs, the Levitator, the Mapper and the Box
   Breaker are kept but not put on. Oozla's Dynamo pickup equips its item, and Grindboots there
@@ -626,6 +639,15 @@ The reward-presentation engine includes the approved Zoomerator, Raritanium, Cod
 
 ### Reward display options
 
+Bolt Pack rewards use a crate labeled **BOLT** above **PACK** on every face, with the ordinary
+bolt vendor icon. Their approved framing is independent of native crates and Gold Bolts and
+requires [OpenRAC engine PR #1377](https://git.openrac.dev/OpenRAC/OpenRAC/pulls/1377).
+The source classes, lettering, palette and frames are defined in the mods through the general
+SDK `moby_visual_register` call. Build with an SDK containing that call (for a local dependency
+build, `-DOPENRAC_SDK=<OpenRAC checkout>/sdk`). Older SDK builds and older hosts keep native
+fallback models and never read the new table slot. The released SDK pin can advance once the
+engine change has been released.
+
 **Reward models** (`reward_models`) and **Reward text** (`reward_text`) both
 default to on and can be selected independently. Models controls randomized
 pickup/vendor models, inventory icons and receiving animations. Text controls
@@ -705,6 +727,45 @@ else its base weapon's place). Gold weapons can be drawn even when gold cases ar
 receiving one gives its base weapon and gold upgrade. The spoiler log names the weapon. Their seed
 codes add an `N:` (Non-Broken) or `U:` (Unrestricted) prefix, after `R:` for a random starting
 planet; Vanilla and Shuffled codes are unchanged.
+
+### Panda291's options
+
+The Ratchet & Clank options of Panda291's Archipelago world
+([worlds/rac1](https://github.com/Panda291/Archipelago/tree/main/worlds/rac1)), which the
+Archipelago mod's world has too. Each defaults to what the item randomizer did before them, and a
+seed with all of them at their defaults places exactly as before. Seed codes carry them in an
+`X` prefix of four characters (`R:N:G:Xxxxx:XXXX-XXXX-XXXX`), last of the prefixes; a code
+without one has them all at their defaults.
+
+- **Shuffle packs**, **Shuffle helmets**, **Shuffle boots** (on): with Shuffle gadgets, off keeps
+  that group where the game has it.
+- **Shuffle skill points** (off): each skill point gives a reward when the game awards it, and 30
+  more gold bolts join the shuffle. Each asks for what its challenge takes (Panda291's rules), and
+  may hold what you need to go on. The game still awards the skill point. The spoiler log lists
+  them under their own heading.
+- **Vendor logic** (No Bolt Logic): a purchase of 7,500 bolts or more (the shady salesman, the
+  Visibomb Gun, the Tesla Claw, the Ultra Nanotech, the gold-weapon cases, ...) also needs the
+  bolts: **Only Metal Detector**, the Metal Detector and a planet to dig on; **All Bolts**, that or
+  enough planets open (Panda291's bolt counts) to add up to well over the price. The Metal
+  Detector is then a reward the way on may need.
+- **Progressive weapons** (Normal): with gold cases shuffled, **Progressive** puts two progressive
+  rewards per weapon in place of the weapon and its gold version: the first gives the weapon, the
+  second its gold version. **Vanilla**: a gold weapon is only its upgrade, until you have the
+  weapon. **Normal**: a gold weapon gives its weapon too, as before.
+- **Progressive packs**, **Progressive nanotech** (Vanilla): three Progressive Packs for the
+  Heli-Pack, Thruster-Pack and Hydro-Pack, two Progressive Nanotech for the Premium and Ultra
+  Nanotech, given in that order, the reverse, or an order the seed draws (the spoiler log says
+  which).
+- **Gold bolt pack size** (1): with gold bolts shuffled, each gold bolt reward gives that many.
+  Only enough are placed for the cases and some more (1 and 60 gold bolts' worth, Panda291's
+  count); their other places give a **bolt pack**.
+- **Bolt pack size** (15,000), **Bolt multiplier** (1), **Metal Detector bolt multiplier** (1):
+  a bolt pack's bolts, and how many times every bolt picked up, or dug up with the Metal Detector,
+  counts. These change no placement and are not in seed codes.
+
+A set is progressive only where every place of it is shuffled: with the packs kept where the game
+has them, Progressive packs does nothing. A progressive reward gives the first of its set you do
+not have yet, and its banner and model are that item's.
 
 ### Random starting planet
 

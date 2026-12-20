@@ -8,7 +8,7 @@ static void run_npc_infobot(int index, uint32_t moby) {
     if (!mode) { s_npc_update[index](moby); return; }
     const ap_npc_infobot* npc = &k_ap_npcs[index];
     int row = -1;
-    for (size_t i=0;i<rando_location_count;++i) {
+    for (size_t i=0;i<AP_ROW_COUNT;++i) {
         const rando_location* l=&rando_locations[i];
         if (l->kind==LOC_FIXED && l->level==npc->level && l->vanilla.kind==REWARD_PLANET
             && l->vanilla.value==npc->planet) { row=(int)i; break; }

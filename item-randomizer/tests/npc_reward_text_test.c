@@ -53,6 +53,27 @@ static int npc_reward_label(const npc_reward_source* source, char* out, size_t s
     return 1;
 }
 
+/* What a place gave, once had: "the Heli-Pack" for Qwark's PDA, else the place's class. */
+static int given = 1;
+static int npc_given_label(const npc_reward_source* source, char* out, size_t size) {
+    if (!enabled || !given) {
+        return 0;
+    }
+    if (source->level == LEVEL_OLTANIS) {
+        assert(source->cls == 851 && source->value == ITEM_PDA);
+        snprintf(out, size, "%s", "the Heli-Pack");
+    } else {
+        snprintf(out, size, "class %d", source->cls);
+    }
+    return 1;
+}
+
+typedef struct {
+    const char* version;
+} fake_disc;
+static const fake_disc k_ntsc = {"ntsc"}, k_pal = {"pal"};
+static const fake_disc* s_disc = &k_ntsc;
+
 static int32_t native_try(uint32_t, uint32_t);
 
 static uint32_t native_message(int32_t id) {
@@ -221,6 +242,52 @@ int main(void) {
     enabled = 1;
     level = 3;
     assert(npc_reward_message(0x271E) == 0x100); /* same id on another planet */
+    /* Qwark's line after the PDA's sale (TEXT_BOUGHT_PDA, TEXT_GOT_PDA_AGAIN by disc) names
+     * what the place gave; only on Oltanis, only those ids. */
+    s_disc = &k_ntsc;
+    assert(npc_reward_message(14003) == 0x100); /* another planet */
+    level = LEVEL_OLTANIS;
+    const int32_t given_ids[] = {14003, 21469};
+    for (size_t i = 0; i < 2; ++i) {
+        memory[0x1000] = 0;
+        assert(npc_reward_message(given_ids[i]) == 0x1000);
+        assert(strcmp((const char*)memory + 0x1000, "You got the Heli-Pack!") == 0);
+    }
+    assert(npc_reward_message(21474) == 0x100); /* PAL's id, on NTSC */
+    s_disc = &k_pal;
+    assert(npc_reward_message(21474) == 0x1000 && npc_reward_message(21469) == 0x100);
+    given = 0;
+    assert(npc_reward_message(14003) == 0x100); /* not shuffled: the game's line */
+    given = 1;
+    /* The other NPCs' and the pickups' lines, each on its own planet only. */
+    s_disc = &k_ntsc;
+    const struct {
+        int level, id, cls;
+    } lines[] = {{LEVEL_KERWAN, 3015, 909}, {LEVEL_KERWAN, 3016, 890}, {LEVEL_RILGAR, 5014, 925},
+        {LEVEL_POKITARU, 11014, 298}, {LEVEL_HOVEN, 12006, 328}, {LEVEL_HOVEN, 12007, 282},
+        {LEVEL_ARIDIA, 2015, 0}, {LEVEL_EUDORA, 4007, 0}, {LEVEL_EUDORA, 21471, 0},
+        {LEVEL_BLARG, 6012, 0}, {LEVEL_GASPAR, 9002, 0}, {LEVEL_ORXON, 10011, 0},
+        {LEVEL_QUARTU, 15011, 0}, {LEVEL_FLEET, 17002, 0}};
+    for (size_t i = 0; i < sizeof lines / sizeof *lines; ++i) {
+        char want[32];
+        snprintf(want, sizeof want, "You got class %d!", lines[i].cls);
+        level = lines[i].level;
+        assert(npc_reward_message(lines[i].id) == 0x1000);
+        assert(strcmp((const char*)memory + 0x1000, want) == 0);
+        level = LEVEL_OLTANIS;
+        assert(npc_reward_message(lines[i].id) == 0x100);
+    }
+    /* The Morph-o-Ray's pickup shares Oltanis with Qwark: each line names its own place. */
+    assert(npc_given_source("ntsc", LEVEL_OLTANIS, 14002)->value == ITEM_MORPH_O_RAY);
+    assert(npc_given_source("ntsc", LEVEL_OLTANIS, 21472)->value == ITEM_MORPH_O_RAY);
+    assert(npc_given_source("pal", LEVEL_OLTANIS, 21477)->value == ITEM_MORPH_O_RAY);
+    assert(!npc_given_source("pal", LEVEL_OLTANIS, 21472));
+    assert(npc_given_source("pal", LEVEL_EUDORA, 21476)->value == ITEM_SUCK_CANNON);
+    const npc_reward_source* codebot = npc_given_source("ntsc", LEVEL_FLEET, 17002);
+    assert(codebot->kind == REWARD_SPECIAL && codebot->value == SPECIAL_CODEBOT);
+    const npc_reward_source* raritanium = npc_given_source("ntsc", LEVEL_HOVEN, 12007);
+    assert(raritanium->kind == REWARD_SPECIAL && raritanium->value == SPECIAL_RARITANIUM);
+    level = 3;
     char prompt[120], huge[1000];
     assert(npc_nanotech_prompt(
         prompt, "Premium Nanotech for %d bolts", "Gold Bolt", SPECIAL_PREMIUM_NANOTECH

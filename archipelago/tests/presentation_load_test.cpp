@@ -895,7 +895,7 @@ bool frames_until(F cond) {
 }
 
 std::int64_t location_id(int kind, int level, int key) {
-    for (std::size_t i = 0; i < rando_location_count; ++i) {
+    for (std::size_t i = 0; i < AP_ROW_COUNT; ++i) {
         const rando_location& l = rando_locations[i];
         if (l.kind == kind && l.level == level && l.key == key) {
             return ap_location_id(&l);

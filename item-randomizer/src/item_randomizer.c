@@ -258,6 +258,12 @@ static item_randomizer_Save_NewGamePlus s_new_game_plus;
  * challenge mode's start is running, and what the log last said of which tag (GATE_*, -1 none). */
 static int s_new_game_only;
 static int s_start_in_new_game_plus;
+/* Bolts (Panda291's options): a bolt pack's bolts, and how many times a bolt picked up counts (one
+ * the Metal Detector dug up, metal; any other, bolt). 1 is the game's own. */
+static int s_bolt_pack;
+static int s_bolt_multiplier = 1;
+static int s_metal_multiplier = 1;
+static openrac_rac1_Moby_CollectBolt s_collect_bolt;
 static uint32_t s_own_tag;
 static int s_in_new_game_plus;
 static int s_told = -1;
@@ -352,6 +358,25 @@ static uint8_t* gold_bolt(int level, int slot) {
     );
 }
 
+/* The bolt count (gBolts; PAL D_0015EE98, NTSC-U D_0015ED98), and the most the game shows. */
+#define BOLTS_MAX 9999999
+
+static uint8_t* bolt_count(void) {
+    return byte_at(strcmp(s_disc->version, "pal") == 0 ? 0x15EE98u : 0x15ED98u);
+}
+
+/* Adds bolts to the count, within what the game shows. */
+static void add_bolts(int64_t bolts) {
+    uint8_t* count = bolt_count();
+    const int64_t total = (int64_t)get32(count) + bolts;
+    set32(count, (int32_t)(total > BOLTS_MAX ? BOLTS_MAX : total < 0 ? 0 : total));
+}
+
+/* A skill point's flag (gSkillPoints: D_0013D510 on PAL, D_0013D408 on NTSC-U). */
+static uint8_t* skill_flag(int flag) {
+    return byte_at((strcmp(s_disc->version, "pal") == 0 ? 0x0013D510u : 0x0013D408u) + (uint32_t)flag);
+}
+
 /* Whether a level of the story is loaded: the levels past it are left as the game has them
  * (RANDO_LAST_LEVEL). */
 static int playing_level(void) {
@@ -396,6 +421,8 @@ static int had(int location) {
             return *trigger(l->level, l->key) == TRIGGER_DONE;
         case LOC_GOLD:
             return *gold_bolt(l->level, l->key) != 0;
+        case LOC_SKILL:
+            return *skill_flag(l->key) != 0;
         default:
             return 0;
     }
@@ -426,16 +453,54 @@ static void set_had(int location) {
         case LOC_GOLD:
             *gold_bolt(l->level, l->key) = 1;
             break;
+        case LOC_SKILL:
+            *skill_flag(l->key) = 1;
+            break;
         default:
             break;
     }
 }
 
-/* Whether the reward is the player's already (a gold bolt is counted, never held). */
+static int held(rando_reward r);
+
+/* How many places holding this progressive reward have been had. */
+static int progressive_had(rando_reward r) {
+    int n = 0;
+    for (size_t i = 0; i < rando_location_count; ++i) {
+        n += s_plan.shuffled[i] && s_plan.reward[i].kind == r.kind && s_plan.reward[i].value == r.value
+             && had((int)i);
+    }
+    return n;
+}
+
+/* What a progressive reward gives now: the first of its set the player does not hold, else its
+ * last. Any other reward is itself. */
+static rando_reward progressive_next(rando_reward r) {
+    if (r.kind != REWARD_PROGRESSIVE) return r;
+    const int size = rando_progressive_size(r);
+    rando_reward step = r;
+    for (int c = 1; c <= size; ++c) {
+        step = rando_progressive_step(&s_plan, r, c);
+        if (!held(step)) break;
+    }
+    return step;
+}
+
+/* Whether the reward is the player's already (a gold bolt is counted, never held; a bolt pack is
+ * spent; a progressive reward is held when the first of its set as many as its places had are). */
 static int held(rando_reward r) {
+    if (r.kind == REWARD_PROGRESSIVE) {
+        const int n = progressive_had(r);
+        for (int c = 1; c <= n && c <= rando_progressive_size(r); ++c) {
+            if (!held(rando_progressive_step(&s_plan, r, c))) return 0;
+        }
+        return 1;
+    }
     // A held item is owned, a held planet is unlocked.
     if (r.kind == REWARD_GOLD_WEAPON) {
-        return *owned(r.value) && *gold_owned(r.value);
+        // With progressive_weapons vanilla a gold weapon is the upgrade alone.
+        return (*owned(r.value) || s_plan.settings.progressive_weapons == RANDO_PROGRESSIVE_WEAPONS_VANILLA)
+               && *gold_owned(r.value);
     }
     switch (r.kind) {
         case REWARD_SPECIAL:
@@ -757,6 +822,18 @@ static void notice_text(rando_reward r, char* text) {
         add_word(text,at,rando_special_name(r.value),1);
         return;
     }
+    // A bolt pack: its bolts. A gold bolt pack: how many, then the game's word.
+    if (r.kind == REWARD_BOLTS) {
+        char bolts[32];
+        snprintf(bolts, sizeof bolts, "%d Bolts", s_bolt_pack);
+        add_word(text, at, bolts, 1);
+        return;
+    }
+    if (r.kind == REWARD_GOLD_BOLT && rando_gold_count(r) > 1) {
+        char count[16];
+        snprintf(count, sizeof count, "%d ", rando_gold_count(r));
+        at = add_word(text, at, count, 0);
+    }
     // A planet is an infobot's coordinates: the word before the name says so.
     if (r.kind == REWARD_PLANET) {
         at = add_word(text, at, message(RANDO_TEXT_INFOBOT), 1);
@@ -923,10 +1000,18 @@ static void give_as_itself(int item, int32_t equip) {
 
 /* The player has the reward in his hands now. equip: as GiveItem's. */
 static void put_reward(rando_reward r, int32_t equip) {
+    r = progressive_next(r);
+
     // The reward is an item, a planet or a gold bolt, each given its own way.
-    if (r.kind == REWARD_GOLD_WEAPON) {
+    if (r.kind == REWARD_GOLD_WEAPON
+        && s_plan.settings.progressive_weapons == RANDO_PROGRESSIVE_WEAPONS_VANILLA) {
+        // The upgrade alone: it shows once its weapon is had.
+        *gold_owned(r.value) = 1;
+    } else if (r.kind == REWARD_GOLD_WEAPON) {
         give_as_itself(r.value, reward_equip(r.value, equip));
         *gold_owned(r.value) = 1;
+    } else if (r.kind == REWARD_BOLTS) {
+        add_bolts(s_bolt_pack);
     } else if (r.kind == REWARD_SPECIAL) {
         menu_give_special(r.value);
     } else if (r.kind == REWARD_ITEM) {
@@ -949,7 +1034,8 @@ static void note_received(const char* where, const char* what) {
 /* Gives location's reward, with its banner to come. mark: an item whose obtained byte is then set
  * (the location's own, when it is GiveItem's), or -1. */
 static void give_reward(int location, int32_t equip, int mark) {
-    const rando_reward r = s_plan.reward[location];
+    // A progressive reward gives the next of its set, and its banner names that.
+    const rando_reward r = progressive_next(s_plan.reward[location]);
     char line[160];
     char what[64];
     swaps_suspend();
@@ -994,12 +1080,13 @@ static void give_lost_rewards(void) {
     // Every location this seed shuffles that the game has had.
     for (size_t i = 0; i < rando_location_count; ++i) {
         // Had, and the player does not hold what it gives (a gold bolt counts by the place itself).
-        if (s_plan.shuffled[i] && s_plan.reward[i].kind != REWARD_GOLD_BOLT && had((int)i)
-            && !held(s_plan.reward[i])) {
+        if (s_plan.shuffled[i] && s_plan.reward[i].kind != REWARD_GOLD_BOLT
+            && s_plan.reward[i].kind != REWARD_BOLTS && had((int)i) && !held(s_plan.reward[i])) {
             char line[160];
             char what[64];
-            put_reward(s_plan.reward[i], 0);
-            rando_reward_name(s_plan.reward[i], what, sizeof what);
+            const rando_reward r = progressive_next(s_plan.reward[i]);
+            put_reward(r, 0);
+            rando_reward_name(r, what, sizeof what);
             snprintf(line, sizeof line, "%s had given %s: back", rando_locations[i].name, what);
             log_line(OPENRAC_LOG_INFO, line);
         }
@@ -1008,6 +1095,8 @@ static void give_lost_rewards(void) {
 
 /* What a party passed on came from somewhere: that place of this game is spent. */
 static void spend_location_of(rando_reward r) {
+    int spent = 0;
+
     // The one shuffled location that holds this reward, when it is still to be had here.
     for (size_t i = 0; i < rando_location_count; ++i) {
         // Rewards are unique in a placement: at most one row holds this one.
@@ -1015,6 +1104,18 @@ static void spend_location_of(rando_reward r) {
             && s_plan.reward[i].value == r.value && !had((int)i)) {
             set_had((int)i);
             s_seen[i] = 1;
+            spent = 1;
+        }
+    }
+
+    // None: the item came from a progressive reward of its set, of which one place is spent.
+    const int set = spent ? -1 : rando_progressive_set(r);
+    for (size_t i = 0; set >= 0 && i < rando_location_count; ++i) {
+        if (s_plan.shuffled[i] && s_plan.reward[i].kind == REWARD_PROGRESSIVE
+            && s_plan.reward[i].value == set && !had((int)i)) {
+            set_had((int)i);
+            s_seen[i] = 1;
+            break;
         }
     }
 }
@@ -1330,9 +1431,27 @@ static void ship_transition(int32_t mode) {
     }
 }
 
-/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask. */
+/* The Orxon mission Ratchet's infobot marks done ("Orxon: Ratchet's infobot"), and the gold bolt
+ * behind the Visibomb Gun ("Orxon: gold bolt 1"). */
+#define ORXON_RATCHET_MISSION 4
+#define ORXON_VISIBOMB_GOLD_BOLT 0
+
+/* Whether Ratchet may ride Clank's elevator: class 22 (update_hero_relocation_trigger) sends whoever
+ * lacks the O2 Mask up it, and turns it off for one who has the mask. Once Ratchet's infobot or the
+ * Visibomb's gold bolt is had, Ratchet rides it too (as the Archipelago mod lets him). */
+static int orxon_ratchet_ride(void) {
+    if (!rando_on() || current_level() != LEVEL_ORXON || !*owned(ITEM_O2_MASK)
+        || *byte_at(s_disc->hero_clank) != 0) {
+        return 0;
+    }
+    return *trigger(LEVEL_ORXON, ORXON_RATCHET_MISSION) == TRIGGER_DONE
+           || *gold_bolt(LEVEL_ORXON, ORXON_VISIBOMB_GOLD_BOLT) != 0;
+}
+
+/* Hook for class 22 on Orxon, which starts Clank there when there is no O2 Mask, and lets Ratchet
+ * ride Clank's elevator once orxon_ratchet_ride says. */
 static void orxon_start_update(openrac_gaddr moby) {
-    const int shown = orxon_clank_part_due();
+    const int shown = orxon_clank_part_due() || orxon_ratchet_ride();
 
     // Clank's start.
     if (shown) {
@@ -1863,18 +1982,44 @@ static void vendor_menu_update(void) {
  * at most MAX_GOLD_BOLTS; else the game's own count. */
 static int32_t count_gold_bolts_hook(void) {
     // Gold bolts are not shuffled, or the game is not this seed's: the game's count is right.
-    if (!(s_plan.settings.pools & (POOL_GOLD | POOL_GOLD_WEAPONS)) || !rando_on()) {
+    if (!(s_plan.settings.pools & (POOL_GOLD | POOL_GOLD_WEAPONS) || s_plan.settings.skill_points)
+        || !rando_on()) {
         return s_count_gold_bolts();
     }
 
     int n = 0;
 
-    // Count the gold bolt rewards that have been had.
+    // Count the gold bolt rewards that have been had (a gold bolt pack is its many).
     for (size_t i = 0; i < rando_location_count; ++i) {
-        n += s_plan.reward[i].kind == REWARD_GOLD_BOLT && had((int)i);
+        n += had((int)i) ? rando_gold_count(s_plan.reward[i]) : 0;
     }
 
     return n < MAX_GOLD_BOLTS ? n : MAX_GOLD_BOLTS;
+}
+
+/* The Metal Detector's buried bolts (the moby its update digs bolts out of: oclass 0x25D). */
+#define BURIED_BOLTS_OCLASS 0x25D
+#define MOBY_OCLASS_OFFSET 0xA6u
+#define MOBY_PARENT_OFFSET 0xB8u
+
+/* Whether a bolt came out of the Metal Detector's buried bolts: its source, the moby it was spawned
+ * from, is of their class. */
+static int dug_up(openrac_gaddr bolt) {
+    const uint32_t parent = (uint32_t)i32_at(bolt + MOBY_PARENT_OFFSET);
+    if (parent == 0) return 0;
+    int16_t oclass;
+    memcpy(&oclass, OPENRAC_G(s_api, parent + MOBY_OCLASS_OFFSET), sizeof oclass);
+    return oclass == BURIED_BOLTS_OCLASS;
+}
+
+/* Hook for Moby_CollectBolt: the bolt's value counts the multiplier's times (the game has no
+ * multiplier of its own: collect_bolt adds the bolt's value, and this adds the rest). */
+static void collect_bolt_hook(openrac_gaddr bolt) {
+    const int32_t before = get32(bolt_count());
+    const int multiplier = rando_on() ? (dug_up(bolt) ? s_metal_multiplier : s_bolt_multiplier) : 1;
+    s_collect_bolt(bolt);
+    const int32_t value = get32(bolt_count()) - before;
+    if (multiplier > 1 && value > 0) add_bolts((int64_t)value * (multiplier - 1));
 }
 
 #include "npc_reward_label.inc"
@@ -2041,6 +2186,12 @@ static int install_hooks(void) {
      * the NPC reward text itself; otherwise that text takes them on its own. */
     if (!s_presentation_text) {
         npc_reward_text_hooks();
+    }
+    /* The bolt multipliers only: an OpenRAC without the hook keeps the game's own bolt values. */
+    if ((s_bolt_multiplier > 1 || s_metal_multiplier > 1)
+        && s_api->hook(s_mod, OPENRAC_RAC1_HOOK_Moby_CollectBolt, OPENRAC_RAC1_SIG_Moby_CollectBolt,
+                       (void*)collect_bolt_hook, (void**)&s_collect_bolt) != OPENRAC_HOOK_OK) {
+        log_line(OPENRAC_LOG_WARN, "Bolt multipliers off: this OpenRAC lacks Moby_CollectBolt");
     }
     return HOOK(Vendor_OpenMenu, open_vendor_menu_hook, &s_open_vendor_menu)
            && HOOK(Item_Give, item_give, &s_item_give)
@@ -2369,6 +2520,15 @@ int rac1_mod_load(const openrac_api* api, openrac_mod* mod) {
         api->setting_bool(mod, "random_starting_planet"),
         api->setting_string(mod, "starting_weapons"),
         api->setting_bool(mod, "gold_bolt_progression"),
+        !api->setting_bool(mod, "shuffle_packs"),
+        !api->setting_bool(mod, "shuffle_helmets"),
+        !api->setting_bool(mod, "shuffle_boots"),
+        api->setting_bool(mod, "shuffle_skill_points"),
+        api->setting_string(mod, "vendor_logic"),
+        api->setting_string(mod, "progressive_weapons"),
+        api->setting_string(mod, "progressive_packs"),
+        api->setting_string(mod, "progressive_nanotech"),
+        (int)api->setting_int(mod, "pack_size_gold_bolts"),
     };
     rando_settings settings;
     const int source =
@@ -2417,6 +2577,12 @@ int rac1_mod_load(const openrac_api* api, openrac_mod* mod) {
     s_own_settings = s_plan.settings;
     s_own_tag = rando_seed_tag(s_code);
     s_new_game_only = api->setting_bool(mod, "new_game_only");
+    s_bolt_pack = (int)api->setting_int(mod, "pack_size_bolts");
+    s_bolt_multiplier = (int)api->setting_int(mod, "bolt_multiplier");
+    s_metal_multiplier = (int)api->setting_int(mod, "metal_bolt_multiplier");
+    if (s_bolt_multiplier < 1) s_bolt_multiplier = 1;
+    if (s_metal_multiplier < 1) s_metal_multiplier = 1;
+    if (s_bolt_pack < 0) s_bolt_pack = 0;
     s_start_in_new_game_plus = api->setting_bool(mod, "start_in_new_game_plus");
     s_in_new_game_plus = 0;
     s_told = -1;

@@ -275,7 +275,7 @@ static void acquisition_gold(uint32_t moby) {
     const int64_t id = moby_location(moby);
     int row = -1, kind, item;
     if (id >= 0) {
-        for (size_t i = 0; i < rando_location_count; ++i) {
+        for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
             if (ap_location_id(&rando_locations[i]) == id) {
                 row = (int)i;
                 break;
@@ -360,7 +360,7 @@ static void acquisition_run(uint32_t moby, void (*original)(uint32_t)) {
     if (s_acquisition_api) {
         const int64_t id = moby_location(moby);
         if (id >= 0) {
-            for (size_t i = 0; i < rando_location_count; ++i) {
+            for (size_t i = 0; i < AP_ROW_COUNT; ++i) {
                 if (ap_location_id(&rando_locations[i]) == id) {
                     s_acquisition_source_row = (int)i;
                     break;

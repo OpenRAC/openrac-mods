@@ -21,6 +21,8 @@ int main(void) {
     assert(special_item_visual(rando_item_name(ITEM_PERSUADER), &icon, &frame) == 407);
     assert(special_item_visual(NULL, &icon, &frame) == -1);
     assert(special_item_visual("Gold Bolt", &icon, &frame) == -1);
+    assert(special_item_vendor_reference("Bolt Pack") == ITEM_SUCK_CANNON);
+    assert(special_item_acquisition("Bolt Pack") == -1);
     puts("Canonical Items-menu names resolve to native models, icons and pickup animations.");
     return 0;
 }

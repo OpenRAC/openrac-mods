@@ -21,6 +21,7 @@ static int starting_weapons_of(const char* name, rando_settings* s) {
         {"shuffled", 0, RANDO_START_WEAPONS_NONE},
         {"non_broken", 1, RANDO_START_WEAPONS_NON_BROKEN},
         {"unrestricted", 1, RANDO_START_WEAPONS_UNRESTRICTED},
+        {"random_item", 1, RANDO_START_WEAPONS_RANDOM_ITEM},
     };
     for (size_t i = 0; name != NULL && i < sizeof k_choices / sizeof k_choices[0]; ++i) {
         if (strcmp(name, k_choices[i].name) == 0) {
@@ -30,6 +31,31 @@ static int starting_weapons_of(const char* name, rando_settings* s) {
         }
     }
     return 0;
+}
+
+/* The index of name in names (n of them), or 0 when it names none. */
+static uint8_t choice_of(const char* name, const char* const* names, size_t n) {
+    for (size_t i = 0; name != NULL && i < n; ++i) {
+        if (strcmp(name, names[i]) == 0) return (uint8_t)i;
+    }
+    return 0;
+}
+
+/* Panda291's RAC1 options into the settings. */
+static void panda_options_of(const rando_options* o, rando_settings* s) {
+    static const char* const k_vendor[] = {"no_bolt_logic", "all_bolts", "only_metal_detector"};
+    static const char* const k_weapons[] = {"normal", "vanilla", "progressive"};
+    static const char* const k_order[] = {"vanilla", "progressive", "progressive_reversed",
+                                          "progressive_random"};
+    s->keep_gadgets = (uint8_t)((o->keep_packs ? RANDO_KEEP_PACKS : 0)
+                                | (o->keep_helmets ? RANDO_KEEP_HELMETS : 0)
+                                | (o->keep_boots ? RANDO_KEEP_BOOTS : 0));
+    s->skill_points = (uint8_t)(o->skill_points != 0);
+    s->vendor_logic = choice_of(o->vendor_logic, k_vendor, 3);
+    s->progressive_weapons = choice_of(o->progressive_weapons, k_weapons, 3);
+    s->progressive_packs = choice_of(o->progressive_packs, k_order, 4);
+    s->progressive_nanotech = choice_of(o->progressive_nanotech, k_order, 4);
+    s->gold_pack = (uint8_t)(o->gold_pack > 1 ? (o->gold_pack > 255 ? 255 : o->gold_pack) : 0);
 }
 
 /* The settings the options give; returns SEED_FROM_* (see config.h). */
@@ -52,6 +78,8 @@ int rando_settings_of(
     s->gold_progression = (uint8_t)(o->gold_progression != 0 && o->gold_bolts);
     const int d = rando_difficulty_of_name(o->difficulty);
     s->difficulty = (uint8_t)(d < 0 ? DIFFICULTY_STANDARD : d);
+    panda_options_of(o, s);
+    rando_settings_normalize(s);
 
     // A code or a word in the seed setting decides the seed (a code the settings too); a blank
     // setting falls through to the remembered or fresh seed.

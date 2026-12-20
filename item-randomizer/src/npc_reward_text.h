@@ -55,6 +55,57 @@ static const npc_reward_source* npc_reward_source_for(int level, int cls) {
     return NULL;
 }
 
+/* The lines the game queues once an NPC or a pickup has given its reward, each naming the reward
+ * it was (rac1-decomp's include/enums/text_id.h): its id, and the place whose reward it names. A
+ * level's ids are its own, so a line is matched on its level too. */
+typedef struct npc_given_line {
+    int id;
+    npc_reward_source source;
+} npc_given_line;
+
+static const npc_given_line npc_given_lines[] = {
+    {2015, {LEVEL_ARIDIA, 0, REWARD_ITEM, ITEM_TRESPASSER, 0}},       /* TEXT_FOUND_TRESPASSER */
+    {3015, {LEVEL_KERWAN, 909, REWARD_ITEM, ITEM_HELI_PACK, 0}},      /* TEXT_GOT_HELI_PACK */
+    {3016, {LEVEL_KERWAN, 890, REWARD_ITEM, ITEM_SWINGSHOT, 0}},      /* TEXT_BOUGHT_SWINGSHOT */
+    {4007, {LEVEL_EUDORA, 0, REWARD_ITEM, ITEM_SUCK_CANNON, 0}},      /* TEXT_FOUND_SUCK_CANNON */
+    {5014, {LEVEL_RILGAR, 925, REWARD_ITEM, ITEM_RYNO, 0}},           /* TEXT_BOUGHT_RYNO */
+    {6012, {LEVEL_BLARG, 0, REWARD_ITEM, ITEM_HYDRODISPLACER, 0}},    /* TEXT_FOUND_HYDRODISPLACER */
+    {9002, {LEVEL_GASPAR, 0, REWARD_ITEM, ITEM_PILOTS_HELMET, 0}},    /* TEXT_FOUND_PILOTS_HELMET */
+    {10011, {LEVEL_ORXON, 0, REWARD_ITEM, ITEM_MAGNEBOOTS, 0}},       /* TEXT_FOUND_MAGNEBOOTS */
+    {11014, {LEVEL_POKITARU, 298, REWARD_ITEM, ITEM_PERSUADER, 0}},   /* TEXT_GOT_PERSUADER */
+    {12006, {LEVEL_HOVEN, 328, REWARD_ITEM, ITEM_HYDRO_PACK, 0}},     /* TEXT_BOUGHT_HYDRO_PACK */
+    {12007, {LEVEL_HOVEN, 282, REWARD_SPECIAL, SPECIAL_RARITANIUM, 0}}, /* TEXT_GOT_RARITANIUM */
+    {14002, {LEVEL_OLTANIS, 0, REWARD_ITEM, ITEM_MORPH_O_RAY, 0}},    /* TEXT_FOUND_MORPH_O_RAY */
+    {14003, {LEVEL_OLTANIS, 851, REWARD_ITEM, ITEM_PDA, 0}},          /* TEXT_BOUGHT_PDA */
+    {15011, {LEVEL_QUARTU, 0, REWARD_ITEM, ITEM_BOLT_GRABBER, 0}},    /* TEXT_FOUND_BOLT_GRABBER */
+    {17002, {LEVEL_FLEET, 0, REWARD_SPECIAL, SPECIAL_CODEBOT, 0}},    /* TEXT_FOUND_CODEBOT */
+};
+
+/* The "again" lines (an item given a second time), whose ids differ by disc: PAL's, NTSC's, and
+ * the first line's id, whose place they name. */
+static const int npc_given_again[][3] = {
+    {21474, 21469, 14003}, /* TEXT_GOT_PDA_AGAIN */
+    {21476, 21471, 4007},  /* TEXT_GOT_SUCK_CANNON_AGAIN */
+    {21477, 21472, 14002}, /* TEXT_GOT_MORPH_O_RAY_AGAIN */
+};
+
+/* The place a given line names; NULL for any other message. */
+static const npc_reward_source* npc_given_source(const char* version, int level, int id) {
+    const int pal = strcmp(version, "pal") == 0;
+    for (size_t i = 0; i < sizeof npc_given_again / sizeof *npc_given_again; ++i) {
+        if (id == npc_given_again[i][pal ? 0 : 1]) {
+            id = npc_given_again[i][2];
+            break;
+        }
+    }
+    for (size_t i = 0; i < sizeof npc_given_lines / sizeof *npc_given_lines; ++i) {
+        if (npc_given_lines[i].id == id && npc_given_lines[i].source.level == level) {
+            return &npc_given_lines[i].source;
+        }
+    }
+    return NULL;
+}
+
 /* The Items pool (PR #202) supplies this row when integrated. Matching its
  * location identity avoids confusing the starter with Skid or inventory ownership. */
 static int npc_race_row(void) {
@@ -79,7 +130,7 @@ static int npc_reward_row(const npc_reward_source* source) {
         const rando_location* row = &rando_locations[i];
         if (row->level == source->level && row->vanilla.kind == source->kind
             && row->vanilla.value == source->value && row->kind != LOC_VENDOR
-            && row->kind != LOC_INFOBOT && row->kind != LOC_START) {
+            && row->kind != LOC_INFOBOT && row->kind != LOC_START && row->kind != LOC_SKILL) {
             return (int)i;
         }
     }

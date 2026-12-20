@@ -127,7 +127,14 @@ public:
 
     const std::string& refusal() const { return refusal_; }
 
-    const std::vector<std::int64_t>& items() const { return items_; }
+    // The items received, as this mod's ids (panda_world.hpp: one of Panda291's world's that gives
+    // nothing here is -1).
+    const std::vector<std::int64_t>& items() const { return game_items_; }
+
+    // The game this slot was connected as: this mod's own world's, or Panda291's ("Ratchet and
+    // Clank"), which the room's games choose.
+    const std::string& game() const { return game_; }
+    bool panda() const { return panda_; }
 
     std::uint32_t generation() const { return generation_; }
 
@@ -167,6 +174,12 @@ private:
     };
 
     void on_packet(const nlohmann::json& packet, std::vector<std::string>& out);
+    std::string connect_packet() const;
+    // One of this mod's locations as the server knows it (-1: none in this world), and back.
+    std::int64_t location_out(std::int64_t location) const;
+    std::int64_t location_in(std::int64_t location) const;
+    // An item of `owner`'s as this mod's id when it is this game's, else as the server gave it.
+    std::int64_t item_in(std::int64_t item, int owner) const;
     void read_players(const nlohmann::json& packet);
     void read_checked(const nlohmann::json& packet);
     void judge_save(std::vector<std::string>& out);
@@ -178,6 +191,9 @@ private:
     std::string render(const nlohmann::json& data) const;
 
     SessionConfig config_;
+    std::string game_;            // the game connected as (config_.game, or Panda291's)
+    bool panda_ = false;          // connected as Panda291's world
+    bool panda_tried_ = false;    // the server refused this mod's game: Panda291's tried
     bool connected_ = false;
     bool refused_ = false;
     bool synced_ = false;
@@ -187,10 +203,13 @@ private:
     int slot_ = -1;
     int team_ = 0;
 
-    std::vector<std::int64_t> items_;
+    std::vector<std::int64_t> items_;       // as the server sent them
+    std::vector<std::int64_t> game_items_;  // the same, as this mod's ids
     std::vector<Received> received_;  // items_, with where each came from
     std::uint32_t generation_ = 0;
     std::uint32_t page_generation_ = 0;
+    // The locations below are this mod's ids: the server's are turned into them as they come in, and
+    // back as they go out (location_in, location_out), for Panda291's world numbers them its own way.
     std::set<std::int64_t> pending_;  // checks not yet sent on this connection
     std::set<std::int64_t> found_;    // every check made, sent again on each connection
     std::set<std::int64_t> live_;     // the checks made in play (not read from a save)

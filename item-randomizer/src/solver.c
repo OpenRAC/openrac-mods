@@ -21,6 +21,17 @@
  * where progression goes, as this randomizer has no bolts in its logic: expert puts it anywhere but
  * a gold bolt; standard keeps it out of costly purchases; relaxed out of the pricey ones too, and
  * puts each progression reward early: the earliest, in the game's own route, of three places drawn.
+ *
+ * Panda291's RAC1 options (rando.h) add to this, and a code without them places as before:
+ *   - the packs, helmets and boots may stay out of the gadgets' shuffle;
+ *   - the skill points are locations, each a gold bolt to the pool;
+ *   - a purchase of 7,500 bolts or more needs the bolts (vendor_logic): the Metal Detector and
+ *     somewhere to dig, or (all bolts) the planets open adding up to well over the price;
+ *   - progressive rewards stand for the packs, the nanotech, or a weapon and its gold version: each
+ *     gives the next of its set. A set is progressive only where every place of it is shuffled, as
+ *     a place the game keeps gives its own item and a copy would be the next of the set;
+ *   - with gold bolt packs, a gold bolt reward is that many gold bolts, and the gold bolts past
+ *     what the cases need (Panda291's count) are bolt packs.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -30,6 +41,9 @@
 #include "reward_pools.h"
 
 /* ---- constants ---- */
+
+/* A sweep's count of each progressive set had, by the reward's value. */
+#define PROGRESSIVE_SETS RANDO_ITEM_COUNT
 
 /* One requirement table per difficulty: DIFFICULTY_RELAXED, _STANDARD and _EXPERT. */
 #define DIFFICULTY_COUNT 3
@@ -56,6 +70,7 @@ typedef struct sweep {
     int gold;
     uint32_t planets;                 /* 1 << level of every planet unlocked */
     uint8_t had[RANDO_MAX_LOCATIONS]; /* 1 for each location reached */
+    uint8_t sets[PROGRESSIVE_SETS];   /* progressive rewards had, by set */
 } sweep;
 
 /* What each location needs, by difficulty (rando_requirement), filled once by prepare. The solver
@@ -64,6 +79,9 @@ static uint64_t s_need[DIFFICULTY_COUNT][RANDO_MAX_LOCATIONS];
 static int s_need_ready;
 static int s_legacy_items;
 static int s_gold_progression; /* the plan's settings.gold_progression, for fits */
+static const rando_plan* s_plan; /* the plan played, for its settings and progressive orders */
+static uint64_t s_extra_progression; /* items the plan's options make progression */
+static int32_t s_price[RANDO_MAX_LOCATIONS]; /* a purchase's bolts in the vendor logic, else 0 */
 
 #include "starting_planet.h"
 
@@ -71,10 +89,141 @@ static int s_gold_progression; /* the plan's settings.gold_progression, for fits
 
 /* Whether the reward opens the way somewhere: a planet, or one of the progression items. */
 static int is_progression(rando_reward r) {
+    const uint64_t items = rando_progression_items | s_extra_progression;
+    if (r.kind == REWARD_PROGRESSIVE) {
+        // The packs open the way; the nanotech does not; a weapon as its weapon does.
+        return r.value == RANDO_PROGRESSIVE_PACKS
+               || (r.value != RANDO_PROGRESSIVE_NANOTECH && (items & BIT(r.value)) != 0);
+    }
     return (r.kind == REWARD_SPECIAL && (r.value == SPECIAL_RARITANIUM
                 || r.value == SPECIAL_CODEBOT || r.value == SPECIAL_ZOOMERATOR))
            || r.kind == REWARD_PLANET
-           || (r.kind == REWARD_ITEM && (rando_progression_items & BIT(r.value)) != 0);
+           || (r.kind == REWARD_ITEM && (items & BIT(r.value)) != 0);
+}
+
+/* ---- progressive rewards ---- */
+
+int rando_progressive_size(rando_reward r) {
+    if (r.kind != REWARD_PROGRESSIVE) return 0;
+    return r.value == RANDO_PROGRESSIVE_PACKS ? 3 : 2;
+}
+
+rando_reward rando_progressive_step(const rando_plan* plan, rando_reward r, int count) {
+    if (r.kind != REWARD_PROGRESSIVE) return r;
+    if (count < 1 || count > rando_progressive_size(r)) return (rando_reward){REWARD_NONE, 0};
+    if (r.value == RANDO_PROGRESSIVE_PACKS) {
+        return (rando_reward){REWARD_ITEM, plan->pack_order[count - 1]};
+    }
+    if (r.value == RANDO_PROGRESSIVE_NANOTECH) {
+        return (rando_reward){REWARD_SPECIAL, plan->nanotech_order[count - 1]};
+    }
+    return (rando_reward){count == 1 ? REWARD_ITEM : REWARD_GOLD_WEAPON, r.value};
+}
+
+/* The gadget rows a setting may keep out of the gadgets' shuffle, by what the game gives there. */
+static unsigned gadget_group(const rando_location* l) {
+    if (l->pool != POOL_GADGETS || l->vanilla.kind != REWARD_ITEM) return 0;
+    switch (l->vanilla.value) {
+        case ITEM_HELI_PACK:
+        case ITEM_THRUSTER_PACK:
+        case ITEM_HYDRO_PACK:
+            return RANDO_KEEP_PACKS;
+        case ITEM_SONIC_SUMMONER:
+        case ITEM_PILOTS_HELMET:
+        case ITEM_O2_MASK:
+            return RANDO_KEEP_HELMETS;
+        case ITEM_GRINDBOOTS:
+        case ITEM_MAGNEBOOTS:
+            return RANDO_KEEP_BOOTS;
+        default:
+            return 0;
+    }
+}
+
+/* ---- the vendor logic (Panda291's world's can_buy) ---- */
+
+/* What each purchase of 7,500 bolts or more costs, as Panda291's world prices it. */
+static const struct {
+    const char* name;
+    int32_t price;
+} k_prices[] = {
+    {"Eudora: the vendor's Glove of Doom", 7500},
+    {"Rilgar: the vendor's Mine Glove", 7500},
+    {"Rilgar: the shady salesman", 150000},
+    {"Batalia: the vendor's Devastator", 10000},
+    {"Gaspar: the vendor's Walloper", 7500},
+    {"Orxon: the vendor's Visibomb Gun", 15000},
+    {"Orxon: Ultra Nanotech", 30000},
+    {"Pokitaru: the vendor's Decoy Glove", 7500},
+    {"Hoven: the vendor's Drone Device", 7500},
+    {"Oltanis: the vendor's Tesla Claw", 40000},
+    {"Gold weapon case: Tesla Claw", 60000},
+    {"Gold weapon case: Bomb Glove", 20000},
+    {"Gold weapon case: Devastator", 60000},
+    {"Gold weapon case: Pyrocitor", 30000},
+    {"Gold weapon case: Mine Glove", 10000},
+    {"Gold weapon case: Blaster", 20000},
+    {"Gold weapon case: Morph-o-Ray", 20000},
+    {"Gold weapon case: Glove of Doom", 10000},
+    {"Gold weapon case: Decoy Glove", 10000},
+    {"Gold weapon case: Suck Cannon", 10000},
+};
+
+/* A price, rounded down to one of these, needs this many bolts in all (Panda291's lookup). */
+static const int32_t k_bolts_needed[][2] = {
+    {500, 500},     {1000, 1500},    {2000, 5500},    {2500, 16000},   {4000, 25000},
+    {7500, 36500},  {10000, 75000},  {15000, 130000}, {20000, 150000}, {30000, 220000},
+    {40000, 290000}, {60000, 350000}, {150000, 560000},
+};
+
+/* The bolts a planet is counted for once it is open (Panda291's; each once). */
+static const int32_t k_planet_bolts[LEVEL_COUNT] = {
+    [LEVEL_NOVALIS] = 4800, [LEVEL_KERWAN] = 2250, [LEVEL_EUDORA] = 4500, [LEVEL_BLARG] = 2250,
+    [LEVEL_RILGAR] = 325,   [LEVEL_BATALIA] = 3000, [LEVEL_GASPAR] = 7850, [LEVEL_ORXON] = 4750,
+    [LEVEL_POKITARU] = 2430, [LEVEL_HOVEN] = 2600, [LEVEL_OLTANIS] = 4150,
+};
+
+/* Whether the player has the Metal Detector and somewhere to dig with it (can_farm_bolts). */
+static int dig_spots(const sweep* w) {
+#define HAS(i) ((w->items & BIT(ITEM_##i)) != 0)
+#define OPEN(l) ((w->planets & (1u << LEVEL_##l)) != 0)
+    const int jump = HAS(HELI_PACK) || HAS(THRUSTER_PACK);
+    const int long_range = HAS(VISIBOMB) || HAS(DEVASTATOR);
+    const int medium = HAS(VISIBOMB) || HAS(RYNO) || HAS(DEVASTATOR) || HAS(BLASTER);
+    return HAS(METAL_DETECTOR)
+           && (OPEN(NOVALIS) || OPEN(KERWAN) || OPEN(ARIDIA) || OPEN(EUDORA) || OPEN(BATALIA)
+               || OPEN(POKITARU) || OPEN(HOVEN) || OPEN(QUARTU)
+               || (OPEN(RILGAR) && jump)
+               || (OPEN(BLARG) && (HAS(SWINGSHOT) || (HAS(O2_MASK) && HAS(TRESPASSER))))
+               || (OPEN(UMBRIS) && HAS(HELI_PACK) && HAS(SWINGSHOT))
+               || (OPEN(GASPAR) && (jump || HAS(SWINGSHOT)))
+               || (OPEN(ORXON) && HAS(O2_MASK))
+               || (OPEN(GEMLIK) && HAS(MAGNEBOOTS) && HAS(SWINGSHOT) && HAS(TRESPASSER) && jump
+                   && long_range)
+               || (OPEN(OLTANIS) && (HAS(MAGNEBOOTS) || HAS(SWINGSHOT)))
+               || (OPEN(KALEBO) && (medium || HAS(BOMB_GLOVE)) && (jump || HAS(SWINGSHOT)))
+               || (OPEN(FLEET) && ((HAS(O2_MASK) && HAS(HYDRO_PACK)) || HAS(HOLOGUISE)))
+               || (OPEN(VELDIN2) && HAS(MAGNEBOOTS) && HAS(THRUSTER_PACK) && HAS(TRESPASSER)
+                   && HAS(HYDRODISPLACER) && HAS(SWINGSHOT)));
+#undef HAS
+#undef OPEN
+}
+
+/* Whether the player in w can pay for location i, as the vendor logic judges it. */
+static int can_buy(const sweep* w, size_t i) {
+    const int32_t price = s_price[i];
+    const int logic = s_plan ? s_plan->settings.vendor_logic : RANDO_VENDOR_LOGIC_NONE;
+    if (price < 7500 || logic == RANDO_VENDOR_LOGIC_NONE) return 1;
+    if (dig_spots(w)) return 1;
+    if (logic == RANDO_VENDOR_LOGIC_METAL_DETECTOR) return 0;
+    int32_t needed = 0, total = 0;
+    for (size_t k = 0; k < sizeof k_bolts_needed / sizeof k_bolts_needed[0]; ++k) {
+        if (k_bolts_needed[k][0] <= price) needed = k_bolts_needed[k][1];
+    }
+    for (int level = 0; level < LEVEL_COUNT; ++level) {
+        if (w->planets & (1u << level)) total += k_planet_bolts[level];
+    }
+    return total >= needed;
 }
 
 /* Whether the settings shuffle the location. */
@@ -90,6 +239,16 @@ int rando_location_shuffled(const rando_settings* s, const rando_location* l) {
 
     // The starting Bomb Glove is the player's own when the starting gear is kept.
     if (l->kind == LOC_START && s->keep_start) {
+        return 0;
+    }
+
+    // The skill points are locations only with their setting.
+    if (l->kind == LOC_SKILL) {
+        return s->skill_points && !s->rac2_code;
+    }
+
+    // The packs, helmets and boots may stay where the game has them.
+    if (gadget_group(l) & s->keep_gadgets) {
         return 0;
     }
 
@@ -114,6 +273,14 @@ static void prepare(void) {
             }
         }
 
+        // The purchases the vendor logic prices.
+        for (size_t i = 0; i < rando_location_count; ++i) {
+            s_price[i] = 0;
+            for (size_t k = 0; k < sizeof k_prices / sizeof k_prices[0]; ++k) {
+                if (strcmp(rando_locations[i].name, k_prices[k].name) == 0) s_price[i] = k_prices[k].price;
+            }
+        }
+
         s_need_ready = 1;
     }
 }
@@ -122,6 +289,11 @@ static void prepare(void) {
  * the location needs at this difficulty. */
 static int reachable(const sweep* w, int difficulty, size_t i) {
     const rando_location* l = &rando_locations[i];
+
+    // A skill point is a place only with its setting.
+    if (l->kind == LOC_SKILL && !(s_plan && s_plan->settings.skill_points)) {
+        return 0;
+    }
 
     uint64_t need=s_need[difficulty][i];
     uint32_t planets=l->planets;
@@ -137,11 +309,23 @@ static int reachable(const sweep* w, int difficulty, size_t i) {
     return (l->kind != LOC_GOLD_CASE || w->gold >= 40) && (w->planets & (1u << l->level)) != 0
            && (planets & ~w->planets) == 0 && (need & ~w->items) == 0
            && (l->any == 0 || (l->any & w->items) != 0)
-           && (l->any2 == 0 || (l->any2 & w->items) != 0);
+           && (l->any2 == 0 || (l->any2 & w->items) != 0) && can_buy(w, i);
 }
 
 /* Adds a reward to what the player in w holds (a gold bolt adds nothing that opens a way). */
 static void take(sweep* w, rando_reward r) {
+    // A progressive reward is the next of its set.
+    if (r.kind == REWARD_PROGRESSIVE && s_plan) {
+        const int count = r.value < PROGRESSIVE_SETS ? ++w->sets[r.value] : 0;
+        r = rando_progressive_step(s_plan, r, count);
+    }
+
+    // A gold weapon is its weapon too, but with progressive_weapons vanilla.
+    if (r.kind == REWARD_GOLD_WEAPON && s_plan
+        && s_plan->settings.progressive_weapons == RANDO_PROGRESSIVE_WEAPONS_VANILLA) {
+        return;
+    }
+
     // An item goes into the item set, a planet into the planet set.
     if (r.kind == REWARD_ITEM || r.kind == REWARD_GOLD_WEAPON) {
         w->items |= BIT(r.value);
@@ -150,7 +334,7 @@ static void take(sweep* w, rando_reward r) {
     } else if (r.kind == REWARD_PLANET) {
         w->planets |= 1u << r.value;
     } else if (r.kind == REWARD_GOLD_BOLT) {
-        ++w->gold;
+        w->gold += rando_gold_count(r);
     }
 }
 
@@ -197,7 +381,7 @@ static size_t goal(void) {
 
 /* Whether a progression reward may go to location i at this difficulty: relaxed keeps them out of
  * costly and pricey purchases, standard out of costly purchases. A gold bolt takes one only with
- * gold_progression, and one marked LOCF_NO_PROGRESSION only on expert. */
+ * gold_progression. */
 static int fits(int difficulty, size_t i) {
     const rando_location* l = &rando_locations[i];
 
@@ -207,9 +391,7 @@ static int fits(int difficulty, size_t i) {
     }
 
     // A gold bolt holds what the way on needs only when the settings let it.
-    if (l->kind == LOC_GOLD
-        && (!s_gold_progression
-            || ((l->flags & LOCF_NO_PROGRESSION) && difficulty != DIFFICULTY_EXPERT))) {
+    if (l->kind == LOC_GOLD && !s_gold_progression) {
         return 0;
     }
 
@@ -242,7 +424,7 @@ static void shuffle(rando_rng* r, rando_reward* a, size_t n) {
 /* The weapons a random starting weapon is drawn from, as the Archipelago world's: the normal
  * weapons, then the gold ones (the gold cases' rewards, whether or not the cases are shuffled);
  * Non-Broken leaves out the R.Y.N.O. Returns how many are in out. */
-static size_t start_weapon_choices(int mode, rando_reward* out) {
+static size_t start_weapon_choices(int mode, int gadgets_shuffled, rando_reward* out) {
     static const uint8_t k_weapons[] = {
         ITEM_SUCK_CANNON, ITEM_BOMB_GLOVE,   ITEM_DEVASTATOR,    ITEM_VISIBOMB,
         ITEM_TAUNTER,     ITEM_BLASTER,      ITEM_PYROCITOR,     ITEM_MINE_GLOVE,
@@ -252,6 +434,7 @@ static size_t start_weapon_choices(int mode, rando_reward* out) {
     size_t n = 0;
     for (size_t i = 0; i < sizeof k_weapons; ++i) {
         if (mode == RANDO_START_WEAPONS_NON_BROKEN && k_weapons[i] == ITEM_RYNO) continue;
+        if (mode == RANDO_START_WEAPONS_RANDOM_ITEM && k_weapons[i] == ITEM_DRONE_DEVICE) continue;
         out[n++] = (rando_reward){REWARD_ITEM, k_weapons[i]};
     }
     for (size_t i = 0; i < rando_location_count; ++i) {
@@ -259,6 +442,14 @@ static size_t start_weapon_choices(int mode, rando_reward* out) {
         if (l->kind != LOC_GOLD_CASE || l->vanilla.kind != REWARD_GOLD_WEAPON) continue;
         if (mode == RANDO_START_WEAPONS_NON_BROKEN && l->vanilla.value == ITEM_RYNO) continue;
         out[n++] = l->vanilla;
+    }
+    // Random Item: with the gadgets shuffled, Panda291's six starting gadgets too.
+    if (mode == RANDO_START_WEAPONS_RANDOM_ITEM && (gadgets_shuffled)) {
+        static const uint8_t k_gadgets[] = {ITEM_SWINGSHOT, ITEM_TRESPASSER, ITEM_HYDRODISPLACER,
+                                            ITEM_METAL_DETECTOR, ITEM_PDA, ITEM_HOLOGUISE};
+        for (size_t i = 0; i < sizeof k_gadgets; ++i) {
+            out[n++] = (rando_reward){REWARD_ITEM, k_gadgets[i]};
+        }
     }
     return n;
 }
@@ -289,25 +480,71 @@ static int start_weapon_swap(
 
 /* ---- the fill ---- */
 
+/* The progressive set a reward belongs to, or -1: a pack, a nanotech, a weapon with a gold case
+ * or its gold version. */
+int rando_progressive_set(rando_reward r) {
+    if (r.kind == REWARD_ITEM
+        && (r.value == ITEM_HELI_PACK || r.value == ITEM_THRUSTER_PACK || r.value == ITEM_HYDRO_PACK)) {
+        return RANDO_PROGRESSIVE_PACKS;
+    }
+    if (r.kind == REWARD_SPECIAL
+        && (r.value == SPECIAL_PREMIUM_NANOTECH || r.value == SPECIAL_ULTRA_NANOTECH)) {
+        return RANDO_PROGRESSIVE_NANOTECH;
+    }
+    if ((r.kind == REWARD_ITEM || r.kind == REWARD_GOLD_WEAPON) && r.value >= ITEM_SUCK_CANNON
+        && r.value < PROGRESSIVE_SETS) {
+        return r.value;
+    }
+    return -1;
+}
+
 /* One try at a placement: the assumed fill described at the top. 0 when every reward found a
  * place; -1 when a progression reward had nowhere to go (the caller tries again). */
 static int fill(const rando_settings* s, rando_rng* rng, rando_plan* plan, int early) {
     rando_reward prog[RANDO_MAX_LOCATIONS], rest[RANDO_MAX_LOCATIONS];
     size_t np = 0, nr = 0;
 
-    // Every location: decide whether it is shuffled, and pool its vanilla reward if so.
+    uint8_t swapped[RANDO_MAX_LOCATIONS];
+    rando_reward original[RANDO_MAX_LOCATIONS];
+
+    // Every location: whether it is shuffled, and the reward it holds in the game.
     for (size_t i = 0; i < rando_location_count; ++i) {
         const rando_location* l = &rando_locations[i];
         plan->shuffled[i] = (uint8_t)rando_location_shuffled(s, l);
-        rando_reward original = l->vanilla;
+        original[i] = l->vanilla;
         if (s->random_start && plan->start_level != LEVEL_NOVALIS
-            && original.kind == REWARD_PLANET && original.value == plan->start_level)
-            original.value = LEVEL_NOVALIS;
-        const int weapon_swapped = start_weapon_swap(s, plan, l, &original);
-        plan->reward[i] = original;
+            && original[i].kind == REWARD_PLANET && original[i].value == plan->start_level)
+            original[i].value = LEVEL_NOVALIS;
+        swapped[i] = (uint8_t)start_weapon_swap(s, plan, l, &original[i]);
+    }
+
+    // The progressive sets: each only where every place of it is shuffled.
+    uint8_t progressive[PROGRESSIVE_SETS] = {0};
+    progressive[RANDO_PROGRESSIVE_PACKS] = s->progressive_packs != RANDO_PROGRESSIVE_ORDER_VANILLA;
+    progressive[RANDO_PROGRESSIVE_NANOTECH] =
+        s->progressive_nanotech != RANDO_PROGRESSIVE_ORDER_VANILLA;
+    if (s->progressive_weapons == RANDO_PROGRESSIVE_WEAPONS_PROGRESSIVE) {
+        for (size_t i = 0; i < rando_location_count; ++i) {
+            if (rando_locations[i].kind == LOC_GOLD_CASE && original[i].kind == REWARD_GOLD_WEAPON
+                && original[i].value < PROGRESSIVE_SETS) {
+                progressive[original[i].value] = 1;
+            }
+        }
+    }
+    for (size_t i = 0; i < rando_location_count; ++i) {
+        const int set = rando_progressive_set(original[i]);
+        if (set >= 0 && !plan->shuffled[i]) progressive[set] = 0;
+    }
+
+    // Every location: pool its reward if it is shuffled.
+    for (size_t i = 0; i < rando_location_count; ++i) {
+        const rando_location* l = &rando_locations[i];
+        const int weapon_swapped = swapped[i];
+        rando_reward reward = original[i];
+        plan->reward[i] = reward;
         if (s->random_start && l->level == LEVEL_VELDIN && l->kind == LOC_FIXED)
             plan->reward[i].value = (uint8_t)plan->start_level;
-        if (l->kind == LOC_GOLD_CASE && !plan->shuffled[i]) {
+        if ((l->kind == LOC_GOLD_CASE || l->kind == LOC_SKILL) && !plan->shuffled[i]) {
             plan->reward[i].kind = REWARD_NONE;
         }
 
@@ -315,19 +552,37 @@ static int fill(const rando_settings* s, rando_rng* rng, rando_plan* plan, int e
         if (plan->shuffled[i]) {
             plan->reward[i].kind = REWARD_NONE;
             plan->reward[i].value = 0;
+            const int set = rando_progressive_set(reward);
+            if (set >= 0 && progressive[set]) {
+                reward = (rando_reward){REWARD_PROGRESSIVE, (uint8_t)set};
+            }
 
-            // Rewards that open the way are placed first; the rest fill what is left.
-            if (is_progression(original)) {
-                prog[np++] = original;
+            // Rewards that open the way are placed first; the rest fill what is left. A gold
+            // case's copy of a progressive weapon opens nothing its first copy does not (the
+            // Archipelago world's rule): it joins the rest, as the cases take no progression.
+            if (is_progression(reward) && l->kind != LOC_GOLD_CASE) {
+                prog[np++] = reward;
             } else {
-                rest[nr++] = original;
+                rest[nr++] = reward;
             }
         }
         // A fixed coordinate exchange still uses source collection state at runtime.
-        if (!plan->shuffled[i] && original.kind == REWARD_PLANET
-            && original.value != l->vanilla.value) plan->shuffled[i] = 1;
+        if (!plan->shuffled[i] && reward.kind == REWARD_PLANET
+            && reward.value != l->vanilla.value) plan->shuffled[i] = 1;
         // So does the start's weapon, and the Bomb Glove at its place: each gives the other.
         if (!plan->shuffled[i] && weapon_swapped) plan->shuffled[i] = 1;
+    }
+
+    // Gold bolt packs: enough gold bolt rewards for the cases and some more (Panda291's count, 1 +
+    // 60 gold bolts' worth), each that many gold bolts; the others are bolt packs.
+    if (s->gold_pack > 1) {
+        int left = 1 + (60 + s->gold_pack - 1) / s->gold_pack;
+        for (size_t k = 0; k < nr; ++k) {
+            if (rest[k].kind == REWARD_GOLD_BOLT) {
+                rest[k] = left-- > 0 ? (rando_reward){REWARD_GOLD_BOLT, s->gold_pack}
+                                     : (rando_reward){REWARD_BOLTS, 0};
+            }
+        }
     }
 
     shuffle(rng, prog, np);
@@ -430,6 +685,50 @@ int rando_start_safe(const rando_plan* plan) {
     return 0;
 }
 
+/* The plan the rules below play: its settings, the items its options make progression, and its
+ * progressive orders. */
+static void use_plan(const rando_plan* plan) {
+    s_plan = plan;
+    s_gold_progression = plan->settings.gold_progression;
+    s_extra_progression = 0;
+    // The Metal Detector opens purchases with the vendor logic; the Morph-o-Ray a skill point.
+    if (plan->settings.vendor_logic != RANDO_VENDOR_LOGIC_NONE) {
+        s_extra_progression |= BIT(ITEM_METAL_DETECTOR);
+    }
+    if (plan->settings.skill_points) {
+        s_extra_progression |= BIT(ITEM_MORPH_O_RAY);
+    }
+}
+
+/* Puts a set in its order: as it is, reversed, or shuffled by the stream. */
+static void order_set(uint8_t* set, size_t n, int order, rando_rng* rng) {
+    if (order == RANDO_PROGRESSIVE_ORDER_REVERSED) {
+        for (size_t i = 0; i < n / 2; ++i) {
+            const uint8_t t = set[i];
+            set[i] = set[n - 1 - i];
+            set[n - 1 - i] = t;
+        }
+    } else if (order == RANDO_PROGRESSIVE_ORDER_RANDOM) {
+        for (size_t i = n; i > 1; --i) {
+            const size_t j = rando_below(rng, (uint32_t)i);
+            const uint8_t t = set[i - 1];
+            set[i - 1] = set[j];
+            set[j] = t;
+        }
+    }
+}
+
+/* The orders the progressive packs and nanotech give their sets in (the Archipelago world's). */
+static void plan_orders(rando_plan* plan, rando_rng* rng) {
+    plan->pack_order[0] = ITEM_HELI_PACK;
+    plan->pack_order[1] = ITEM_THRUSTER_PACK;
+    plan->pack_order[2] = ITEM_HYDRO_PACK;
+    plan->nanotech_order[0] = SPECIAL_PREMIUM_NANOTECH;
+    plan->nanotech_order[1] = SPECIAL_ULTRA_NANOTECH;
+    order_set(plan->pack_order, 3, plan->settings.progressive_packs, rng);
+    order_set(plan->nanotech_order, 2, plan->settings.progressive_nanotech, rng);
+}
+
 /* Fills plan for the settings, trying again until a fill holds; 0, or -1 when none did. */
 int rando_solve(const rando_settings* s, rando_plan* plan) {
     s_legacy_items=s->legacy_items;
@@ -444,10 +743,10 @@ int rando_solve(const rando_settings* s, rando_plan* plan) {
         plan->settings.difficulty = DIFFICULTY_STANDARD;
     }
 
-    // A starting weapon is only given at a start kept out of the shuffle.
-    if (!plan->settings.keep_start || plan->settings.start_weapons > RANDO_START_WEAPONS_UNRESTRICTED) {
-        plan->settings.start_weapons = RANDO_START_WEAPONS_NONE;
-    }
+    // A starting weapon is only given at a start kept out of the shuffle, a progressive weapon
+    // with the gold cases shuffled, a gold bolt pack with the gold bolts.
+    rando_settings_normalize(&plan->settings);
+    use_plan(plan);
 
     // Gold bolts hold progression only when they are shuffled.
     plan->settings.gold_progression =
@@ -459,10 +758,15 @@ int rando_solve(const rando_settings* s, rando_plan* plan) {
     rando_encode(&plan->settings, code);
     rando_rng rng = {rando_seed_of_text(code) ^ (plan->settings.seed << STREAM_SEED_SHIFT)};
 
+    // The progressive orders: the set's own, reversed, or drawn (other codes draw nothing here).
+    plan_orders(plan, &rng);
+
     // The starting weapon, drawn once, before any planet or fill (other codes draw nothing here).
     if (plan->settings.start_weapons != RANDO_START_WEAPONS_NONE) {
         rando_reward choices[RANDO_MAX_LOCATIONS];
-        const size_t n = start_weapon_choices(plan->settings.start_weapons, choices);
+        const size_t n = start_weapon_choices(
+            plan->settings.start_weapons, (plan->settings.pools & POOL_GADGETS) != 0, choices
+        );
         plan->start_weapon = choices[rando_below(&rng, (uint32_t)n)];
     }
 
@@ -509,6 +813,7 @@ int rando_solve(const rando_settings* s, rando_plan* plan) {
 int rando_beatable(const rando_plan* plan, int* spheres) {
     s_legacy_items=plan->settings.legacy_items;
     prepare();
+    use_plan(plan);
     const int d = plan->settings.difficulty;
     sweep w;
     start(&w, plan);
@@ -560,6 +865,7 @@ int rando_beatable(const rando_plan* plan, int* spheres) {
 int rando_stranded(const rando_plan* plan) {
     s_legacy_items=plan->settings.legacy_items;
     prepare();
+    use_plan(plan);
     sweep w;
     start(&w, plan);
     play(&w, plan->settings.difficulty, plan->reward);
@@ -618,7 +924,23 @@ void rando_reward_name(rando_reward r, char* buf, size_t n) {
             snprintf(buf, n, "the coordinates of %s", rando_planet_name(r.value));
             break;
         case REWARD_GOLD_BOLT:
-            snprintf(buf, n, "a gold bolt");
+            if (rando_gold_count(r) > 1) {
+                snprintf(buf, n, "%d gold bolts", rando_gold_count(r));
+            } else {
+                snprintf(buf, n, "a gold bolt");
+            }
+            break;
+        case REWARD_BOLTS:
+            snprintf(buf, n, "a bolt pack");
+            break;
+        case REWARD_PROGRESSIVE:
+            if (r.value == RANDO_PROGRESSIVE_PACKS) {
+                snprintf(buf, n, "Progressive Pack");
+            } else if (r.value == RANDO_PROGRESSIVE_NANOTECH) {
+                snprintf(buf, n, "Progressive Nanotech");
+            } else {
+                snprintf(buf, n, "Progressive %s", rando_item_name(r.value));
+            }
             break;
         default:
             snprintf(buf, n, "nothing");
@@ -644,12 +966,41 @@ static void put_header(out* o, const rando_plan* plan, const char* mod_version) 
         (s->pools & POOL_GOLD_WEAPONS) ? "gold-cases " : "",
         (s->pools & POOL_ITEMS) ? "items " : "");
     if (s->gold_progression) put(o, "Gold bolts  may hold what the way on needs\n");
+    if (s->keep_gadgets) {
+        put(o, "Kept        %s%s%s\n", (s->keep_gadgets & RANDO_KEEP_PACKS) ? "packs " : "",
+            (s->keep_gadgets & RANDO_KEEP_HELMETS) ? "helmets " : "",
+            (s->keep_gadgets & RANDO_KEEP_BOOTS) ? "boots " : "");
+    }
+    if (s->skill_points) put(o, "Skill points are locations\n");
+    if (s->vendor_logic) {
+        put(o, "Vendor logic %s\n",
+            s->vendor_logic == RANDO_VENDOR_LOGIC_ALL_BOLTS ? "all bolts" : "only the Metal Detector");
+    }
+    if (s->progressive_weapons) {
+        put(o, "Weapons     %s\n",
+            s->progressive_weapons == RANDO_PROGRESSIVE_WEAPONS_VANILLA ? "a gold weapon is only its upgrade"
+                                                                        : "progressive");
+    }
+    if (s->progressive_packs) {
+        char a[32], b[32], c[32];
+        rando_reward_name((rando_reward){REWARD_ITEM, plan->pack_order[0]}, a, sizeof a);
+        rando_reward_name((rando_reward){REWARD_ITEM, plan->pack_order[1]}, b, sizeof b);
+        rando_reward_name((rando_reward){REWARD_ITEM, plan->pack_order[2]}, c, sizeof c);
+        put(o, "Progressive packs    %s, %s, %s\n", a, b, c);
+    }
+    if (s->progressive_nanotech) {
+        put(o, "Progressive nanotech %s, %s\n", rando_special_name(plan->nanotech_order[0]),
+            rando_special_name(plan->nanotech_order[1]));
+    }
+    if (s->gold_pack > 1) put(o, "Gold bolts  %d to a reward\n", s->gold_pack);
     if (s->random_start) put(o, "Start planet %s\n", rando_planet_name(plan->start_level));
     if (plan->start_weapon.kind != REWARD_NONE) {
         char weapon[64];
         rando_reward_name(plan->start_weapon, weapon, sizeof weapon);
         put(o, "Start gear  %s: %s\n\n",
-            s->start_weapons == RANDO_START_WEAPONS_NON_BROKEN ? "non-broken" : "unrestricted",
+            s->start_weapons == RANDO_START_WEAPONS_NON_BROKEN    ? "non-broken"
+            : s->start_weapons == RANDO_START_WEAPONS_RANDOM_ITEM ? "random item"
+                                                                   : "unrestricted",
             weapon);
     } else {
         put(o, "Start gear  %s\n\n", s->keep_start ? "kept" : "shuffled");
@@ -670,8 +1021,11 @@ static void put_locations(out* o, const rando_plan* plan) {
             continue;
         }
 
-        // A new planet gets its own heading.
-        if (l->level != level) {
+        // A new planet gets its own heading; the skill points, last in the table, theirs.
+        if (l->kind == LOC_SKILL && level != -2) {
+            level = -2;
+            put(o, "\nSkill points\n");
+        } else if (l->kind != LOC_SKILL && l->level != level) {
             level = l->level;
             put(o, "\n%s\n", rando_planet_name(level));
         }

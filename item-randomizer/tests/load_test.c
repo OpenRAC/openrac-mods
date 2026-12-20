@@ -398,6 +398,8 @@ static void host_fail(openrac_mod* mod, const char* reason) {
 }
 
 static int s_start_in_new_game_plus;
+static int s_skill_points;              /* the "shuffle_skill_points" setting the host gives */
+static const char* s_progressive_packs; /* the "progressive_packs" setting, or null */
 
 static int setting_bool(openrac_mod* mod, const char* key) {
     (void)mod;
@@ -407,6 +409,7 @@ static int setting_bool(openrac_mod* mod, const char* key) {
         return s_start_in_new_game_plus;
     }
     if (strcmp(key, "shuffle_items") == 0) return 0;
+    if (strcmp(key, "shuffle_skill_points") == 0) return s_skill_points; /* off by default */
 
     if (strcmp(key, "vendor_hints") == 0) {
         return 1;
@@ -438,6 +441,10 @@ static const char* setting_string(openrac_mod* mod, const char* key) {
 
     if (strcmp(key, "starting_weapons") == 0) {
         return s_start_weapons ? s_start_weapons : s_keep_start ? "vanilla" : "shuffled";
+    }
+
+    if (strcmp(key, "progressive_packs") == 0 && s_progressive_packs) {
+        return s_progressive_packs;
     }
 
     return strcmp(key, "difficulty") == 0 ? "standard" : "";
@@ -934,7 +941,7 @@ int main(int argc, char** argv) {
     query(&info);
     /* The interface its manifest names (1.14), whatever the SDK it was built with. */
     CHECK(info.api_major == OPENRAC_MOD_API_MAJOR && info.api_minor == 14);
-    CHECK(strcmp(info.id, "item-randomizer") == 0 && strcmp(info.version, "2.7.2") == 0);
+    CHECK(strcmp(info.id, "item-randomizer") == 0 && strcmp(info.version, "2.8.0") == 0);
 
     s_memory = calloc(1, MEMORY_SIZE);
     CHECK(s_memory != NULL);
@@ -1894,6 +1901,74 @@ int main(int argc, char** argv) {
     }
     s_start_in_new_game_plus = 0;
     s_new_game_only = 0;
+
+    /* Panda291's options: a skill point had gives its reward at the next tick, and progressive
+     * packs give the packs in their order, one a place. A seed with two progressive packs on
+     * places the tick check finds (gold bolts, skill points). */
+    {
+        static char word[32];
+        static rando_plan pp;
+        rando_options po = {word, 1, 1, 1, 1, 1, 1, "standard"};
+        po.skill_points = 1;
+        po.progressive_packs = "progressive";
+        int ticked[2] = {-1, -1};
+        for (int n = 0; ticked[1] < 0; ++n) {
+            CHECK(n < 500);
+            snprintf(word, sizeof word, "panda-%d", n);
+            rando_settings ps;
+            CHECK(rando_settings_of(&po, NULL, 0, &ps) == SEED_FROM_WORD);
+            CHECK(rando_solve(&ps, &pp) == 0);
+            ticked[0] = ticked[1] = -1;
+            for (size_t i = 0; i < rando_location_count && ticked[1] < 0; ++i) {
+                const int kind = rando_locations[i].kind;
+                if ((kind == LOC_GOLD || kind == LOC_SKILL) && pp.reward[i].kind == REWARD_PROGRESSIVE
+                    && pp.reward[i].value == RANDO_PROGRESSIVE_PACKS) {
+                    ticked[ticked[0] < 0 ? 0 : 1] = (int)i;
+                }
+            }
+        }
+        s_seed = word;
+        s_skill_points = 1;
+        s_progressive_packs = "progressive";
+        s_hook_count = 0;
+        CHECK(load(&api, mod) == 0);
+        count = (openrac_rac1_GoldBolts_CountCollected)hook_named("GoldBolts_CountCollected");
+        const uint32_t skills = strcmp(D->version, "pal") == 0 ? 0x0013D510u : 0x0013D408u;
+        memset(s_memory + D->owned, 0, RANDO_ITEM_COUNT);
+        memset(s_memory + D->gold_bolts, 0, LEVEL_COUNT * 4);
+        memset(s_memory + skills, 0, RANDO_SKILL_POINT_COUNT);
+        s_memory[D->owned + ITEM_WRENCH] = 1;
+        set32(s_memory + D->level, LEVEL_NOVALIS);
+        s_frame(NULL); /* what is had now is seen */
+
+        // Each place sets its byte as the game does; the tick gives the next pack.
+        for (int k = 0; k < 2; ++k) {
+            const rando_location* l = &rando_locations[ticked[k]];
+            if (l->kind == LOC_GOLD) {
+                s_memory[D->gold_bolts + l->level * 4u + l->key] = 1;
+            } else {
+                s_memory[skills + l->key] = 1;
+            }
+            s_frame(NULL);
+            CHECK(s_memory[D->owned + pp.pack_order[k]] == 1);
+            CHECK(k == 1 || s_memory[D->owned + pp.pack_order[1]] == 0);
+        }
+        CHECK(pp.pack_order[0] == ITEM_HELI_PACK && pp.pack_order[1] == ITEM_THRUSTER_PACK);
+
+        // A skill point that holds a gold bolt counts in the gold bolts.
+        for (size_t i = 0; i < rando_location_count; ++i) {
+            const rando_location* l = &rando_locations[i];
+            if (l->kind != LOC_SKILL || pp.reward[i].kind != REWARD_GOLD_BOLT) continue;
+            const int32_t before = count();
+            s_memory[skills + l->key] = 1;
+            s_frame(NULL);
+            CHECK(count() == before + 1);
+            break;
+        }
+        s_skill_points = 0;
+        s_progressive_packs = NULL;
+        printf("options: progressive packs and skill points given in play\n");
+    }
 
     /* The remembered seed: a blank seed rolls one and keeps it. */
     s_seed = "";

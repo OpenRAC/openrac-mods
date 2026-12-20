@@ -30,6 +30,7 @@
 #include "discs.h"
 #include "hooks.h"
 #include "openrac/openrac_mod.h"
+#include "panda_world.hpp"
 #include "rando.h"
 #include "websocket.hpp"
 
@@ -648,13 +649,37 @@ bool frames_until(F cond) {
 }
 
 std::int64_t location_id(int kind, int level, int key) {
-    for (std::size_t i = 0; i < rando_location_count; ++i) {
+    for (std::size_t i = 0; i < AP_ROW_COUNT; ++i) {
         const rando_location& l = rando_locations[i];
         if (l.kind == kind && l.level == level && l.key == key) {
             return ap_location_id(&l);
         }
     }
     return -1;
+}
+
+// Panda291's world's locations are the mod's checks, every one but the starting Bomb Glove: the
+// table's rows, the NPCs', the gold weapons' and the skill points'.
+void check_panda_locations() {
+    std::set<std::int64_t> checks;
+    for (std::size_t i = 0; i < AP_ROW_COUNT; ++i) {
+        const rando_location& l = rando_locations[i];
+        const std::int64_t id = ap_location_id(&l);
+        if (ap_is_location(&l) || ap_id_is_npc(id)) checks.insert(id);
+    }
+    for (int base : k_ap_gold_bases) checks.insert(ap_gold_case_id(base));
+    for (const ap_skill_point& s : k_ap_skill_points) checks.insert(ap_skill_id(&s));
+    int mapped = 0;
+    for (const std::int64_t id : checks) {
+        const std::int64_t theirs = ap::panda::location_out(id);
+        if (theirs < 0) {
+            CHECK(id == location_id(LOC_START, LEVEL_VELDIN, ITEM_BOMB_GLOVE));
+            continue;
+        }
+        CHECK(ap::panda::location_in(theirs) == id);
+        ++mapped;
+    }
+    CHECK(mapped == 134);
 }
 
 }  // namespace
@@ -673,6 +698,7 @@ int main(int argc, char** argv) {
     for(int i=2;i<argc;++i) if(std::strcmp(argv[i],"items")==0) g_items_mode=true;
     g_gold_mode = argc > 4 && std::strcmp(argv[4], "gold") == 0;
     g_missing_gold_hook = argc > 5;
+    check_panda_locations();
 
 #ifdef _WIN32
     WSADATA wsa;

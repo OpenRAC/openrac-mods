@@ -2,7 +2,7 @@
   "format": 2,
   "id": "item-randomizer",
   "name": "Item randomizer",
-  "version": "2.7.2",
+  "version": "2.8.0",
   "author": "Keros",
   "description": "Shuffles what the game gives out (Ratchet & Clank, and Going Commando): the gadgets and weapons from NPCs and pickups, the vendor's weapons, the gold bolts and the infobots' coordinates (Going Commando: the platinum bolts, both vendors and the spaceship challenges, with the Archipelago world's logic), so each seed is a new route through the game. Every seed can be finished: what you need is only ever placed where you can get it without it. Share a seed's code and a friend plays the same game. Each seed writes a spoiler log to the mod's data folder. A save made with a seed belongs to that seed.",
   "license": "GPL-3.0-or-later",
@@ -85,6 +85,7 @@
     "rac1.moby.moby924.update",
     "rac1.moby.ultramech_scientist.update",
     "rac1.moby.moby1419.update",
+    "rac1.moby.collect_bolt",
     "rac1.moby.gold_bolt.update",
     "rac1.moby.warp_portal.update",
     "rac1.moby.moby1005.update",
@@ -159,7 +160,7 @@
           "name": "Expert"
         }
       ],
-      "description": "Standard: what you need is never behind a very expensive purchase, and each place is expected to be done with the weapons the game suggests there. Relaxed: what you need also comes early in the game, and never behind a purchase you have to save up for. Expert: what you need may be behind any purchase, even the most expensive, and you get by with any weapon. Going Commando: Relaxed keeps what you need out of every purchase; Standard out of the RYNO II's and the Zodiac's slots (APRac2's Exclude Very Expensive Items); Expert lets it be anywhere. Its needs are the Archipelago world's with no glitches (RAC2_LOGIC.md)."
+      "description": "Ratchet & Clank: every setting asks the same of each place (Panda291's rules); this decides only where what you need may be put. Standard: never in the costly purchases (the shady salesman, the Tesla Claw, the Ultra Nanotech, the gold-weapon cases, ...). Relaxed: not in those or the Premium Nanotech either, and early in the game's own route. Expert: anywhere; with Vendor logic on, Expert plays as Panda291's world does. Going Commando: Relaxed keeps what you need out of every purchase; Standard out of the RYNO II's and the Zodiac's slots (APRac2's Exclude Very Expensive Items); Expert lets it be anywhere. Its needs are the Archipelago world's with no glitches (RAC2_LOGIC.md)."
     },
     {
       "key": "start_in_new_game_plus",
@@ -185,6 +186,39 @@
       "type": "bool",
       "default": true,
       "description": "The gadgets NPCs and pickups give: the Swingshot, the Heli-Pack, the Magneboots, ... Going Commando: the Dynamo, the Swingshot, the Grindboots, Clank's packs, the Thermanator, the Glider, the Gravity Boots, ... Ratchet & Clank's Hoverboard, Bolt Grabber and Map-o-Matic are controlled by Shuffle items."
+    },
+    {
+      "key": "shuffle_packs",
+      "name": "Shuffle packs",
+      "type": "bool",
+      "default": true,
+      "multiplayer": "host",
+      "description": "Ratchet & Clank: with Shuffle gadgets on, the Heli-Pack, Thruster-Pack and Hydro-Pack are shuffled too. Off: they stay where the game has them.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "shuffle_helmets",
+      "name": "Shuffle helmets",
+      "type": "bool",
+      "default": true,
+      "multiplayer": "host",
+      "description": "Ratchet & Clank: with Shuffle gadgets on, the Sonic Summoner, Pilot's Helmet and O2 Mask are shuffled too. Off: they stay where the game has them.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "shuffle_boots",
+      "name": "Shuffle boots",
+      "type": "bool",
+      "default": true,
+      "multiplayer": "host",
+      "description": "Ratchet & Clank: with Shuffle gadgets on, the Grindboots and Magneboots are shuffled too. Off: they stay where the game has them.",
+      "games": [
+        "rac1"
+      ]
     },
     {
       "key": "shuffle_items",
@@ -230,7 +264,7 @@
       "name": "Mandatory items on gold bolts",
       "type": "bool",
       "default": true,
-      "description": "With Shuffle gold bolts: a gold bolt's place may hold something you need to go on (a gadget, coordinates), only where its requirements are met. A few hard-to-reach gold bolts stay free of them on Relaxed and Standard. Off: gold bolts never hold what you need to go on. Included in seed codes (G: prefix).",
+      "description": "With Shuffle gold bolts: a gold bolt's place may hold something you need to go on (a gadget, coordinates), only where its requirements are met. Off: gold bolts never hold what you need to go on. Included in seed codes (G: prefix).",
       "games": [
         "rac1"
       ]
@@ -241,6 +275,17 @@
       "type": "bool",
       "default": true,
       "description": "Ratchet & Clank: coordinates from pickups and NPCs join the pool. Existing seed codes keep their original settings.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "shuffle_skill_points",
+      "name": "Shuffle skill points",
+      "type": "bool",
+      "default": false,
+      "multiplayer": "host",
+      "description": "Ratchet & Clank: the 30 skill points give rewards too, and 30 more gold bolts join the shuffle. Each skill point asks for what its challenge takes, and may hold what the way on needs. The game still awards the skill point itself.",
       "games": [
         "rac1"
       ]
@@ -277,9 +322,13 @@
         {
           "value": "unrestricted",
           "name": "Unrestricted"
+        },
+        {
+          "value": "random_item",
+          "name": "Random Item"
         }
       ],
-      "description": "Vanilla: start with the Bomb Glove, as the game does. Shuffled: shuffle the starting location, with no guaranteed weapon. Non-Broken: start with one random normal or gold weapon besides the R.Y.N.O. Unrestricted: start with any one normal or gold weapon. With Non-Broken and Unrestricted, the place that gives that weapon in the game gives the Bomb Glove instead, and gold weapons can be drawn even when gold cases are not shuffled. Seed codes carry the choice (N: or U: prefix).",
+      "description": "Vanilla: start with the Bomb Glove, as the game does. Shuffled: shuffle the starting location, with no guaranteed weapon. Non-Broken: start with one random normal or gold weapon besides the R.Y.N.O. Unrestricted: start with any one normal or gold weapon. With Non-Broken and Unrestricted, the place that gives that weapon in the game gives the Bomb Glove instead, and gold weapons can be drawn even when gold cases are not shuffled. Random Item: start with any one weapon but the Drone Device, any gold weapon, or, with gadgets shuffled, the Swingshot, Trespasser, Hydrodisplacer, Metal Detector, PDA or Hologuise. Seed codes carry the choice (N: or U: prefix, Random Item in the X: prefix).",
       "games": [
         "rac1"
       ]
@@ -290,6 +339,166 @@
       "type": "bool",
       "default": false,
       "description": "Ratchet & Clank: shuffle the ten gold upgrades and their case rewards. Opens the Novalis shop without New Game+. Purchases keep bolt and Gold Bolt costs, without requiring the original base weapon. Requires OpenRAC mod-save support (interface 1.16).",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "vendor_logic",
+      "name": "Vendor logic",
+      "type": "choice",
+      "default": "no_bolt_logic",
+      "multiplayer": "host",
+      "choices": [
+        {
+          "value": "no_bolt_logic",
+          "name": "No Bolt Logic"
+        },
+        {
+          "value": "all_bolts",
+          "name": "All Bolts"
+        },
+        {
+          "value": "only_metal_detector",
+          "name": "Only Metal Detector"
+        }
+      ],
+      "description": "Ratchet & Clank: how the logic judges a purchase of 7,500 bolts or more (Panda291's Archipelago world's). No Bolt Logic: reaching the vendor is enough. All Bolts: the Metal Detector with somewhere to dig is enough, else the planets open must add up to well over the price. Only Metal Detector: the Metal Detector, and somewhere to dig with it.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "progressive_weapons",
+      "name": "Progressive weapons",
+      "type": "choice",
+      "default": "normal",
+      "multiplayer": "host",
+      "choices": [
+        {
+          "value": "vanilla",
+          "name": "Vanilla"
+        },
+        {
+          "value": "normal",
+          "name": "Normal"
+        },
+        {
+          "value": "progressive",
+          "name": "Progressive"
+        }
+      ],
+      "description": "Ratchet & Clank: how a weapon and its gold version are given, with the gold-weapon cases shuffled. Vanilla: a gold weapon is only its upgrade, until you have its weapon. Normal: a gold weapon also gives its weapon. Progressive: one progressive reward per weapon, twice: first the weapon, then its gold version.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "progressive_packs",
+      "name": "Progressive packs",
+      "type": "choice",
+      "default": "vanilla",
+      "multiplayer": "host",
+      "choices": [
+        {
+          "value": "vanilla",
+          "name": "Vanilla"
+        },
+        {
+          "value": "progressive",
+          "name": "Progressive"
+        },
+        {
+          "value": "progressive_reversed",
+          "name": "Progressive (reversed)"
+        },
+        {
+          "value": "progressive_random",
+          "name": "Progressive (random order)"
+        }
+      ],
+      "description": "Ratchet & Clank: three Progressive Packs instead of the Heli-Pack, Thruster-Pack and Hydro-Pack, given in that order, the reverse, or an order the seed draws. Needs the packs shuffled.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "progressive_nanotech",
+      "name": "Progressive nanotech",
+      "type": "choice",
+      "default": "vanilla",
+      "multiplayer": "host",
+      "choices": [
+        {
+          "value": "vanilla",
+          "name": "Vanilla"
+        },
+        {
+          "value": "progressive",
+          "name": "Progressive"
+        },
+        {
+          "value": "progressive_reversed",
+          "name": "Progressive (reversed)"
+        },
+        {
+          "value": "progressive_random",
+          "name": "Progressive (random order)"
+        }
+      ],
+      "description": "Ratchet & Clank: two Progressive Nanotech instead of the Premium and Ultra Nanotech, given in that order, the reverse, or an order the seed draws. Needs Shuffle items.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "pack_size_gold_bolts",
+      "name": "Gold bolt pack size",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 40,
+      "multiplayer": "host",
+      "description": "Ratchet & Clank: how many gold bolts each gold bolt reward gives, with gold bolts shuffled. Larger packs mean fewer gold bolt rewards (enough for the gold-weapon cases and some more); their other places give bolt packs.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "pack_size_bolts",
+      "name": "Bolt pack size",
+      "type": "int",
+      "default": 15000,
+      "min": 0,
+      "max": 100000,
+      "multiplayer": "own",
+      "description": "Ratchet & Clank: how many bolts a bolt pack gives (bolt packs come with a gold bolt pack size above 1).",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "bolt_multiplier",
+      "name": "Bolt multiplier",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 20,
+      "multiplayer": "own",
+      "description": "Ratchet & Clank: how many times every bolt you pick up counts, outside New Game+ too. 1: as the game has it.",
+      "games": [
+        "rac1"
+      ]
+    },
+    {
+      "key": "metal_bolt_multiplier",
+      "name": "Metal Detector bolt multiplier",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 100,
+      "multiplayer": "own",
+      "description": "Ratchet & Clank: how many times the bolts the Metal Detector digs up count. 1: as the game has it.",
       "games": [
         "rac1"
       ]

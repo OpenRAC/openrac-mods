@@ -6,7 +6,7 @@ static int start_ship_vendor(int level) {
 }
 static int start_route(const rando_location* l) {
     return l->kind != LOC_VENDOR && l->kind != LOC_START && l->kind != LOC_GOLD
-        && l->kind != LOC_GOLD_CASE && !(l->flags & (LOCF_GOAL | LOCF_COSTLY))
+        && l->kind != LOC_GOLD_CASE && l->kind != LOC_SKILL && !(l->flags & (LOCF_GOAL | LOCF_COSTLY))
         && l->level > LEVEL_VELDIN && l->level < LEVEL_VELDIN2;
 }
 /* Does this planet have a route with exactly these available items? */

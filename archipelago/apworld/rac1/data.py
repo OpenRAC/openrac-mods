@@ -78,7 +78,7 @@ ITEMS = (
 # Every row of the table. A row with an id is a location; one without (an NPC's coordinates,
 # the Persuader, Drek) is an event. hard: the items the place cannot be done without; soft:
 # the items the game's own route has there. costly: bought for more bolts than a player has
-# early on. no_progression: a gold bolt that holds progression only on expert.
+# early on.
 LOCATIONS = (
     LocationData(
         "Veldin: the starting Bomb Glove",
@@ -423,9 +423,9 @@ LOCATIONS = (
         planet="Kerwan",
         pool="shuffle_gold_bolts",
         vanilla="Gold Bolt",
-        hard=("Heli-Pack",),
+        hard=(),
         soft=(),
-        any=(),
+        any=("Heli-Pack", "Thruster-Pack"),
         any2=(),
         planets=(),
         costly=False,

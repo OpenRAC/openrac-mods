@@ -74,7 +74,7 @@ static void combined_game_codes(void) {
         s.rac2 = (uint8_t)options;
         code.guard = 0xA5;
         rando_encode(&s, code.text);
-        CHECK(code.guard == 0xA5 && strlen(code.text) == RANDO_CODE_SIZE - 1);
+        CHECK(code.guard == 0xA5 && strlen(code.text) == RANDO_CODE_SIZE - 1 - 6); /* no X: */
         CHECK(strncmp(code.text + 4, "R:N:G:", 6) == 0);
         CHECK(rando_decode(code.text, &back) && same(&s, &back));
         CHECK(back.random_start == 1 && back.rac2_code == 1 && back.rac2 == options);

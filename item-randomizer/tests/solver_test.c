@@ -38,6 +38,7 @@ static uint64_t plan_hash(const rando_plan* p) {
 
     for (size_t i = 0; i < rando_location_count; ++i) {
         if(rando_locations[i].kind==LOC_GOLD_CASE && !p->shuffled[i])continue;
+        if (rando_locations[i].kind == LOC_SKILL && !p->shuffled[i]) continue; /* rows since */
         if (p->settings.legacy_items && rando_locations[i].kind==LOC_SPECIAL && rando_locations[i].key!=5) continue;
         h = (h ^ (uint64_t)(p->reward[i].kind * 256u + p->reward[i].value)) * 0x100000001B3ull;
     }
@@ -98,7 +99,7 @@ static void check_tables(void) {
             if (!strcmp(a->name, "Hoven: gold bolt 2")) CHECK(rando_requirement(d, i) & BIT(ITEM_HYDRODISPLACER));
         }
         goals += (a->flags & LOCF_GOAL) != 0;
-        CHECK((a->kind == LOC_FIXED) == (a->pool == 0));
+        CHECK((a->kind == LOC_FIXED || a->kind == LOC_SKILL) == (a->pool == 0));
 
         if (a->kind == LOC_GIVE || a->kind == LOC_VENDOR || a->kind == LOC_START) {
             CHECK(
@@ -156,6 +157,7 @@ static void check_tables(void) {
         rando_plan p;
         memset(&p, 0, sizeof p);
         p.settings.difficulty = (uint8_t)d;
+        p.settings.skill_points = 1; /* the skill points are places too, each reached */
 
         for (size_t i = 0; i < rando_location_count; ++i) {
             p.reward[i] = rando_locations[i].vanilla;
@@ -194,7 +196,7 @@ static void check_plan(const rando_settings* s, const rando_plan* p) {
         CHECK(p->shuffled[i] == rando_location_shuffled(s, l));
 
         if (!p->shuffled[i]) {
-            CHECK((l->kind==LOC_GOLD_CASE && p->reward[i].kind==REWARD_NONE)
+            CHECK(((l->kind==LOC_GOLD_CASE || l->kind==LOC_SKILL) && p->reward[i].kind==REWARD_NONE)
                 || (p->reward[i].kind == l->vanilla.kind && p->reward[i].value == l->vanilla.value));
             continue;
         }
@@ -571,15 +573,13 @@ static void check_gold_bolt_progression(void) {
                   | BIT(ITEM_MAGNEBOOTS) | BIT(ITEM_HOLOGUISE)));
         if (!strcmp(l->name, "Hoven: gold bolt 2"))
             CHECK(l->hard == BIT(ITEM_HYDRODISPLACER) && l->soft == 0);
-        /* Panda291's world marks no gold bolt: with the setting on, each may hold progression. */
-        CHECK(!(l->flags & LOCF_NO_PROGRESSION));
     }
     for (size_t i = 0; i < rando_location_count; ++i)
         if (!strcmp(rando_locations[i].name, "Drek's Fleet: the CodeBot"))
             CHECK((rando_requirement(DIFFICULTY_STANDARD, i) & BIT(ITEM_HOLOGUISE)) == 0);
     for (int d = DIFFICULTY_RELAXED; d <= DIFFICULTY_EXPERT; ++d) {
         for (int on = 0; on <= 1; ++on) {
-            int on_bolts = 0, on_marked = 0;
+            int on_bolts = 0;
             for (uint64_t seed = 1; seed <= 120; ++seed) {
                 rando_settings s = {seed * 0x9E3779B1ull & RANDO_SEED_MASK,
                     (uint8_t)(POOL_ALL | POOL_ITEMS | POOL_NPC_INFOBOTS), 1, (uint8_t)d};
@@ -595,16 +595,13 @@ static void check_gold_bolt_progression(void) {
                             || r.value == SPECIAL_ZOOMERATOR));
                     if (l->kind != LOC_GOLD || !prog) continue;
                     ++on_bolts;
-                    on_marked += (l->flags & LOCF_NO_PROGRESSION) != 0;
                 }
                 const size_t size = rando_spoiler(&p, "1", text, sizeof text);
                 CHECK(size > 0 && size < sizeof text);
                 CHECK((strstr(text, "Gold bolts  may hold") != NULL) == on);
             }
-            printf("gold bolt progression difficulty %d on %d: %d on gold bolts, %d on marked ones\n",
-                   d, on, on_bolts, on_marked);
+            printf("gold bolt progression difficulty %d on %d: %d on gold bolts\n", d, on, on_bolts);
             CHECK(on ? on_bolts > 0 : on_bolts == 0);
-            if (d != DIFFICULTY_EXPERT || !on) CHECK(on_marked == 0);
         }
     }
     /* With the gold bolts not shuffled the setting is dropped (no G: code for it). */

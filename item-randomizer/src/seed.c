@@ -21,7 +21,11 @@
  *
  * Random-start codes wrap this unchanged payload in an R: prefix, and random starting weapons in
  * N: (Non-Broken) or U: (Unrestricted) after it; their payload has the starting gear's bit set.
- * Gold bolts that may hold progression add G: last.
+ * Gold bolts that may hold progression add G: after them, and Panda291's RAC1 options X: last, four
+ * characters (20 bits, from the lowest: 3 the gadget rows kept, 1 the skill points, 2 the vendor
+ * logic, 2 the progressive weapons, 2 the progressive packs, 2 the progressive nanotech, 6 the gold
+ * bolt pack, 1 Random Item as the starting weapon, 1 unused and 0). A code whose options are all
+ * as before them has no X:, so it reads and places as it did.
  * Normal codes retain their original encoding and placement stream.
  *
  * So a code says the whole game: two players with the same code get the same placement, whatever
@@ -62,6 +66,18 @@
 /* 64-bit FNV-1a's offset basis and prime (documented: the FNV hash's published parameters). */
 #define FNV64_OFFSET 0xCBF29CE484222325ull
 #define FNV64_PRIME 0x100000001B3ull
+
+/* The X: prefix's fields, counted from its lowest bit. */
+#define EXT_CHARS 4
+#define EXT_KEEP_SHIFT 0
+#define EXT_SKILL_SHIFT 3
+#define EXT_VENDOR_SHIFT 4
+#define EXT_WEAPONS_SHIFT 6
+#define EXT_PACKS_SHIFT 8
+#define EXT_NANOTECH_SHIFT 10
+#define EXT_GOLD_PACK_SHIFT 12
+#define EXT_RANDOM_ITEM_SHIFT 18
+#define EXT_UNUSED_SHIFT 19
 
 /* The longest "seed" word read; a longer one is cut here. */
 #define WORD_MAX 64
@@ -128,10 +144,55 @@ static uint64_t rac2_salt(int rac2_code, int rac2) {
     return rac2_code ? (uint64_t)(0x100 | rac2) << 54 : 0;
 }
 
+/* Panda291's RAC1 options as the X: prefix's 20 bits; 0 when all are as a code before them meant. */
+static uint32_t ext_of(const rando_settings* s) {
+    if (s->rac2_code) return 0;
+    const int random_item = s->keep_start && s->start_weapons == RANDO_START_WEAPONS_RANDOM_ITEM;
+    return ((uint32_t)(s->keep_gadgets & 7u) << EXT_KEEP_SHIFT)
+           | ((uint32_t)(s->skill_points != 0) << EXT_SKILL_SHIFT)
+           | ((uint32_t)(s->vendor_logic & 3u) << EXT_VENDOR_SHIFT)
+           | ((uint32_t)(s->progressive_weapons & 3u) << EXT_WEAPONS_SHIFT)
+           | ((uint32_t)(s->progressive_packs & 3u) << EXT_PACKS_SHIFT)
+           | ((uint32_t)(s->progressive_nanotech & 3u) << EXT_NANOTECH_SHIFT)
+           | ((uint32_t)(s->gold_pack > 1 ? s->gold_pack & 63u : 0u) << EXT_GOLD_PACK_SHIFT)
+           | ((uint32_t)random_item << EXT_RANDOM_ITEM_SHIFT);
+}
+
+/* The X: prefix in the checksum, so a mistyped one is no code; nothing for a code without one. */
+static uint64_t ext_salt(uint32_t ext) {
+    return ext ? (uint64_t)(0x100000u | ext) << 31 : 0;
+}
+
+void rando_settings_normalize(rando_settings* s) {
+    if (s->rac2_code) {
+        s->keep_gadgets = s->skill_points = s->vendor_logic = 0;
+        s->progressive_weapons = s->progressive_packs = s->progressive_nanotech = s->gold_pack = 0;
+        return;
+    }
+    s->keep_gadgets &= RANDO_KEEP_PACKS | RANDO_KEEP_HELMETS | RANDO_KEEP_BOOTS;
+    s->skill_points = s->skill_points != 0;
+    if (s->vendor_logic > RANDO_VENDOR_LOGIC_METAL_DETECTOR) s->vendor_logic = RANDO_VENDOR_LOGIC_NONE;
+    if (s->progressive_weapons > RANDO_PROGRESSIVE_WEAPONS_PROGRESSIVE
+        || (s->progressive_weapons == RANDO_PROGRESSIVE_WEAPONS_PROGRESSIVE
+            && !(s->pools & POOL_GOLD_WEAPONS))) {
+        // A weapon's second copy is its gold case's: with the cases not shuffled there is none.
+        s->progressive_weapons = RANDO_PROGRESSIVE_WEAPONS_NORMAL;
+    }
+    if (s->progressive_packs > RANDO_PROGRESSIVE_ORDER_RANDOM) s->progressive_packs = 0;
+    if (s->progressive_nanotech > RANDO_PROGRESSIVE_ORDER_RANDOM) s->progressive_nanotech = 0;
+    if (s->gold_pack > RANDO_GOLD_PACK_MAX) s->gold_pack = RANDO_GOLD_PACK_MAX;
+    if (s->gold_pack <= 1 || !(s->pools & POOL_GOLD)) s->gold_pack = 0;
+    if (!s->keep_start || s->start_weapons > RANDO_START_WEAPONS_RANDOM_ITEM) {
+        s->start_weapons = RANDO_START_WEAPONS_NONE;
+    }
+}
+
 /* Writes the settings' code, "XXXX-XXXX-XXXX", into out. */
 void rando_encode(const rando_settings* s, char out[RANDO_CODE_SIZE]) {
     const uint64_t payload = payload_of(s);
-    const uint64_t bits = (payload << CODE_CHECKSUM_BITS) | checksum(payload ^ rac2_salt(s->rac2_code, s->rac2));
+    const uint32_t ext = ext_of(s);
+    const uint64_t bits = (payload << CODE_CHECKSUM_BITS)
+                          | checksum(payload ^ rac2_salt(s->rac2_code, s->rac2) ^ ext_salt(ext));
     int o = 0;
     // Going Commando's seeds: "C", its settings in two characters, ":".
     if (s->rac2_code) {
@@ -147,6 +208,13 @@ void rando_encode(const rando_settings* s, char out[RANDO_CODE_SIZE]) {
         out[o++] = 'U'; out[o++] = ':';
     }
     if (s->gold_progression) { out[o++] = 'G'; out[o++] = ':'; }
+    if (ext) {
+        out[o++] = 'X';
+        for (int i = EXT_CHARS - 1; i >= 0; --i) {
+            out[o++] = k_alphabet[(ext >> (CODE_CHAR_BITS * i)) & CODE_CHAR_MASK];
+        }
+        out[o++] = ':';
+    }
 
     // One base 32 character at a time, from the top of the code.
     for (int i = 0; i < CODE_CHARS; ++i) {
@@ -215,6 +283,26 @@ int rando_decode(const char* text, rando_settings* s) {
     if ((text[0] == 'G' || text[0] == 'g') && text[1] == ':') {
         gold_progression = 1; text += 2;
     }
+    uint32_t ext = 0;
+    if ((text[0] == 'X' || text[0] == 'x') && text[1] && text[2] && text[3] && text[4]
+        && text[5] == ':') {
+        for (int i = 1; i <= EXT_CHARS; ++i) {
+            const int d = digit(text[i]);
+            if (d < 0) {
+                return 0;
+            }
+            ext = (ext << CODE_CHAR_BITS) | (uint32_t)d;
+        }
+        // An X: with nothing in it, or with a field no option has, is not one this mod wrote.
+        if (ext == 0 || rac2_code || (ext >> EXT_UNUSED_SHIFT) != 0
+            || ((ext >> EXT_VENDOR_SHIFT) & 3u) > RANDO_VENDOR_LOGIC_METAL_DETECTOR
+            || ((ext >> EXT_WEAPONS_SHIFT) & 3u) > RANDO_PROGRESSIVE_WEAPONS_PROGRESSIVE
+            || ((ext >> EXT_GOLD_PACK_SHIFT) & 63u) == 1
+            || ((ext >> EXT_GOLD_PACK_SHIFT) & 63u) > RANDO_GOLD_PACK_MAX) {
+            return 0;
+        }
+        text += 6;
+    }
     int n = 0;
 
     // Each character of the text, read as a base 32 digit.
@@ -243,7 +331,8 @@ int rando_decode(const char* text, rando_settings* s) {
     const uint64_t payload = bits >> CODE_CHECKSUM_BITS;
 
     // A wrong checksum is a mistyped character; a wrong format is a code of a later mod.
-    if ((uint8_t)(bits & CODE_CHECKSUM_MASK) != checksum(payload ^ rac2_salt(rac2_code, rac2))
+    if ((uint8_t)(bits & CODE_CHECKSUM_MASK)
+            != checksum(payload ^ rac2_salt(rac2_code, rac2) ^ ext_salt(ext))
         || (payload >> CODE_FORMAT_SHIFT) < RANDO_CODE_FORMAT
         || (payload >> CODE_FORMAT_SHIFT) > CODE_FORMAT_LAST) {
         return 0;
@@ -268,6 +357,19 @@ int rando_decode(const char* text, rando_settings* s) {
         return 0;
     }
 
+    // Random Item is a starting weapon too: given at a kept start, and alone.
+    const int random_item = (int)((ext >> EXT_RANDOM_ITEM_SHIFT) & 1u);
+    if (random_item && (!keep_start || start_weapons != RANDO_START_WEAPONS_NONE)) {
+        return 0;
+    }
+    if (random_item) {
+        start_weapons = RANDO_START_WEAPONS_RANDOM_ITEM;
+    }
+
+    // Read into a copy: *s changes only for a code.
+    rando_settings read = *s;
+    rando_settings* const dst = s;
+    s = &read;
     s->rac2_code = (uint8_t)rac2_code;
     s->rac2 = (uint8_t)rac2;
     s->random_start = (uint8_t)random_start;
@@ -286,6 +388,21 @@ int rando_decode(const char* text, rando_settings* s) {
                               | ((extra & 4u) ? POOL_GOLD_WEAPONS : 0));
     }
     s->seed = payload & RANDO_SEED_MASK;
+    s->keep_gadgets = (uint8_t)((ext >> EXT_KEEP_SHIFT) & 7u);
+    s->skill_points = (uint8_t)((ext >> EXT_SKILL_SHIFT) & 1u);
+    s->vendor_logic = (uint8_t)((ext >> EXT_VENDOR_SHIFT) & 3u);
+    s->progressive_weapons = (uint8_t)((ext >> EXT_WEAPONS_SHIFT) & 3u);
+    s->progressive_packs = (uint8_t)((ext >> EXT_PACKS_SHIFT) & 3u);
+    s->progressive_nanotech = (uint8_t)((ext >> EXT_NANOTECH_SHIFT) & 3u);
+    s->gold_pack = (uint8_t)((ext >> EXT_GOLD_PACK_SHIFT) & 63u);
+    // A field the settings could not have (a gold bolt pack without the gold bolts shuffled,
+    // progressive weapons without the gold cases): not a code this mod wrote.
+    rando_settings normal = *s;
+    rando_settings_normalize(&normal);
+    if (memcmp(&normal, s, sizeof normal) != 0) {
+        return 0;
+    }
+    *dst = read;
     return 1;
 }
 

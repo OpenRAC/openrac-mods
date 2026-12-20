@@ -31,6 +31,17 @@ typedef struct rando_options {
      * leaves keep_start as it is */
     const char* starting_weapons;
     int gold_progression; /* "gold_bolt_progression": gold bolts may hold what the way on needs */
+    /* Panda291's RAC1 options; 0 or null in each is what the item randomizer did before them. */
+    int keep_packs;   /* not "shuffle_packs" */
+    int keep_helmets; /* not "shuffle_helmets" */
+    int keep_boots;   /* not "shuffle_boots" */
+    int skill_points; /* "shuffle_skill_points" */
+    const char* vendor_logic;        /* "vendor_logic": no_bolt_logic, all_bolts, only_metal_detector */
+    const char* progressive_weapons; /* "progressive_weapons": normal, vanilla, progressive */
+    const char* progressive_packs;   /* "progressive_packs": vanilla, progressive,
+                                      * progressive_reversed, progressive_random */
+    const char* progressive_nanotech; /* "progressive_nanotech": as progressive_packs */
+    int gold_pack;    /* "pack_size_gold_bolts": 1..40 */
 } rando_options;
 
 /* Where the seed came from. */

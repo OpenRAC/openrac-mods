@@ -10,7 +10,7 @@ set(item_randomizer_core src/logic.c src/seed.c src/solver.c src/config.c src/pa
                          src/rac2/logic2.c src/rac2/solver2.c)
 
 # The mod's library and the manifest it is packaged with.
-openrac_add_mod(item_randomizer MANIFEST openrac-mod.json SOURCES src/mod.c src/item_randomizer.c src/rac2/rac2.c
+openrac_add_mod(item_randomizer MANIFEST openrac-mod.json SOURCES src/mod.c src/item_randomizer.c src/rac2/rac2.c src/reward_visuals.cpp
                 src/reward_models/reward_store.c
                 ${item_randomizer_core})
 target_compile_definitions(item_randomizer PRIVATE ITEM_RANDOMIZER_EXTENDED_POOLS=1)
@@ -43,7 +43,7 @@ if(BUILD_TESTING)
   target_compile_definitions(item_randomizer_core PRIVATE ITEM_RANDOMIZER_EXTENDED_POOLS=1)
 
   # One test program each for the seed code, the solver and the settings, over the core.
-  foreach(test seed solver settings table paths)
+  foreach(test seed solver settings table paths options)
     add_executable(item_randomizer_${test}_test tests/${test}_test.c)
     set_target_properties(item_randomizer_${test}_test PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
     target_link_libraries(item_randomizer_${test}_test PRIVATE item_randomizer_core)
@@ -53,6 +53,8 @@ if(BUILD_TESTING)
   add_test(NAME item_randomizer_seed COMMAND item_randomizer_seed_test)
   add_test(NAME item_randomizer_paths COMMAND item_randomizer_paths_test WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
   add_test(NAME item_randomizer_solver COMMAND item_randomizer_solver_test)
+  # Panda291's RAC1 options: their codes, and seeds of each checked beatable and as they say.
+  add_test(NAME item_randomizer_options COMMAND item_randomizer_options_test 20 1)
   add_test(NAME item_randomizer_settings COMMAND item_randomizer_settings_test ${CMAKE_CURRENT_SOURCE_DIR}/openrac-mod.json)
   add_test(NAME item_randomizer_table COMMAND item_randomizer_table_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/discs.tsv)
 
@@ -338,4 +340,11 @@ if(BUILD_TESTING)
   if(Python3_Interpreter_FOUND)
     add_test(NAME item_randomizer_reward_generator COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/reward_asset_generator_test.py")
   endif()
+endif()
+
+if(BUILD_TESTING)
+  add_executable(item_randomizer_reward_visuals_test tests/reward_visuals_test.cpp src/reward_visuals.cpp)
+  target_include_directories(item_randomizer_reward_visuals_test PRIVATE src)
+  target_link_libraries(item_randomizer_reward_visuals_test PRIVATE OpenRAC::mod)
+  add_test(NAME item_randomizer_reward_visuals COMMAND item_randomizer_reward_visuals_test)
 endif()

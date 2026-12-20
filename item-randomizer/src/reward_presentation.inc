@@ -1,3 +1,4 @@
+#include "reward_visuals.h"
 #include "gold_case_prompt.h"
 #include "special_item_visual.h"
 #include "infobot_collection.h"
@@ -41,10 +42,22 @@ static int presentation_reward(int64_t row, int64_t* id, int* same, char* label,
         return 0;
     }
     rando_reward r = s_plan.reward[row];
+    // A progressive reward is named as itself and looks like what it gives next.
+    if (r.kind == REWARD_PROGRESSIVE) {
+        rando_reward_name(r, label, size);
+        r = progressive_next(r);
+        *id = ((int64_t)r.kind << 8) | r.value;
+        *same = 1;
+        return 1;
+    }
     *id = ((int64_t)r.kind << 8) | r.value;
     *same = 1;
-    if (r.kind == REWARD_GOLD_BOLT) {
+    if (r.kind == REWARD_GOLD_BOLT && rando_gold_count(r) > 1) {
+        snprintf(label, size, "%d Gold Bolts", rando_gold_count(r));
+    } else if (r.kind == REWARD_GOLD_BOLT) {
         snprintf(label, size, "Gold Bolt");
+    } else if (r.kind == REWARD_BOLTS) {
+        snprintf(label, size, "Bolt Pack");
     } else if (r.kind == REWARD_PLANET) {
         snprintf(label, size, "%s Coordinates", rando_planet_name(r.value));
     } else {
@@ -64,6 +77,7 @@ static uint32_t s_dialog_load;
 static int64_t s_dialog_location = -1;
 static uint32_t s_case_dialog_request;
 static int s_draw_vendor_icons;
+static int s_gold_bolt_icon;
 static int s_draw_vendor_details;
 static int s_in_dialog_try;
 static int s_presentation_text; /* this file owns rac1.npc.try_dialog and rac1.text.msg_string */
@@ -115,9 +129,19 @@ static int reward_class(int64_t location, char* label, size_t size, int* icon, i
         return -1;
     }
     if (same) {
-        const int special = special_item_visual(label, icon, frame);
+        // A progressive nanotech's label is its own: the look is the nanotech it gives next.
+        const rando_reward shown = display_reward_of(id);
+        const int special = special_item_visual(
+            shown.kind == REWARD_SPECIAL ? rando_special_name(shown.value) : label, icon, frame
+        );
         if (special >= 0) {
             return special;
+        }
+        if (shown.kind == REWARD_BOLTS) {
+            /* Private crate display; the vendor keeps the ordinary bolt icon. */
+            *icon = 0x754F;
+            *frame = 0;
+            return rando_visual_pack();
         }
     }
     const rando_reward reward = display_reward_of(id);
@@ -304,7 +328,8 @@ static void add_visual(uint32_t moby, int64_t location, float height) {
     }
     char label[192];
     int icon, frame;
-    const int cls = reward_class(location, label, sizeof label, &icon, &frame);
+    int cls = reward_class(location, label, sizeof label, &icon, &frame);
+    if (height == 0) { cls = rando_visual_vendor(cls); }
     if (cls < 0) {
         return; /* scouts not received: preserve the original display */
     }
@@ -662,6 +687,7 @@ static void draw_details_presentation(void) {
 }
 
 static int32_t icon_frame_presentation(int32_t icon, int32_t frame) {
+    s_gold_bolt_icon = 0;
     if (s_draw_vendor_icons && frame == 0) {
         for (int item = 0; item < RANDO_ITEM_COUNT; ++item) {
             uint16_t original;
@@ -674,8 +700,9 @@ static int32_t icon_frame_presentation(int32_t icon, int32_t frame) {
             }
             char label[192];
             int target, target_frame;
-            if (reward_class(location, label, sizeof label, &target, &target_frame) >= 0
-                && target) {
+            const int model = reward_class(location, label, sizeof label, &target, &target_frame);
+            if (model >= 0 && target) {
+                s_gold_bolt_icon = model == 0x46E;
                 return s_icon_frame(target, target_frame);
             }
         }
@@ -689,13 +716,13 @@ static void draw_sprite_presentation(
     const uint32_t address = strcmp(s_disc->version, "pal") == 0 ? 0x161000u : 0x160F00u;
     uint8_t* cursor = byte_at(address);
     const uint32_t before = (uint32_t)get32(cursor);
-    const int gold = s_draw_vendor_icons && tex == s_icon_frame(0x754F, 0);
+    const int gold = s_draw_vendor_icons && s_gold_bolt_icon && tex == s_icon_frame(0x754F, 0);
     const uint32_t previous = gold ? s_visual_api->sprite_tint(s_mod, 0x20647Fu) : UINT32_MAX;
     s_draw_sprite(tex, x, y, w, h, alpha);
     if (gold) {
         s_visual_api->sprite_tint(s_mod, previous);
     }
-    if (s_draw_vendor_icons && before && (uint32_t)get32(cursor) == before + 0x60u
+    if (gold && before && (uint32_t)get32(cursor) == before + 0x60u
         && tex == s_icon_frame(0x754F, 0)) {
         /* Gold Bolt icon uses the retail bolt sprite, tinted gold rather than grey. */
         put_i32(before + 0x30u, (alpha << 24) | 0x20647F);
@@ -723,6 +750,10 @@ static int32_t try_dialog_presentation(uint32_t moby, uint32_t request) {
 static uint32_t message_presentation(int32_t id) {
     /* Orxon offers use help messages outside the NPC dialog request path. */
     if (current_level() == LEVEL_ORXON && npc_nanotech_special(id) >= 0) {
+        return npc_reward_message(id);
+    }
+    /* The line after an NPC gave its reward names what it gave (NPC reward text). */
+    if (npc_given_source(s_disc->version, current_level(), id)) {
         return npc_reward_message(id);
     }
     /* One owner per prompt: an NPC interaction the NPC reward text knows is named there (its
@@ -866,6 +897,7 @@ static int presentation_hooks(void) {
     s_presentation_text = 0;
     s_reward_models = s_api->setting_bool(s_mod, "reward_models");
     s_reward_text = s_api->setting_bool(s_mod, "reward_text");
+    if (s_reward_models) { rando_visual_init(s_api, s_mod); }
     s_visual_api = reward_visual_host(s_api);
     if (!s_visual_api || !s_visual_api->moby_visuals || !s_visual_api->guest_text
         || !s_visual_api->sprite_tint) {

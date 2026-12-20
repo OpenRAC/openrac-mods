@@ -12,14 +12,20 @@ party shares its items. With it on, the Multiplayer pages say so: turn it off to
 
 ## Playing
 
-1. Whoever makes the room installs `rac1.apworld` from this repository's release (double-click
-   it, or put it in Archipelago's `custom_worlds` folder; the Linux AppImage reads
+1. Whoever makes the room installs `rac1.apworld` from
+   [Panda291's releases](https://github.com/Panda291/Archipelago/releases) (double-click it, or put
+   it in Archipelago's `custom_worlds` folder; the Linux AppImage reads
    `~/.local/share/Archipelago/worlds`), and generates with your player YAML
-   (game `Ratchet & Clank`).
+   (game `Ratchet and Clank`).
 2. Install the mod from the launcher's **Mods** tab (**Add from a link**:
    `https://github.com/OpenRAC/openrac-mods`), switch it on and fill in its settings.
 3. Start a **new game**. A line at the top of the screen says when the mod is connected, and what
    is found and received.
+4. Optional: a tracker. SomeLazyGamer's
+   [RaC AP PopTracker pack](https://github.com/SomeLazyGamer/RaC-AP-Poptracker/releases) tracks
+   Panda291's world (made for its APWorld 0.3.0) and can follow the room on its own. Put the
+   release in [PopTracker](https://github.com/black-sliver/PopTracker/releases)'s `packs` folder
+   (`Documents/PopTracker/packs`, zipped or not), open it and connect it to the same room and slot.
 
 | Setting | Default | |
 |---|---|---|
@@ -39,6 +45,24 @@ checked locations, also covered until you ask. When the game connects, the mod l
 `AP_<room>/AP_<room>_Spoiler.txt` in Archipelago's output folder (the Spoiler folder setting), where
 the Archipelago host leaves a room it serves. For a room hosted elsewhere, **Load a spoiler file**
 takes the spoiler log from the room's page. The server itself never sends one.
+
+### Panda291's world
+
+[Panda291's RAC1 world](https://github.com/Panda291/Archipelago/releases) (game `Ratchet and
+Clank`, from v0.3.2) is the one to play: the PS3 client (bordplate's Lawrence) plays it too. This
+repository's own `rac1.apworld` (game `Ratchet & Clank`) still works, and the YAML options below
+are its. When the room has Panda291's game and not this repository's, the mod connects as theirs;
+in a room with both, it tries this repository's first and theirs when the server says the slot is
+not that game's.
+
+Their world's ids are turned into this mod's as they come and go (`src/panda_world.hpp`): their 134
+locations are the mod's own checks, the gold bolts and skill points numbered as Lawrence numbers
+them. Their YAML's options come through as the game sees them: the starting weapon and planet
+(starting items there), the bolt and gold bolt packs, the bolt multipliers and the progressive
+items. Not done:
+
+- their skill point items (`Take Aim: Skill Point` ...) give nothing in the game;
+- death link: their world sends no death link option, and the mod has none.
 
 ## The YAML's options
 
@@ -197,10 +221,21 @@ Both currency costs still apply; no upgrades or completed-save inventory are gra
 
 ## Randomized reward presentation
 
+Bolt Packs use a crate labeled **BOLT** above **PACK** on every face and the ordinary bolt
+vendor icon. Other-game rewards have independent rainbow Gold Bolt framing, so their saved
+adjustments do not affect native Gold Bolts. The crate, rainbow colouring and saved profiles
+require [OpenRAC engine PR #1377](https://git.openrac.dev/OpenRAC/OpenRAC/pulls/1377).
+The source classes, lettering, palette and frames are defined in the mods through the general
+SDK `moby_visual_register` call. Build with an SDK containing that call (for a local dependency
+build, `-DOPENRAC_SDK=<OpenRAC checkout>/sdk`). Older SDK builds and older hosts keep native
+fallback models and never read the new table slot. The released SDK pin can advance once the
+engine change has been released.
+
+
 With OpenRAC's reward-presentation API (interface **1.22**), scouted
 rewards replace the models shown by Gadgetron vendors, world Gold Bolts, equipment pickups,
 Infobot pickups and shuffled gold-weapon cases. Vendor names and icons match the reward;
-items from another game use a Gold Bolt with the item and recipient names. Ammunition retains
+items from another game use a rainbow Gold Bolt with the item and recipient names. Ammunition retains
 its original weapon name, icon and price. NPC prompts name the randomized reward (see
 [NPC reward interaction text](#npc-reward-interaction-text)), while NPC handoff models, inventory models and original NPC scenes remain unchanged.
 

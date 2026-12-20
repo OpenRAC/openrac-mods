@@ -6,7 +6,9 @@
 
 #include "ap_ids.h"
 #include "ap_npc_infobots.h"
+#include "panda_world.hpp"
 
+#include <algorithm>
 #include <iterator>
 #include <cstdlib>
 
@@ -52,7 +54,40 @@ std::string packet(json p) {
 
 }  // namespace
 
-Session::Session(SessionConfig config) : config_(std::move(config)) {}
+Session::Session(SessionConfig config) : config_(std::move(config)), game_(config_.game) {}
+
+std::int64_t Session::location_out(std::int64_t location) const {
+    return panda_ ? panda::location_out(location) : location;
+}
+
+std::int64_t Session::location_in(std::int64_t location) const {
+    return panda_ ? panda::location_in(location) : location;
+}
+
+std::int64_t Session::item_in(std::int64_t item, int owner) const {
+    if (!panda_) return item;
+    const auto player = players_.find(owner);
+    const bool mine = owner == slot_ || (player != players_.end() && player->second.game == game_);
+    return mine ? panda::item_in(item) : item;
+}
+
+std::string Session::connect_packet() const {
+    return packet(
+        {{"cmd", "Connect"},
+         {"password", config_.password},
+         {"game", game_},
+         {"name", config_.slot},
+         {"uuid", config_.uuid},
+         {"version",
+          {{"major", kVersionMajor},
+           {"minor", kVersionMinor},
+           {"build", kVersionBuild},
+           {"class", "Version"}}},
+         {"items_handling", kItemsHandling},
+         {"tags", json::array()},
+         {"slot_data", true}}
+    );
+}
 
 void Session::on_open() {
     save_waiting_ = save_waiting_ || save_judged_;
@@ -96,7 +131,7 @@ bool Session::location_item(std::int64_t location, std::int64_t& item, bool& own
         return false;
     }
 
-    item = it->second.first;
+    item = item_in(it->second.first, it->second.second);
     own = it->second.second == slot_;
     return true;
 }
@@ -114,11 +149,11 @@ bool Session::location_hint(std::int64_t location, std::string& out) const {
 bool Session::location_presentation(std::int64_t location, std::int64_t& item, bool& same_game, std::string& label) const {
     const auto it = scouted_.find(location);
     if (it == scouted_.end()) return false;
-    item = it->second.first;
     const int owner = it->second.second;
+    item = item_in(it->second.first, owner);
     const auto player = players_.find(owner);
-    same_game = owner == slot_ || (player != players_.end() && player->second.game == config_.game);
-    label = item_name(item, owner);
+    same_game = owner == slot_ || (player != players_.end() && player->second.game == game_);
+    label = item_name(it->second.first, owner);
     if (owner != slot_) label += " for " + player_name(owner);
     return true;
 }
@@ -241,7 +276,9 @@ void Session::judge_save(std::vector<std::string>& out) {
 
     // A skill point's flag in a room without them is no check, and no sign of another seed.
     for (auto it = save_.begin(); it != save_.end();) {
-        it = (ap_id_is_skill(*it) || ap_id_is_npc(*it)) && room_.count(*it) == 0 ? save_.erase(it) : std::next(it);
+        // Nor is a place Panda291's world has no location for (the starting Bomb Glove).
+        const bool optional = ap_id_is_skill(*it) || ap_id_is_npc(*it) || location_out(*it) < 0;
+        it = optional && room_.count(*it) == 0 ? save_.erase(it) : std::next(it);
     }
 
     bool extra = false;
@@ -314,13 +351,16 @@ void Session::flush(std::vector<std::string>& out) {
         return;
     }
 
-    // Every pending check in one packet.
-    if (!pending_.empty()) {
-        out.push_back(packet(
-            {{"cmd", "LocationChecks"},
-             {"locations", std::vector<std::int64_t>(pending_.begin(), pending_.end())}}
-        ));
-        pending_.clear();
+    // Every pending check in one packet, as the server's ids (a place the world has none for is
+    // no check).
+    std::vector<std::int64_t> checks;
+    for (const std::int64_t location : pending_) {
+        const std::int64_t id = location_out(location);
+        if (id >= 0) checks.push_back(id);
+    }
+    pending_.clear();
+    if (!checks.empty()) {
+        out.push_back(packet({{"cmd", "LocationChecks"}, {"locations", checks}}));
     }
 
     // The goal, once per connection.
@@ -431,8 +471,9 @@ void Session::read_checked(const json& p) {
 
     if (checked != p.end() && checked->is_array()) {
         for (const json& id : *checked) {
-            if (id.is_number_integer()) {
-                checked_.insert(id.get<std::int64_t>());
+            const std::int64_t location = id.is_number_integer() ? location_in(id.get<std::int64_t>()) : -1;
+            if (location >= 0) {
+                checked_.insert(location);
             }
         }
     }
@@ -481,7 +522,7 @@ std::string Session::page() const {
     json locations = json::array();
     for (const std::int64_t location : room_) {
         json entry = {
-            {"where", location_name(location, slot_)},
+            {"where", location_name(location_out(location), slot_)},
             {"checked", checked_.count(location) != 0 || found_.count(location) != 0}
         };
         const auto it = scouted_.find(location);
@@ -509,6 +550,8 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
 
     if (cmd == "RoomInfo") {
         seed_name_ = text_of(p, "seed_name");
+        game_ = config_.game;
+        panda_ = panda_tried_ = false;
 
         // The names of the room's games not known yet (or changed since), then the connection.
         json games = json::array();
@@ -522,6 +565,11 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
                 }
 
                 const std::string name = game.get<std::string>();
+                // A room with Panda291's world and not this mod's own is played as theirs.
+                if (name == panda::kGame && std::find(list->begin(), list->end(), config_.game) == list->end()) {
+                    game_ = name;
+                    panda_ = true;
+                }
                 const auto known = checksums_.find(name);
                 const std::string sum =
                     sums != p.end() && sums->is_object() ? text_of(*sums, name.c_str()) : "";
@@ -536,21 +584,7 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
             out.push_back(packet({{"cmd", "GetDataPackage"}, {"games", games}}));
         }
 
-        out.push_back(packet(
-            {{"cmd", "Connect"},
-             {"password", config_.password},
-             {"game", config_.game},
-             {"name", config_.slot},
-             {"uuid", config_.uuid},
-             {"version",
-              {{"major", kVersionMajor},
-               {"minor", kVersionMinor},
-               {"build", kVersionBuild},
-               {"class", "Version"}}},
-             {"items_handling", kItemsHandling},
-             {"tags", json::array()},
-             {"slot_data", true}}
-        ));
+        out.push_back(connect_packet());
     } else if (cmd == "Connected") {
         starting_planet_ = 0;
         new_game_plus_ = false;
@@ -572,15 +606,25 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
                 if (value != data->end() && value->is_number_integer()) options_[name] = value->get<int>();
                 else if (value != data->end() && value->is_boolean()) options_[name] = value->get<bool>();
             }
-            for (const char* name : {"pack_order", "nanotech_order"}) {
-                const auto list = data->find(name);
+            // The orders, as this mod's items (Panda291's world names them its own way).
+            for (const auto& [name, key] :
+                 {std::pair<const char*, const char*>{"pack_order", panda_ ? "progressive_packs_order" : "pack_order"},
+                  {"nanotech_order", panda_ ? "progressive_nanotech_order" : "nanotech_order"}}) {
+                const auto list = data->find(key);
                 if (list == data->end() || !list->is_array()) continue;
                 auto& ids = orders_[name];
-                for (const auto& id : *list) if (id.is_number_integer()) ids.push_back(id.get<std::int64_t>());
+                for (const auto& id : *list) {
+                    if (id.is_number_integer()) {
+                        ids.push_back(panda_ ? panda::item_in(id.get<std::int64_t>()) : id.get<std::int64_t>());
+                    }
+                }
             }
+            // Panda291's world gives the starting planet as its item (100 + the level). Novalis is
+            // the game's own start: the tutorial is played.
             const auto start = data->find("starting_planet");
-            if (start != data->end() && start->is_number_integer()
-                && *start > 0 && *start < 18) starting_planet_ = start->get<int>();
+            int planet = start != data->end() && start->is_number_integer() ? start->get<int>() : 0;
+            if (panda_) planet = planet > 100 + LEVEL_NOVALIS ? planet - 100 : 0;
+            if (planet > 0 && planet < 18) starting_planet_ = planet;
             const auto npc_option = data->find("npc_infobot_checks");
             if (npc_option != data->end()) npc_infobots_ = (npc_option->is_boolean() && npc_option->get<bool>())
                 || (npc_option->is_number_integer() && *npc_option == 1);
@@ -597,6 +641,9 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
                 new_game_plus_ = (option->is_boolean() && option->get<bool>())
                                  || (option->is_number_integer() && *option == 1);
             }
+            // Panda291's world always has the infobots', gold weapons' and Items menu's locations (a
+            // pool left vanilla holds its own items there).
+            if (panda_) npc_infobots_ = shuffle_items_ = shuffle_gold_weapons_ = true;
         }
         connected_ = true;
         refused_ = false;
@@ -630,9 +677,10 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
 
             if (it != p.end() && it->is_array()) {
                 for (const json& id : *it) {
-                    if (id.is_number_integer()) {
+                    const std::int64_t location = id.is_number_integer() ? location_in(id.get<std::int64_t>()) : -1;
+                    if (location >= 0) {
                         all.push_back(id.get<std::int64_t>());
-                        room_.insert(id.get<std::int64_t>());
+                        room_.insert(location);
                     }
                 }
             }
@@ -673,6 +721,15 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
             }
         }
 
+        // This mod's game is not the slot's: Panda291's world, once.
+        if (refusal_ == "InvalidGame" && !panda_ && !panda_tried_) {
+            panda_tried_ = panda_ = true;
+            game_ = panda::kGame;
+            refused_ = false;
+            out.push_back(connect_packet());
+            return;
+        }
+
         add_message(
             "Archipelago refused the connection: " + (refusal_.empty() ? "no reason" : refusal_)
         );
@@ -689,6 +746,7 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
         // The whole list starts again.
         if (index == 0) {
             items_.clear();
+            game_items_.clear();
             received_.clear();
         }
 
@@ -697,6 +755,7 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
             for (const json& item : *items) {
                 if (item.is_object()) {
                     items_.push_back(int_of(item, "item", -1));
+                    game_items_.push_back(panda_ ? panda::item_in(items_.back()) : items_.back());
                     received_.push_back(
                         {items_.back(), int_of(item, "location", -1), int(int_of(item, "player", -1))}
                     );
@@ -716,8 +775,10 @@ void Session::on_packet(const json& p, std::vector<std::string>& out) {
         if (locations != p.end() && locations->is_array()) {
             for (const json& item : *locations) {
                 if (item.is_object()) {
-                    scouted_[int_of(item, "location", -1)] =
-                        {int_of(item, "item", -1), int(int_of(item, "player", -1))};
+                    const std::int64_t location = location_in(int_of(item, "location", -1));
+                    if (location >= 0) {
+                        scouted_[location] = {int_of(item, "item", -1), int(int_of(item, "player", -1))};
+                    }
                 }
             }
         }

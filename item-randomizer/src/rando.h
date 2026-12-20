@@ -103,12 +103,19 @@ enum {
     REWARD_PLANET,
     REWARD_GOLD_BOLT,
     REWARD_GOLD_WEAPON,
-    REWARD_SPECIAL
+    REWARD_SPECIAL,
+    REWARD_BOLTS,      /* a bolt pack: the "pack_size_bolts" setting's bolts, given once */
+    REWARD_PROGRESSIVE /* the next of a set (RANDO_PROGRESSIVE_PACKS, _NANOTECH, or a weapon's id:
+                        * the weapon, then its gold version) */
 };
+
+/* A progressive reward's set, when it is not a weapon (whose id is 0x09 and up). */
+#define RANDO_PROGRESSIVE_PACKS 0
+#define RANDO_PROGRESSIVE_NANOTECH 1
 
 typedef struct rando_reward {
     uint8_t kind;  /* REWARD_* */
-    uint8_t value; /* the item id, the planet, 0 for a gold bolt */
+    uint8_t value; /* the item id, the planet; a gold bolt's count (0 is 1) */
 } rando_reward;
 
 /* ---- locations (logic.c) ---- */
@@ -123,7 +130,12 @@ enum {
     LOC_SPECIAL,   /* Items-menu rewards with direct native ownership writes (its Archipelago
                     * location ids carry this value) */
     LOC_GOLD_CASE, /* RAC1 only, enabled separately from ordinary vendor slots */
+    LOC_SKILL,     /* a skill point: key its flag (D_0013D510 PAL, D_0013D408 NTSC-U); a location
+                    * only with the "shuffle_skill_points" setting, its vanilla reward a gold bolt */
 };
+
+/* The skill points' rows: the table's last, so that a seed without them places as before. */
+#define RANDO_SKILL_POINT_COUNT 30
 
 /* The pools (the settings), each a set of locations whose rewards are shuffled together. */
 #define POOL_WEAPONS 0x01u /* the NPCs' and pickups' weapons; the starting Bomb Glove */
@@ -146,7 +158,6 @@ const char* rando_special_name(int item);
 #define LOCF_COSTLY 0x01u /* bought for more bolts than a player has early on */
 #define LOCF_GOAL 0x02u   /* beating the game: what every seed must reach */
 #define LOCF_PRICEY 0x04u /* a purchase a player saves up for: out of "relaxed"'s progression */
-#define LOCF_NO_PROGRESSION 0x08u /* a gold bolt kept out of progression but on expert (no row since Panda291's rules) */
 
 typedef struct rando_location {
     const char* name;     /* for the spoiler log: "Kerwan: Helga" */
@@ -215,7 +226,51 @@ typedef struct rando_settings {
     uint8_t gold_progression; /* gold bolts may hold progression (G: codes); 0: never, as before */
     uint8_t rac2_code;     /* Going Commando: the code has its "C" prefix (rac2's R2O_* below) */
     uint8_t rac2;          /* Going Commando's own settings, R2O_* (rac2/rando2.h) */
+    /* Panda291's RAC1 options (the code's X: prefix): 0 in each is what a code without one means */
+    uint8_t keep_gadgets;   /* RANDO_KEEP_*: gadget rows left as the game has them (0) */
+    uint8_t skill_points;   /* the skill points are locations, with 30 gold bolts more (0) */
+    uint8_t vendor_logic;   /* RANDO_VENDOR_LOGIC_* (no bolt logic) */
+    uint8_t progressive_weapons; /* RANDO_PROGRESSIVE_WEAPONS_* (normal) */
+    uint8_t progressive_packs;   /* RANDO_PROGRESSIVE_ORDER_* (vanilla) */
+    uint8_t progressive_nanotech; /* RANDO_PROGRESSIVE_ORDER_* (vanilla) */
+    uint8_t gold_pack;      /* gold bolts per gold bolt reward with gold bolts shuffled, 1..40 (0 is 1) */
 } rando_settings;
+
+/* The gadget rows "shuffle_packs", "shuffle_helmets" and "shuffle_boots" leave out of the gadgets'
+ * shuffle when off. */
+#define RANDO_KEEP_PACKS 0x01u   /* the Heli-Pack, Thruster-Pack and Hydro-Pack */
+#define RANDO_KEEP_HELMETS 0x02u /* the Sonic Summoner, Pilot's Helmet and O2 Mask */
+#define RANDO_KEEP_BOOTS 0x04u   /* the Grindboots and Magneboots */
+
+/* "vendor_logic": how a purchase of 7,500 bolts or more is judged (Panda291's world's). */
+enum {
+    RANDO_VENDOR_LOGIC_NONE = 0,     /* reaching it is enough */
+    RANDO_VENDOR_LOGIC_ALL_BOLTS = 1, /* the Metal Detector and somewhere to dig, or the planets
+                                       * open add up to well over the price */
+    RANDO_VENDOR_LOGIC_METAL_DETECTOR = 2, /* the Metal Detector and somewhere to dig */
+};
+
+/* "progressive_weapons": how a weapon and its gold version are given. */
+enum {
+    RANDO_PROGRESSIVE_WEAPONS_NORMAL = 0,  /* a gold weapon gives its weapon too */
+    RANDO_PROGRESSIVE_WEAPONS_VANILLA = 1, /* a gold weapon is only the upgrade */
+    RANDO_PROGRESSIVE_WEAPONS_PROGRESSIVE = 2, /* one progressive reward per weapon, twice */
+};
+
+/* "progressive_packs" and "progressive_nanotech": the order a set's progressive rewards give it. */
+enum {
+    RANDO_PROGRESSIVE_ORDER_VANILLA = 0, /* no progressive rewards */
+    RANDO_PROGRESSIVE_ORDER_FORWARD = 1,
+    RANDO_PROGRESSIVE_ORDER_REVERSED = 2,
+    RANDO_PROGRESSIVE_ORDER_RANDOM = 3,
+};
+
+/* The most gold bolts one gold bolt reward gives. */
+#define RANDO_GOLD_PACK_MAX 40
+
+/* The settings as the solver plays them: a choice that cannot apply is its plain value (progressive
+ * weapons need the gold cases shuffled, gold bolt packs the gold bolts, Random Item a kept start). */
+void rando_settings_normalize(rando_settings* s);
 
 /* The "starting_weapons" setting: Vanilla is keep_start 1, Shuffled keep_start 0; the other two
  * keep the start out of the shuffle and give it a weapon drawn from the seed, which takes the
@@ -224,6 +279,8 @@ enum {
     RANDO_START_WEAPONS_NONE = 0,         /* Vanilla or Shuffled, by keep_start */
     RANDO_START_WEAPONS_NON_BROKEN = 1,   /* any normal or gold weapon but the R.Y.N.O. */
     RANDO_START_WEAPONS_UNRESTRICTED = 2, /* any normal or gold weapon */
+    RANDO_START_WEAPONS_RANDOM_ITEM = 3,  /* any weapon but the Drone Device, any gold weapon, and
+                                           * with the gadgets shuffled any of six gadgets */
 };
 
 #define RANDO_SEED_BITS 40
@@ -231,8 +288,9 @@ enum {
 #define RANDO_CODE_FORMAT 2
 /* Ordinary codes are "XXXX-XXXX-XXXX"; random-start codes add the "R:" prefix, random starting
  * weapons "N:" (Non-Broken) or "U:" (Unrestricted), and gold bolts that may hold progression
- * "G:", in that order: "R:N:G:XXXX-XXXX-XXXX". Going Commando adds "Cxx:" before them. */
-#define RANDO_CODE_SIZE 25 /* "Cxx:" + "R:" + "N:" + "G:" + 14 + NUL */
+ * "G:", in that order: "R:N:G:XXXX-XXXX-XXXX". Going Commando adds "Cxx:" before them. Panda291's
+ * RAC1 options, when any differs from what a code before them meant, add "Xxxxx:" after G:. */
+#define RANDO_CODE_SIZE 31 /* "Cxx:" + "R:" + "N:" + "G:" + "Xxxxx:" + 14 + NUL */
 
 /* The settings' code: format, difficulty, starting gear, pools, seed and a checksum, 60 bits. */
 void rando_encode(const rando_settings* s, char out[RANDO_CODE_SIZE]);
@@ -264,7 +322,7 @@ uint32_t rando_below(rando_rng* r, uint32_t n);
 
 /* ---- the placement (solver.c) ---- */
 
-#define RANDO_MAX_LOCATIONS 128
+#define RANDO_MAX_LOCATIONS 160
 
 typedef struct rando_plan {
     rando_settings settings;
@@ -273,7 +331,22 @@ typedef struct rando_plan {
     int start_level; /* selected first planet, or Veldin for a normal start */
     int attempts;                             /* fills tried before one held */
     rando_reward start_weapon; /* the start's weapon with random starting weapons, else none */
+    uint8_t pack_order[3];     /* the packs a progressive pack gives, first to last */
+    uint8_t nanotech_order[2]; /* the SPECIAL_* nanotech a progressive nanotech gives */
 } rando_plan;
+
+/* The reward a progressive reward gives once `count` of its set have been had (count from 1);
+ * REWARD_NONE past the set's end. Any other reward is itself. */
+rando_reward rando_progressive_step(const rando_plan* plan, rando_reward r, int count);
+/* The progressive set a reward belongs to (RANDO_PROGRESSIVE_PACKS, _NANOTECH, or a weapon's id),
+ * or -1: a pack, a nanotech, or a weapon (or gold weapon) with a gold case. */
+int rando_progressive_set(rando_reward r);
+/* How many rewards a progressive reward's set has. */
+int rando_progressive_size(rando_reward r);
+/* A gold bolt reward's gold bolts (1 for a plain one). */
+static inline int rando_gold_count(rando_reward r) {
+    return r.kind == REWARD_GOLD_BOLT ? (r.value ? r.value : 1) : 0;
+}
 
 /* Whether a location is shuffled with these settings. */
 int rando_location_shuffled(const rando_settings* s, const rando_location* l);
