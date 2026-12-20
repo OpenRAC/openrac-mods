@@ -2106,14 +2106,15 @@ static void booth_hold(int level) {
     }
 }
 
-/* Two scenes are their level's own copy of the reward trigger (requirement_trigger_update, class
+/* Three scenes are their level's own copy of the reward trigger (requirement_trigger_update, class
  * 3950), which the reward trigger's hook point does not see: Todano's Rocket Silo (the place Todano:
- * Search Rocket Silo, Boldan's coordinates) and Oozla's at the Megacorp store's end (the place
- * Oozla: End of Store Cutscene, Maktar Nebula's, func_L01_00410AD0). At its first update, as the
- * level loads, each deletes itself when its planet is on the map. So, its place not had, its
+ * Search Rocket Silo, Boldan's coordinates), Oozla's at the Megacorp store's end (the place Oozla:
+ * End of Store Cutscene, Maktar Nebula's, func_L01_00410AD0) and Boldan's at Fizzwidget, the path's
+ * end (the place Boldan: Find Fizzwidget, Aranos Prison's, func_L13_0041CD20). At its first update,
+ * as the level loads, each deletes itself when its planet is on the map. So, its place not had, its
  * planet is off the map while its level loads and for LANDING_HIDE_TICKS of play after; then the
  * ship's map is the player's. */
-static const int k_silo_planets[] = {R2_BOLDAN, R2_MAKTAR};
+static const int k_silo_planets[] = {R2_BOLDAN, R2_MAKTAR, R2_ARANOS_PRISON};
 #define SILO_COUNT (sizeof k_silo_planets / sizeof k_silo_planets[0])
 static int s_silo_from = -1, s_silo_ticks[SILO_COUNT];
 static uint32_t s_silo_loads = ~0u;

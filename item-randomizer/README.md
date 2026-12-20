@@ -406,6 +406,9 @@ codes and New games only).
   prefix; Ratchet rides Clank's Orxon elevator once his path is done; the lines after an NPC's
   gift or a pickup ("You got the Gadgetron PDA") name the reward the place gave; Logic's text says
   what it does since Panda291's rules.
+- 2.7.7: Going Commando: the scene at Fizzwidget, Boldan's path's end, plays when Aranos Prison's
+  coordinates came from another place (Boldan's own copy of the reward trigger, held like Todano's
+  Rocket Silo and Oozla's store-end scene).
 - 2.7.6: Going Commando: Siberius's truck door to the Thief stays open when Tabora's coordinates came
   from another place (the level reads Tabora's map byte; it is off there until the Thief is beaten).
 - 2.7.5: Going Commando: a Raritanium Multiplier setting, 1 to 30 (1, the default, is the game's

@@ -1712,6 +1712,25 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
         }
 #endif
         s_memory[boldan] = 0;
+        // Boldan's scene at Fizzwidget, the path's end, is its own copy too, with Aranos Prison: its
+        // place not had, Aranos Prison is off the map as Boldan loads and for 30 ticks of play, then
+        // the player's; had, left be.
+        const uint32_t prison = disc->map + R2_ARANOS_PRISON;
+        s_memory[prison] = 1;
+        tick(R2_BOLDAN, 40);
+        CHECK(s_memory[prison] == 0);
+        for (int t = 0; t < 29; ++t) {
+            tick(R2_BOLDAN, 40);
+            CHECK(s_memory[prison] == 0);
+        }
+        tick(R2_BOLDAN, 40);
+        s_memory[prison] = 1;
+        tick(R2_BOLDAN, 40);
+        CHECK(s_memory[prison] == 1); /* the map the player's */
+        unlock(R2_ARANOS_PRISON); /* Fizzwidget found: the place had */
+        tick(R2_BOLDAN, 41);
+        CHECK(s_memory[prison] == 1);
+        s_memory[prison] = 0;
         memcpy(s_memory + table, keep, 12);
         memset(s_memory + first, 0, 2u * 0x100u);
         memset(s_hero_at, 0, sizeof s_hero_at);
