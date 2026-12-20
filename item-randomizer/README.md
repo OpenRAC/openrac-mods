@@ -406,6 +406,9 @@ codes and New games only).
   prefix; Ratchet rides Clank's Orxon elevator once his path is done; the lines after an NPC's
   gift or a pickup ("You got the Gadgetron PDA") name the reward the place gave; Logic's text says
   what it does since Panda291's rules.
+- 2.7.4: Going Commando: the spaceship challenges' race menu names its platinum bolt's reward too
+  ("All Rings: X"), and each reward is on a line of its own: the first challenge's after its
+  description, the race's two as the box's last lines (on NTSC; elsewhere after a space).
 - 2.7.3: Going Commando: with Shuffle coordinates, the scene at the end of Oozla's Megacorp store
   (the place that gives Maktar Nebula's coordinates in the game) plays with Maktar on the map, as Todano's
   Rocket Silo does: it is Oozla's own copy of the reward trigger and deleted itself as Oozla loaded.

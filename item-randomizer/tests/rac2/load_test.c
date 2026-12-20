@@ -268,6 +268,8 @@ static int32_t game_text(int32_t id) {
     if (id == 0x2FDB || id == 0xEFF || id == 0x2E71) {
         /* Feltzin's first challenge's description: longer than a slot, as Hrugis Cloud's is */
         snprintf(text, sizeof text, "Story%0*d", 110, 0);
+    } else if (id == 0x2FDF) {
+        snprintf(text, sizeof text, "Race"); /* Feltzin's race's description (NTSC) */
     } else if (id >= 0x1000 && id < 0x1000 + R2_ITEM_COUNT) {
         snprintf(text, sizeof text, "Item%d", id - 0x1000);
     } else if (id >= 0x2000 && id < 0x2000 + R2_ITEM_COUNT) {
@@ -2505,6 +2507,21 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         text(k_menu[k].title);
         text(k_menu[k].line);
         CHECK(strcmp(text_at(at), story) == 0);
+        // With the level's glyph table (NTSC: Feltzin's at 0x2A2DB0, each glyph's 4th byte its
+        // advance), the reward is on a line of its own: the menu's box (280 wide from x 117) wraps
+        // only words, and breaks at a control byte past its right edge, so the description's last
+        // line is filled with spaces, then 0x01. Here a glyph is 10 wide, a digit 0: the description
+        // ends at x 167, and 24 spaces take it past 397.
+        if (strcmp(disc->version, "ntsc") == 0) {
+            const uint32_t glyphs = 0x002A2DB0u;
+            for (int c = 0; c < 256; ++c) {
+                s_memory[glyphs + (uint32_t)c * 4u + 3u] = (uint8_t)(c >= '0' && c <= '9' ? 0 : 10);
+            }
+            char padded[256];
+            snprintf(padded, sizeof padded, "Story%0*d%24s\x01" "Reward: %s", 110, 0, "", want);
+            CHECK(strcmp(text_at(text(k_story[k].story)), padded) == 0);
+            memset(s_memory + glyphs, 0, 1024);
+        }
     }
     // The ship's map's list: a planet whose coordinates are had and whose byte is on (the mod's map
     // upkeep turned it on before the game's unlock, which then appends nothing) is listed by the next
@@ -2888,6 +2905,68 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
     s_megacorp = s_challenges = s_coords = 0;
 }
 
+/* The race's menu (NTSC, Feltzin's): its reward line is drawn as the box's 7th line, at its bottom,
+ * and "All Rings: X" fell out of the box. Its place and its platinum bolt's not won, both lines end
+ * its description as its lines 6 and 7, and its reward line is empty. Here a glyph is 8 wide: a
+ * line's spaces take it past 397, then 0x01. */
+static void race_menu_lines(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    if (strcmp(disc->version, "ntsc") != 0) {
+        return;
+    }
+    s_disc = disc;
+    s_challenges = s_platinum = 1;
+    openrac_api api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+    int32_t (*text)(int32_t) = (int32_t (*)(int32_t))hook_named("rac2.text.by_id");
+    CHECK(text != NULL);
+    r2_plan plan;
+    plan_of(&plan);
+    const int race = location_of(R2K_CHALLENGE, 2), bolt = location_of(R2K_PLATINUM, 20);
+    CHECK(race >= 0 && bolt >= 0 && plan.shuffled[race] && plan.shuffled[bolt]);
+    if (text != NULL && s_frame != NULL && race >= 0 && bolt >= 0 && plan.shuffled[race] && plan.shuffled[bolt]) {
+        tick(5, 600);
+        const uint32_t glyphs = 0x002A2DB0u;
+        for (int c = 0; c < 256; ++c) {
+            s_memory[glyphs + (uint32_t)c * 4u + 3u] = 8;
+        }
+        /* the names as the mod gives them (no weapon records here): the layout is what is checked */
+        text(0x2FDA); /* the race's title: its menu */
+        const char* got = text_at(text(0x2FDF));
+        const char* at_reward = strstr(got, "Reward: ");
+        const char* at_rings = strstr(got, "All Rings: ");
+        CHECK(at_reward != NULL && at_rings != NULL && at_reward < at_rings);
+        if (at_reward == NULL || at_rings == NULL || at_reward > at_rings) {
+            s_challenges = s_platinum = 0;
+            return;
+        }
+        char reward[64], rings[64], lines[512];
+        size_t name_end = (size_t)(at_rings - at_reward);
+        while (name_end > 0 && (at_reward[name_end - 1] == ' ' || at_reward[name_end - 1] == 0x01)) {
+            --name_end;
+        }
+        snprintf(reward, sizeof reward, "%.*s", (int)name_end, at_reward);
+        snprintf(rings, sizeof rings, "%s", at_rings);
+        const char* parts[8] = {"Race", "", "", "", "", "", reward, rings};
+        size_t n = 0;
+        for (int k = 0; k < 8; ++k) {
+            n += (size_t)snprintf(lines + n, sizeof lines - n, "%s", parts[k]);
+            if (k < 7) {
+                int x = 117 + 8 * (int)strlen(parts[k]);
+                while (x <= 397) {
+                    lines[n++] = ' ';
+                    x += 8;
+                }
+                lines[n++] = 0x01;
+                lines[n] = '\0';
+            }
+        }
+        CHECK(strcmp(got, lines) == 0);
+        CHECK(strcmp(text_at(text(0x2FE0)), "") == 0);
+        memset(s_memory + glyphs, 0, 1024);
+    }
+    s_challenges = s_platinum = 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: rac2_load_test <library>\n");
@@ -2924,6 +3003,7 @@ int main(int argc, char** argv) {
         landing_hide(load, mod, &k_r2_discs[d]);
         joba_lock(load, mod, &k_r2_discs[d]);
         reward_texts(load, mod, &k_r2_discs[d]);
+        race_menu_lines(load, mod, &k_r2_discs[d]);
     }
 
     if (s_failures == 0) {
