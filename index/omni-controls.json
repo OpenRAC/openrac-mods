@@ -1,0 +1,19 @@
+{
+  "id": "omni-controls",
+  "repo": "https://github.com/timmygeesus/omni-controls",
+  "path": "",
+  "description": "Modern controls for Ratchet & Clank, inspired by Up Your Arsenal: snappier movement, L2 strafing with strafe flips, a lock-strafe camera, crosshairs, R2 to shoot and quick wrench throws. Presets from Vanilla to Modern, and every feature has its own toggle.",
+  "tags": [
+    "gameplay",
+    "controls",
+    "camera",
+    "qol"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/timmygeesus/omni-controls/issues"
+  }
+}
