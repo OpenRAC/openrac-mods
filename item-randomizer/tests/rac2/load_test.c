@@ -72,7 +72,7 @@ static const char* s_start = "vanilla";
 static const char* s_shack = "L1+R1+L2+R2+Start";
 static int s_new_game_only;
 static int s_platinum, s_platinum_progression = 1, s_megacorp, s_gadgetron, s_challenges;
-static int s_wupash, s_multiplier, s_kills, s_extend;
+static int s_wupash, s_multiplier, s_kills, s_extend, s_revisit;
 static int s_weapon_xp = 100, s_nanotech_xp = 100, s_raritanium = 1;
 
 typedef struct hooked {
@@ -482,6 +482,7 @@ static int setting_bool(openrac_mod* mod, const char* key) {
         {"skip_wupash_nebula", &s_wupash},
         {"enable_bolt_multiplier", &s_multiplier},
         {"no_kill_reward_degradation", &s_kills},
+        {"no_revisit_reward_change", &s_revisit},
         {"extend_weapon_progression", &s_extend},
         {"start_at_ship_shack", &s_shack_start},
         {"shuffle_coordinates", &s_coords},
@@ -1195,18 +1196,48 @@ static void new_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc
 }
 
 /* The game tweaks, on a game of this seed. */
+static openrac_play_query_fn s_query;
+static void* s_query_user;
+
+static int host_on_play_query(openrac_mod* mod, uint32_t kinds, openrac_play_query_fn fn, void* user) {
+    (void)mod;
+    CHECK((kinds & (OPENRAC_PLAY_QUERY_REVISIT_BOLTS | OPENRAC_PLAY_QUERY_REVISIT_XP))
+          == (OPENRAC_PLAY_QUERY_REVISIT_BOLTS | OPENRAC_PLAY_QUERY_REVISIT_XP));
+    s_query = fn;
+    s_query_user = user;
+    return OPENRAC_HOOK_OK;
+}
+
+/* What a revisited level's enemy gets: the game's revisit reward, the first visit's beside it. */
+static int32_t revisit(uint32_t kind, int32_t again, int32_t first) {
+    openrac_play_query q = {sizeof q, kind, R2_BARLOW, 0, 0, again, first, again};
+
+    if (s_query != NULL) {
+        s_query(s_query_user, &q);
+    }
+    return q.value;
+}
+
 static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
     s_disc = disc;
-    s_wupash = s_multiplier = s_kills = s_extend = 1;
+    s_wupash = s_multiplier = s_kills = s_extend = s_revisit = 1;
+    s_query = NULL;
     s_weapon_xp = 200;
     s_nanotech_xp = 50;
     s_table_moves = 1;
     openrac_api api = make_api(disc->version);
+    api.on_play_query = host_on_play_query;
     CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0);
     CHECK(hook_named("rac2.combat.count_kill") != NULL && hook_named("rac2.weapon.level_up") != NULL);
     if (s_frame != NULL && hook_named("rac2.combat.count_kill") != NULL) {
         tick(R2_OOZLA, 1);
         CHECK(s_memory[disc->wupash] == 1);
+        // Remove Revisit Rewards Change: the first visit's; an enemy only there on revisits, its own.
+        CHECK(s_query != NULL);
+        CHECK(revisit(OPENRAC_PLAY_QUERY_REVISIT_BOLTS, 163, 54) == 54
+              && revisit(OPENRAC_PLAY_QUERY_REVISIT_XP, 209, 143) == 143);
+        CHECK(revisit(OPENRAC_PLAY_QUERY_REVISIT_BOLTS, 36, 0) == 36
+              && revisit(OPENRAC_PLAY_QUERY_REVISIT_XP, 47, 0) == 47);
         CHECK(s_memory[disc->kill_scale] == 100 && s_memory[disc->kill_scale + 31] == 100);
         // The kill scale tables' own place (the executable's 100, 50, 40, ...), not APRac2's disc
         // offset made a RAM address (0x001A8858 on NTSC-U, 0x001A8908 on PAL: text).
@@ -1364,7 +1395,7 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
         }
     }
     s_table_moves = 0;
-    s_wupash = s_multiplier = s_kills = s_extend = 0;
+    s_wupash = s_multiplier = s_kills = s_extend = s_revisit = 0;
     s_weapon_xp = s_nanotech_xp = 100;
 }
 

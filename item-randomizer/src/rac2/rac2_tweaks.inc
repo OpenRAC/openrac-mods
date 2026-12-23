@@ -120,7 +120,9 @@ static void query_hook(void* user, openrac_play_query* query) {
         query->value = 1;
     } else if ((query->kind == OPENRAC_PLAY_QUERY_REVISIT_BOLTS
                 || query->kind == OPENRAC_PLAY_QUERY_REVISIT_XP)
-               && s_tweak_revisit) {
+               && s_tweak_revisit && query->alternate > 0) {
+        // The first visit's. An enemy only there on revisits has none (42: Barlow's, Notak's and
+        // Todano's), and keeps its own.
         query->value = query->alternate;
     }
 }

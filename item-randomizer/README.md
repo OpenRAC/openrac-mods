@@ -401,6 +401,8 @@ codes and New games only).
 
 ## History
 
+- 2.8.3: Going Commando: Remove Revisit Rewards Change no longer takes the bolts and experience of the
+  enemies that are only there when you come back to a planet (42, on Barlow, Notak and Todano).
 - 2.8.2: Going Commando: the Thruster-Pack had without the Heli-Pack is Clank's pack at once, also when
   a level began with no pack at all (he kept the Heli-Pack on, and it could not be changed).
 - 2.8.1: Going Commando: on Endako, a player without the Swingshot is put on the teleporter pad at
