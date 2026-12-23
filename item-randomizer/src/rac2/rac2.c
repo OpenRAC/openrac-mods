@@ -815,8 +815,7 @@ static int vendor_shuffled_open(void) {
 
 /* An item the hand holds (its record's +0xC is 0): a giver's equip may hand a reward over only
  * then. The boots (Gravity, Grind, Glider, Charge), the packs and Levitator, and the Mapper and Box
- * Breaker are worn or kept: the Grindboots put on by Oozla's Dynamo pickup left Ratchet unable to
- * move. */
+ * Breaker are worn or kept: not put on him in place of the item a giver gives. */
 static int in_hand(int id) {
     switch (id) {
         case R2_HELI_PACK:
@@ -1123,7 +1122,48 @@ static void giver(void (*original)(uint32_t), uint32_t moby, const int* items, i
         giver(orig_##name, moby, items, (int)(sizeof items / sizeof items[0]));                    \
     }
 
-GIVER(Moby_DynamoPickup_Update, R2_DYNAMO)
+/* Oozla's Dynamo pickup locks Ratchet (his state 0x6F) as it gives the item, then starts the scene
+ * that shows how the Dynamo is used, whose end is all that lets him move again. It starts the scene
+ * only while the hint controller's (class 3107, the moby its pvars' +0xC names) +0x3C is 0: the
+ * controller sets it at a level's start when the Dynamo is owned or its hint was seen, since the
+ * game has no pickup then. The randomizer's is there all the same, and left him unable to move. So
+ * it is 0 while the pickup's item is being given (its state 2), and the scene plays. */
+#define HINT_CONTROLLER_CLASS 3107
+#define HINT_DYNAMO_SHOWN 0x3Cu
+
+static void dynamo_scene_ready(uint32_t pickup) {
+    if (s_moby_base == 0 || s_moby_base_loads != s_tick_loads || *byte_at(pickup + 0x20u) != 2) {
+        return;
+    }
+
+    const uint32_t vars = get32(pickup + 0x68u);
+    const int32_t index = vars != 0 ? (int32_t)get32(vars + 0xCu) : -1;
+
+    if (index < 0 || index >= 0x1000) {
+        return;
+    }
+
+    const uint32_t controller = s_moby_base + (uint32_t)index * 0x100u;
+    int16_t oclass;
+    memcpy(&oclass, byte_at(controller + 0xAAu), 2);
+
+    if (oclass == HINT_CONTROLLER_CLASS && get32(controller + 0x68u) != 0) {
+        set32(get32(controller + 0x68u) + HINT_DYNAMO_SHOWN, 0);
+    }
+}
+
+static void (*orig_Moby_DynamoPickup_Update)(uint32_t);
+static void hook_Moby_DynamoPickup_Update(uint32_t moby) {
+    static const int items[] = {R2_DYNAMO};
+
+    if (rando_on()) {
+        moby_base_note(moby);
+        dynamo_scene_ready(moby);
+    }
+
+    giver(orig_Moby_DynamoPickup_Update, moby, items, 1);
+}
+
 GIVER(Moby_TractorBeamSeller_Update, R2_TRACTOR_BEAM)
 GIVER(Moby_BoxBreakerPickup_Update, R2_BOX_BREAKER)
 GIVER(Moby_ThermanatorSeller_Update, R2_THERMANATOR)

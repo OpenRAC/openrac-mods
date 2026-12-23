@@ -401,6 +401,8 @@ codes and New games only).
 
 ## History
 
+- 2.8.6: Going Commando: Oozla's Dynamo pickup lets you move again when you have the Dynamo already, or
+  have seen its hint: the scene that shows how it is used plays every time.
 - 2.8.5: Going Commando: with Clank's part of Endako done and neither the Heli-Pack nor the
   Thruster-Pack, you are put on the teleporter at the level's end, by Slim Cognito's ship.
 - 2.8.4: Going Commando: a spaceship race won without all its rings names the platinum bolt's reward

@@ -3328,6 +3328,45 @@ static void race_menu_lines(openrac_mod_load_fn load, openrac_mod* mod, const r2
     s_challenges = s_platinum = 0;
 }
 
+/* Oozla's Dynamo pickup: the scene that lets Ratchet move again plays though the Dynamo is owned (the
+ * hint controller's +0x3C, 1 then, is 0 as the item is given); not before that, nor by another moby. */
+static void oozla_dynamo_scene(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    openrac_api api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+    void (*pickup)(uint32_t) = (void (*)(uint32_t))hook_named("rac2.moby.dynamo_pickup.update");
+    CHECK(pickup != NULL);
+    if (pickup == NULL || s_frame == NULL) {
+        return;
+    }
+    const uint32_t me = MOBY_BASE + 5u * 0x100u, controller = MOBY_BASE + 9u * 0x100u;
+    const uint32_t shown = 0x002D0000u + 0x3Cu;
+    int16_t oclass = 3107;
+    tick(R2_OOZLA, 400);
+    set32(me + 0x68u, 0x002D1000u);
+    set32(0x002D1000u + 0xCu, 9u);
+    set32(controller + 0x68u, 0x002D0000u);
+    memcpy(s_memory + controller + 0xAAu, &oclass, 2);
+    s_memory[OWNED + R2_DYNAMO] = 1;
+    set32(shown, 1);
+    s_memory[me + 0x20u] = 1; /* waiting for him */
+    pickup(me);
+    CHECK(get32(shown) == 1);
+    s_memory[me + 0x20u] = 2; /* got */
+    pickup(me);
+    CHECK(get32(shown) == 0 && s_memory[OWNED + R2_DYNAMO] == 1);
+    oclass = 500; /* not the controller */
+    memcpy(s_memory + controller + 0xAAu, &oclass, 2);
+    set32(shown, 1);
+    pickup(me);
+    CHECK(get32(shown) == 1);
+    set32(0x002D1000u + 0xCu, 0xFFFFFFFFu); /* none named */
+    pickup(me);
+    CHECK(get32(shown) == 1);
+    s_memory[me + 0x20u] = 0;
+    s_memory[OWNED + R2_DYNAMO] = 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         fprintf(stderr, "usage: rac2_load_test <library>\n");
@@ -3370,6 +3409,7 @@ int main(int argc, char** argv) {
         item_puzzles_won(load, mod, &k_r2_discs[d]);
         reward_texts(load, mod, &k_r2_discs[d]);
         race_menu_lines(load, mod, &k_r2_discs[d]);
+        oozla_dynamo_scene(load, mod, &k_r2_discs[d]);
     }
 
     if (s_failures == 0) {
