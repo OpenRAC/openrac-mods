@@ -933,8 +933,14 @@ static void progress_hook(void) {
  * owned while the hero's update runs, its own moves worked. So while the Thruster-Pack is had
  * without the Heli-Pack, the Heli-Pack is his pack nowhere: not the choice, not the one the
  * Hydro-Pack gives back (previous[3]), and worn now it is swapped as the game swaps it (request[3],
- * its update's own path). g_hero_state is clank_off - 0x24FC; its request[3], current[3] and
- * previous[3] at +0x22D4, +0x22F0 and +0x230C; g_player_stats[9] is the multiplier's byte - 1. */
+ * its update's own path). The pack worn is the slot's own item (slots[3], its item at +0x1338), not
+ * current[3]: a level begun with no pack chosen (Clank off, before the Thruster-Pack was had) makes
+ * the slot with the Heli-Pack and leaves current[3] 0. The game may also take a request (current[3]
+ * the Thruster-Pack) and drop its swap while the slot is busy, and then ignores every request for the
+ * pack it holds as current: current[3] is the pack worn again and the request made again. Not while
+ * the slot swaps (its mode at +0x1334 3, not 2). g_hero_state is clank_off - 0x24FC; its request[3],
+ * current[3] and previous[3] at +0x22D4, +0x22F0 and +0x230C; g_player_stats[9] is the multiplier's
+ * byte - 1. */
 #define PACK_HELI 2
 #define PACK_THRUSTER 3
 
@@ -950,8 +956,12 @@ static void thruster_worn(void) {
         set32(hero + 0x230Cu, PACK_THRUSTER);
     }
 
-    if (*byte_at(s_disc->clank_off) == 0 && get32(hero + 0x22F0u) == PACK_HELI
-        && get32(hero + 0x22D4u) == 0) {
+    if (*byte_at(s_disc->clank_off) == 0 && get32(hero + 0x1338u) == PACK_HELI
+        && get32(hero + 0x1334u) == 2 && get32(hero + 0x22D4u) == 0) {
+        if (get32(hero + 0x22F0u) == PACK_THRUSTER) {
+            set32(hero + 0x22F0u, PACK_HELI);
+        }
+
         set32(hero + 0x22D4u, PACK_THRUSTER);
     }
 

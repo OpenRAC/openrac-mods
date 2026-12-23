@@ -401,6 +401,8 @@ codes and New games only).
 
 ## History
 
+- 2.8.2: Going Commando: the Thruster-Pack had without the Heli-Pack is Clank's pack at once, also when
+  a level began with no pack at all (he kept the Heli-Pack on, and it could not be changed).
 - 2.8.1: Going Commando: on Endako, a player without the Swingshot is put on the teleporter pad at
   the end of the Swingshot course once Clank's apartment has given its reward; Triangle there goes
   to the ship. With the Swingshot, the course plays as before.

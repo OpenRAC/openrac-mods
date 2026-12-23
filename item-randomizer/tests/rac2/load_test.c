@@ -1239,6 +1239,8 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
             const uint32_t hero_state = disc->clank_off - 0x24FCu, choice = disc->equipped + 12u;
             s_memory[disc->clank_off] = 0;
             set32(choice, 2);
+            set32(hero_state + 0x1334u, 2);
+            set32(hero_state + 0x1338u, 2);
             set32(hero_state + 0x22F0u, 2);
             set32(hero_state + 0x230Cu, 2);
             set32(hero_state + 0x22D4u, 0);
@@ -1247,6 +1249,28 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
             CHECK(s_heli_seen == 1 && s_memory[OWNED + R2_HELI_PACK] == 0);
             CHECK(get32(choice) == 3 && get32(hero_state + 0x22D4u) == 3 && get32(hero_state + 0x230Cu) == 3
                   && s_memory[disc->multiplier - 1u] == 1);
+            // The slot made with the Heli-Pack at a level's start, no pack chosen (current 0).
+            set32(hero_state + 0x22F0u, 0);
+            set32(hero_state + 0x22D4u, 0);
+            hero();
+            CHECK(get32(hero_state + 0x22D4u) == 3 && get32(hero_state + 0x22F0u) == 0);
+            // The game took the request and dropped its swap: asked again, the pack worn current.
+            set32(hero_state + 0x22F0u, 3);
+            set32(hero_state + 0x22D4u, 0);
+            hero();
+            CHECK(get32(hero_state + 0x22D4u) == 3 && get32(hero_state + 0x22F0u) == 2);
+            // While the slot swaps, and with the Thruster-Pack worn, nothing is asked.
+            set32(hero_state + 0x22F0u, 3);
+            set32(hero_state + 0x22D4u, 0);
+            set32(hero_state + 0x1334u, 3);
+            hero();
+            CHECK(get32(hero_state + 0x22D4u) == 0 && get32(hero_state + 0x22F0u) == 3);
+            set32(hero_state + 0x1334u, 2);
+            set32(hero_state + 0x1338u, 3);
+            hero();
+            CHECK(get32(hero_state + 0x22D4u) == 0 && get32(hero_state + 0x22F0u) == 3);
+            set32(hero_state + 0x1338u, 2);
+            set32(hero_state + 0x22F0u, 2);
             // The Heli-Pack had too: Clank's pack the player's choice.
             s_memory[OWNED + R2_HELI_PACK] = 1;
             set32(choice, 2);
@@ -1255,6 +1279,8 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
             CHECK(get32(choice) == 2 && get32(hero_state + 0x22D4u) == 0);
             s_memory[OWNED + R2_HELI_PACK] = 0;
             set32(choice, 0);
+            set32(hero_state + 0x1334u, 0);
+            set32(hero_state + 0x1338u, 0);
             set32(hero_state + 0x22F0u, 0);
             set32(hero_state + 0x230Cu, 0);
             set32(hero_state + 0x22D4u, 0);
