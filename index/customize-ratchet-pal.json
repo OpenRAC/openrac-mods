@@ -1,0 +1,32 @@
+{
+  "id": "customize-ratchet-pal",
+  "repo": "https://github.com/MiniZurkon/customize-ratchet-pal",
+  "path": "",
+  "description": "Choose Ratchet’s armor, helmet, and oxygen mask independently in Locked and Loaded (PAL). Wear the Barlow biker helmet, go helmetless in Carbonox, or keep the breather on during gameplay and in-game cutscenes. Your purchased armor still determines defense. Windows x64.",
+  "tags": [
+    "cosmetic"
+  ],
+  "impact": [
+    "cosmetic"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/MiniZurkon/customize-ratchet-pal/issues"
+  },
+  "media": {
+    "videos": [
+      {
+        "youtube": "6wvFb9JqzBE",
+        "caption": "Trailer"
+      }
+    ],
+    "screenshots": [
+      {
+        "src": "index/media/customize-ratchet-pal/a7e062258ecf.png"
+      },
+      {
+        "src": "index/media/customize-ratchet-pal/97b4f3cad69b.png"
+      }
+    ]
+  }
+}
