@@ -2603,6 +2603,54 @@ static void endako_apartment(openrac_mod_load_fn load, openrac_mod* mod, const r
     s_memory[OWNED + R2_SWINGSHOT] = 0;
 }
 
+/* Clank's part of Endako done here (the story's +0x08) with neither pack: on the pad by Slim Cognito's
+ * ship for 3 ticks, not in a scene; with either pack, or done before this visit, he stays. */
+static void endako_clank_end(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    openrac_api api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+    if (s_frame == NULL) {
+        return;
+    }
+    static const int packs[4][2] = {{0, 0}, {1, 0}, {0, 1}, {0, 0}};
+    const uint32_t at = disc->clank_off - 0x24FCu + 0x80u;
+    uint8_t* done = s_memory + disc->progress + 0x08u;
+    const uint8_t heli = s_memory[OWNED + R2_HELI_PACK], thruster = s_memory[OWNED + R2_THRUSTER_PACK];
+
+    for (int c = 0; c < 4; ++c) {
+        const uint32_t loads = 910u + (uint32_t)c;
+        const int moved = c == 0;
+        s_memory[OWNED + R2_HELI_PACK] = (uint8_t)packs[c][0];
+        s_memory[OWNED + R2_THRUSTER_PACK] = (uint8_t)packs[c][1];
+        *done = c == 3; /* the last: done before this visit */
+        s_hero_state = 97;
+        memset(s_memory + at, 0, 12);
+        tick(R2_ENDAKO, loads);
+        tick(R2_ENDAKO, loads);
+        *done = 1;
+        for (int k = 0; k < 40; ++k) {
+            tick(R2_ENDAKO, loads);
+            CHECK(hero_x(disc) == 0.0f); /* the scene */
+        }
+        s_hero_state = 0;
+        for (int k = 0; k < 30; ++k) {
+            tick(R2_ENDAKO, loads);
+            CHECK(hero_x(disc) == 0.0f);
+        }
+        for (int k = 0; k < 3; ++k) {
+            memset(s_memory + at, 0, 12);
+            tick(R2_ENDAKO, loads);
+            CHECK(hero_x(disc) == (moved ? 295.79f : 0.0f));
+        }
+        memset(s_memory + at, 0, 12);
+        tick(R2_ENDAKO, loads);
+        CHECK(hero_x(disc) == 0.0f);
+    }
+    *done = 0;
+    s_memory[OWNED + R2_HELI_PACK] = heli;
+    s_memory[OWNED + R2_THRUSTER_PACK] = thruster;
+}
+
 /* Joba's Infiltrator locks: marked solved in their nibbles (an odd spawn id's the high half), and a
  * lock waiting for the player (state 1) put back to its first update, to open; elsewhere, none. */
 #define LOCK_SLOT 12u
@@ -3315,6 +3363,7 @@ int main(int argc, char** argv) {
         boldan_any_hour(load, mod, &k_r2_discs[d]);
         skip_clank(load, mod, &k_r2_discs[d]);
         endako_apartment(load, mod, &k_r2_discs[d]);
+        endako_clank_end(load, mod, &k_r2_discs[d]);
         platinum_touched(load, mod, &k_r2_discs[d]);
         landing_hide(load, mod, &k_r2_discs[d]);
         joba_lock(load, mod, &k_r2_discs[d]);

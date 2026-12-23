@@ -401,6 +401,8 @@ codes and New games only).
 
 ## History
 
+- 2.8.5: Going Commando: with Clank's part of Endako done and neither the Heli-Pack nor the
+  Thruster-Pack, you are put on the teleporter at the level's end, by Slim Cognito's ship.
 - 2.8.4: Going Commando: a spaceship race won without all its rings names the platinum bolt's reward
   ("All Rings: X") above the reward line, in the box; it was drawn over the box's edge (NTSC-U v1.01).
 - 2.8.3: Going Commando: Remove Revisit Rewards Change no longer takes the bolts and experience of the

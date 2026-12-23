@@ -2601,19 +2601,102 @@ static void clank_skip(const openrac_play_status* st) {
     ++s_clank_ticks;
 }
 
-/* ---- Endako's apartment: no Swingshot, on the teleporter ----
+/* ---- Endako: no way on, on the teleporter ----
  *
  * Clank's apartment gives the Swingshot's place (Moby_SwingshotArea_Update), and the way back to the
  * ship is the Swingshot's course to its teleporter. A player without the Swingshot once that place is
  * newly had here (this visit, playing), out of the scene for 30 ticks, is put on the course's end
  * pad (class 2437, at 356.66, 184.89, 162.76), by g_hero_position for 3 ticks; Triangle there takes
- * him to the ship as the course's end would. With the Swingshot, the course is the game's. */
+ * him to the ship as the course's end would. With the Swingshot, the course is the game's.
+ *
+ * Clank's part (the story's byte +0x08 as Ratchet is back) is the same with the Heli-Pack and the
+ * Thruster-Pack: the way on is over the cranes to Slim Cognito's ship and the teleporter by it (class
+ * 2437, at 295.79, 485.20, 135.46). A player with neither pack is put on that one; its Triangle opens
+ * the one by the ship too, as the game has it. */
 #define APARTMENT_WAIT 30
 
 static int s_apartment_had = -1; /* the place's had at the last tick, -1 a new visit */
 static int s_apartment_ticks = -1;
 static uint32_t s_apartment_loads = 0xFFFFFFFFu;
 static const float k_apartment_pad[3] = {356.66f, 184.89f, 163.2f};
+static int s_clank_end_done = -1; /* Clank's part done at the last tick, -1 a new visit */
+static int s_clank_end_ticks = -1;
+static uint32_t s_clank_end_loads = 0xFFFFFFFFu;
+static const float k_clank_end_pad[3] = {295.79f, 485.2f, 135.9f};
+
+/* The hero onto a pad: *ticks from 0 (-1 none), counted once he is Ratchet and playing; at
+ * APARTMENT_WAIT, with item a or b (0 none) owned he stays, else he is put there for CLANK_TICKS. */
+static void pad_tick(
+    const openrac_play_status* st, int* ticks, int a, int b, const float pad[3], const char* line
+) {
+    if (*ticks < 0) {
+        return;
+    }
+
+    openrac_pose pose;
+    memset(&pose, 0, sizeof pose);
+    pose.size = sizeof pose;
+
+    if (s_api->hero_pose(&pose) != OPENRAC_HOOK_OK) {
+        return;
+    }
+
+    if (st->phase != OPENRAC_PLAY_PLAYING || pose.state == 97 || (pose.state >= 63 && pose.state <= 95)) {
+        if (*ticks < APARTMENT_WAIT) {
+            *ticks = 0;
+        }
+        return;
+    }
+
+    if (*ticks < APARTMENT_WAIT) {
+        ++*ticks;
+        return;
+    }
+
+    if (*ticks == APARTMENT_WAIT) {
+        if (real_owned(a) || (b != 0 && real_owned(b))) {
+            *ticks = -1;
+            return;
+        }
+        log_line(OPENRAC_LOG_INFO, line);
+    }
+
+    memcpy(byte_at(s_disc->clank_off - 0x24FCu + 0x80u), pad, 3 * sizeof(float));
+
+    if (++*ticks >= APARTMENT_WAIT + CLANK_TICKS) {
+        *ticks = -1;
+    }
+}
+
+static void clank_end_tick(const openrac_play_status* st) {
+    if (st->loads != s_clank_end_loads || !rando_on() || s_disc == NULL || s_api->hero_pose == NULL
+        || st->level != R2_ENDAKO) {
+        s_clank_end_loads = st->loads; /* a new visit: done already is not this one's */
+        s_clank_end_done = -1;
+        s_clank_end_ticks = -1;
+    }
+
+    if (!rando_on() || s_disc == NULL || s_api->hero_pose == NULL || st->level != R2_ENDAKO
+        || (st->phase != OPENRAC_PLAY_PLAYING && st->phase != OPENRAC_PLAY_SCENE)) {
+        return;
+    }
+
+    const int done = *byte_at(s_disc->progress + 0x08u) != 0;
+
+    if (s_clank_end_done == 0 && done) {
+        s_clank_end_ticks = 0;
+    }
+
+    s_clank_end_done = done;
+    pad_tick(
+        st,
+        &s_clank_end_ticks,
+        R2_HELI_PACK,
+        R2_THRUSTER_PACK,
+        k_clank_end_pad,
+        "item randomizer: Clank's part of Endako done with neither pack: on the teleporter by Slim Cognito"
+    );
+}
 
 static void apartment_tick(const openrac_play_status* st) {
     const int i = s_location_of[R2_SWINGSHOT];
@@ -2637,41 +2720,14 @@ static void apartment_tick(const openrac_play_status* st) {
     }
 
     s_apartment_had = now;
-
-    if (s_apartment_ticks < 0) {
-        return;
-    }
-
-    openrac_pose pose;
-    memset(&pose, 0, sizeof pose);
-    pose.size = sizeof pose;
-
-    if (s_api->hero_pose(&pose) != OPENRAC_HOOK_OK) {
-        return;
-    }
-
-    if (st->phase != OPENRAC_PLAY_PLAYING || pose.state == 97 || (pose.state >= 63 && pose.state <= 95)) {
-        if (s_apartment_ticks < APARTMENT_WAIT) {
-            s_apartment_ticks = 0;
-        }
-        return;
-    }
-
-    if (s_apartment_ticks < APARTMENT_WAIT) {
-        ++s_apartment_ticks;
-        return;
-    }
-
-    if (s_apartment_ticks == APARTMENT_WAIT && real_owned(R2_SWINGSHOT)) {
-        s_apartment_ticks = -1;
-        return;
-    }
-
-    memcpy(byte_at(s_disc->clank_off - 0x24FCu + 0x80u), k_apartment_pad, sizeof k_apartment_pad);
-
-    if (++s_apartment_ticks >= APARTMENT_WAIT + CLANK_TICKS) {
-        s_apartment_ticks = -1;
-    }
+    pad_tick(
+        st,
+        &s_apartment_ticks,
+        R2_SWINGSHOT,
+        0,
+        k_apartment_pad,
+        "item randomizer: Endako's apartment done with no Swingshot: on the teleporter"
+    );
 }
 
 /* ---- Boldan's Nanotech at any hour (the setting boldan_nanotech_any_hour) ----
@@ -2978,6 +3034,7 @@ static void each_tick(void* user) {
     cell_tick(&st);
     clank_skip(&st);
     apartment_tick(&st);
+    clank_end_tick(&st);
 
     if (rando_on()) {
         item_puzzles();
