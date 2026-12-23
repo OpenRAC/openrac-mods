@@ -456,6 +456,18 @@ class Builder(unittest.TestCase):
             _, errors, _ = self.fx.build(check=True)
             self.assertTrue(any(e.startswith("index/ext-hud.json: ") for e in errors), (data, errors))
 
+    def test_missing_author_is_the_repo_owner(self):
+        good = json.loads((self.fx.dir / "raw/ext-hud/HEAD/openrac-mod.json").read_bytes())
+        for author, shown in (("Maker", "Maker"), (None, "someone"), ("", "someone"), (" ", "someone")):
+            self.head(json.dumps({**good, "author": author}).encode())
+            index, errors, _ = self.fx.build()
+            self.assertEqual(errors, [])
+            self.assertEqual(mod(index, "ext-hud")["author"], shown)
+        del good["author"]
+        self.head(json.dumps(good).encode())
+        index, _, _ = self.fx.build()
+        self.assertEqual(mod(index, "ext-hud")["author"], "someone")
+
     def test_broken_head_of_new_mod_not_listed(self):
         self.head(b"[]")
         index, errors, warnings = self.fx.build()

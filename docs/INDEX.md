@@ -17,7 +17,8 @@ by Crow CI ([`.crow/index.yaml`](../.crow/index.yaml)) and signed.
   `""` for the top). Your releases need `<id>-v<version>` (or `v<version>`)
   tags with the archives the SDK's workflow makes (`SHA256SUMS` is optional when
   GitHub gives each archive a digest); new
-  releases are picked up by themselves.
+  releases are picked up by themselves. If `openrac-mod.json` has no `author`,
+  the index shows the repository's owner.
 - **A modpack** is `index/<id>.json` with `type: pack`, `name`, `author`,
   `description` and `versions: [{version, released, requires}]`: it installs
   the mods its `requires` names. A `requires` item may give that mod's settings

@@ -1444,7 +1444,8 @@ def mod_record(entry: dict, head: dict, kind: str, versions: list[dict], readme:
     mod = {
         "id": entry["id"],
         "name": str(head.get("name") or entry["id"])[:100],
-        "author": str(head.get("author") or "")[:100],
+        # A manifest may leave its author out: the repository's owner stands in.
+        "author": (str(head.get("author") or "").strip() or owner_repo(entry["repo"])[0])[:100],
         "description": listing.get("description") or short_description(head.get("description", "")),
     }
     if isinstance(head.get("license"), str) and head["license"]:
