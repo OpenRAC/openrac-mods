@@ -2500,6 +2500,52 @@ static void skip_clank(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc
     s_skip_clank = 0;
 }
 
+/* Endako's apartment: the Swingshot's place had here, no Swingshot, playing for 30 ticks: the hero is
+ * put on the Swingshot course's end pad for 3 ticks; with the Swingshot (a new visit), he stays. */
+static void endako_apartment(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
+    s_disc = disc;
+    openrac_api api = make_api(disc->version);
+    CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
+    if (s_frame == NULL) {
+        return;
+    }
+    r2_plan plan;
+    plan_of(&plan);
+    const int place = give_place(R2_SWINGSHOT);
+    CHECK(place >= 0 && plan.shuffled[place]);
+
+    const uint32_t at = disc->clank_off - 0x24FCu + 0x80u;
+    s_hero_state = 0;
+    memset(s_memory + at, 0, 12);
+    tick(R2_ENDAKO, 900);
+    set32(MARK_BITS, get32(MARK_BITS) | (1u << mark_bit(place))); /* the apartment's give */
+    for (int k = 0; k < 30; ++k) {
+        tick(R2_ENDAKO, 900);
+        CHECK(hero_x(disc) == 0.0f);
+    }
+    tick(R2_ENDAKO, 900);
+    CHECK(hero_x(disc) == 356.66f); /* the course's end pad */
+    for (int k = 0; k < 2; ++k) {
+        memset(s_memory + at, 0, 12);
+        tick(R2_ENDAKO, 900);
+        CHECK(hero_x(disc) == 356.66f);
+    }
+    memset(s_memory + at, 0, 12);
+    tick(R2_ENDAKO, 900);
+    CHECK(hero_x(disc) == 0.0f); /* 3 ticks, then left */
+
+    set32(MARK_BITS, get32(MARK_BITS) & ~(1u << mark_bit(place)));
+    s_memory[OWNED + R2_SWINGSHOT] = 1;
+    tick(R2_ENDAKO, 901); /* a new visit, the Swingshot owned */
+    tick(R2_ENDAKO, 901);
+    set32(MARK_BITS, get32(MARK_BITS) | (1u << mark_bit(place)));
+    for (int k = 0; k < 40; ++k) {
+        tick(R2_ENDAKO, 901);
+        CHECK(hero_x(disc) == 0.0f);
+    }
+    s_memory[OWNED + R2_SWINGSHOT] = 0;
+}
+
 /* Joba's Infiltrator locks: marked solved in their nibbles (an odd spawn id's the high half), and a
  * lock waiting for the player (state 1) put back to its first update, to open; elsewhere, none. */
 #define LOCK_SLOT 12u
@@ -3198,6 +3244,7 @@ int main(int argc, char** argv) {
         thermanator_elevator(load, mod, &k_r2_discs[d]);
         boldan_any_hour(load, mod, &k_r2_discs[d]);
         skip_clank(load, mod, &k_r2_discs[d]);
+        endako_apartment(load, mod, &k_r2_discs[d]);
         platinum_touched(load, mod, &k_r2_discs[d]);
         landing_hide(load, mod, &k_r2_discs[d]);
         joba_lock(load, mod, &k_r2_discs[d]);

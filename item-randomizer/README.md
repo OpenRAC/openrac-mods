@@ -401,6 +401,9 @@ codes and New games only).
 
 ## History
 
+- 2.8.1: Going Commando: on Endako, a player without the Swingshot is put on the teleporter pad at
+  the end of the Swingshot course once Clank's apartment has given its reward; Triangle there goes
+  to the ship. With the Swingshot, the course plays as before.
 - 2.8.0: Ratchet & Clank: Panda291's options (Shuffle packs, helmets, boots and skill points,
   Vendor logic, Progressive weapons, packs and nanotech, Gold bolt pack size, Bolt pack size, Bolt
   multiplier, Metal Detector bolt multiplier, Random Item start), carried in seed codes as an `X:`

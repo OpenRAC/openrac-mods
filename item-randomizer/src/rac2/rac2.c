@@ -2591,6 +2591,79 @@ static void clank_skip(const openrac_play_status* st) {
     ++s_clank_ticks;
 }
 
+/* ---- Endako's apartment: no Swingshot, on the teleporter ----
+ *
+ * Clank's apartment gives the Swingshot's place (Moby_SwingshotArea_Update), and the way back to the
+ * ship is the Swingshot's course to its teleporter. A player without the Swingshot once that place is
+ * newly had here (this visit, playing), out of the scene for 30 ticks, is put on the course's end
+ * pad (class 2437, at 356.66, 184.89, 162.76), by g_hero_position for 3 ticks; Triangle there takes
+ * him to the ship as the course's end would. With the Swingshot, the course is the game's. */
+#define APARTMENT_WAIT 30
+
+static int s_apartment_had = -1; /* the place's had at the last tick, -1 a new visit */
+static int s_apartment_ticks = -1;
+static uint32_t s_apartment_loads = 0xFFFFFFFFu;
+static const float k_apartment_pad[3] = {356.66f, 184.89f, 163.2f};
+
+static void apartment_tick(const openrac_play_status* st) {
+    const int i = s_location_of[R2_SWINGSHOT];
+
+    if (st->loads != s_apartment_loads) { /* a new visit: what is had already is not this one's */
+        s_apartment_loads = st->loads;
+        s_apartment_had = -1;
+        s_apartment_ticks = -1;
+    }
+
+    if (!rando_on() || s_disc == NULL || s_api->hero_pose == NULL || i < 0 || st->level != R2_ENDAKO) {
+        s_apartment_had = -1;
+        s_apartment_ticks = -1;
+        return;
+    }
+
+    const int now = had(i);
+
+    if (s_apartment_had == 0 && now) {
+        s_apartment_ticks = 0;
+    }
+
+    s_apartment_had = now;
+
+    if (s_apartment_ticks < 0) {
+        return;
+    }
+
+    openrac_pose pose;
+    memset(&pose, 0, sizeof pose);
+    pose.size = sizeof pose;
+
+    if (s_api->hero_pose(&pose) != OPENRAC_HOOK_OK) {
+        return;
+    }
+
+    if (st->phase != OPENRAC_PLAY_PLAYING || pose.state == 97 || (pose.state >= 63 && pose.state <= 95)) {
+        if (s_apartment_ticks < APARTMENT_WAIT) {
+            s_apartment_ticks = 0;
+        }
+        return;
+    }
+
+    if (s_apartment_ticks < APARTMENT_WAIT) {
+        ++s_apartment_ticks;
+        return;
+    }
+
+    if (s_apartment_ticks == APARTMENT_WAIT && real_owned(R2_SWINGSHOT)) {
+        s_apartment_ticks = -1;
+        return;
+    }
+
+    memcpy(byte_at(s_disc->clank_off - 0x24FCu + 0x80u), k_apartment_pad, sizeof k_apartment_pad);
+
+    if (++s_apartment_ticks >= APARTMENT_WAIT + CLANK_TICKS) {
+        s_apartment_ticks = -1;
+    }
+}
+
 /* ---- Boldan's Nanotech at any hour (the setting boldan_nanotech_any_hour) ----
  *
  * The boldan-nanotech mod's (boldan.h): Boldan's clock tower shows the Nanotech Boost by it only on
@@ -2894,6 +2967,7 @@ static void each_tick(void* user) {
     text_tick();
     cell_tick(&st);
     clank_skip(&st);
+    apartment_tick(&st);
 
     if (rando_on()) {
         item_puzzles();
