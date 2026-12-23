@@ -257,7 +257,8 @@ static void box_lines(char* out, size_t size, const char* text, const char* next
 /* The race's menu (NTSC): its description's ids (Feltzin's, Hrugis Cloud's, Gorn's). The reward
  * line is drawn 111 below the description's top, its 7th line (16 each), at the box's bottom: a
  * second line ("All Rings: X") fell out of the box. So both go in the description, ending on its
- * line 7 (from 0), and the reward line is empty. */
+ * line 7 (from 0), and the reward line is empty. The race won and its platinum bolt not, the reward
+ * line is the game's own (its bolts), and "All Rings: X" ends the description on the line above it. */
 static const int k_race_text_ntsc[3] = {0x2FDF, 0x2FEB, 0x2FF2};
 #define RACE_SLOTS 4
 #define RACE_LAST_LINE 7
@@ -290,14 +291,16 @@ static int race_add(const uint8_t* glyphs, char* out, size_t size, size_t* len, 
 
 /* `text` (the race's description), then `reward` and `rings` each from a line of its own, the last
  * ending on the box's line 7, into `out`: the reward from line 6, or higher when a name takes two
- * lines; 0 when they do not fit (no glyphs, a longer description, or more than the slots hold). */
+ * lines; 0 when they do not fit (no glyphs, a longer description, or more than the slots hold).
+ * `reward` NULL: `rings` alone, ending on line 6 (the game's reward line is drawn as line 7). */
 static int race_lines(char* out, size_t size, const char* text, const char* reward, const char* rings) {
     const uint8_t* glyphs = box_glyphs();
     const size_t start = strlen(text);
+    const int last = reward != NULL ? RACE_LAST_LINE : RACE_LAST_LINE - 1;
     if (glyphs == NULL || start + 1 > size) {
         return 0;
     }
-    for (int first = RACE_LAST_LINE - 1; first > 0; --first) {
+    for (int first = RACE_LAST_LINE - 1; first > 0; --first) { /* the first line put */
         size_t len = start;
         int line;
         memcpy(out, text, start + 1);
@@ -305,10 +308,10 @@ static int race_lines(char* out, size_t size, const char* text, const char* rewa
         if (line >= first) {
             return 0;
         }
-        if (race_add(glyphs, out, size, &len, &x, &line, reward, first)
-            && race_add(glyphs, out, size, &len, &x, &line, rings, line + 1)) {
-            if (line <= RACE_LAST_LINE) {
-                return line == RACE_LAST_LINE;
+        if ((reward == NULL || race_add(glyphs, out, size, &len, &x, &line, reward, first))
+            && race_add(glyphs, out, size, &len, &x, &line, rings, reward != NULL ? line + 1 : first)) {
+            if (line <= last) {
+                return line == last;
             }
         } else {
             return 0;
@@ -715,24 +718,28 @@ static int32_t text_hook(int32_t id) {
                 }
             }
         }
-        // The race (NTSC), its place and its platinum bolt's shuffled and not won: its description
-        // ends with both reward lines, and its reward line is empty (race_lines).
+        // The race (NTSC), its platinum bolt's place shuffled and not won: its description ends with
+        // both reward lines, and its reward line is empty; its own place won (or not shuffled), with
+        // "All Rings: X" alone, over the game's reward line (race_lines).
         if (s_challenge_case == 3 && strcmp(k_text_discs[s_text_disc].version, "ntsc") == 0
             && (id == k_race_text_ntsc[planet] || id == k_text_discs[s_text_disc].reward_line)) {
             const int i = text_challenge_place(3);
             const int bolt = text_place_of(R2K_PLATINUM, s_level * 4);
             const char* text = text_game(k_race_text_ntsc[planet]);
             const char* line = text_game(k_text_discs[s_text_disc].reward_line);
-            if (i >= 0 && bolt >= 0 && text != NULL && line != NULL) {
+            if (bolt >= 0 && text != NULL && line != NULL) {
                 const char* number = strchr(line, '%');
                 char reward[2 * TEXT_BYTES], rings[2 * TEXT_BYTES], race[RACE_SLOTS * TEXT_BYTES];
-                reward_text(s_plan.reward[i], name, sizeof name);
-                snprintf(reward, sizeof reward, "%.*s%s", number != NULL ? (int)(number - line) : 0, line, name);
+                if (i >= 0) {
+                    reward_text(s_plan.reward[i], name, sizeof name);
+                    snprintf(reward, sizeof reward, "%.*s%s", number != NULL ? (int)(number - line) : 0, line, name);
+                }
                 reward_text(s_plan.reward[bolt], name, sizeof name);
                 snprintf(rings, sizeof rings, "All Rings: %s", name);
-                if (race_lines(race, sizeof race, text, reward, rings)) {
-                    const int32_t at =
-                        id == k_race_text_ntsc[planet] ? text_put_wide(race, RACE_SLOTS) : text_put("");
+                if (race_lines(race, sizeof race, text, i >= 0 ? reward : NULL, rings)) {
+                    const int32_t at = id == k_race_text_ntsc[planet] ? text_put_wide(race, RACE_SLOTS)
+                                       : i >= 0                       ? text_put("")
+                                                                      : s_text_original(id);
                     if (at != 0) {
                         return at;
                     }

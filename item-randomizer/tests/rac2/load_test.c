@@ -3262,6 +3262,19 @@ static void race_menu_lines(openrac_mod_load_fn load, openrac_mod* mod, const r2
         }
         CHECK(strcmp(got, lines) == 0);
         CHECK(strcmp(text_at(text(0x2FE0)), "") == 0);
+        /* The race won, not its platinum bolt: "All Rings: X" on line 6, over the game's reward line. */
+        uint8_t* won = &s_memory[disc->challenges + 3u];
+        const uint8_t kept = *won;
+        *won = 1;
+        char* cut = strstr(lines, "Reward: ");
+        CHECK(cut != NULL);
+        if (cut != NULL) {
+            snprintf(cut, sizeof lines - (size_t)(cut - lines), "%s", rings);
+        }
+        text(0x2FDA);
+        CHECK(strcmp(text_at(text(0x2FDF)), lines) == 0);
+        CHECK(strncmp(text_at(text(0x2FE0)), "Reward: %", 9) == 0);
+        *won = kept;
         memset(s_memory + glyphs, 0, 1024);
     }
     s_challenges = s_platinum = 0;
