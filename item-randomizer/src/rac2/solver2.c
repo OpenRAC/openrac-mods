@@ -94,9 +94,13 @@ static int is_weapon(int item) {
     return 0;
 }
 
-/* Whether place i is in the game with these settings (the extra challenges only with theirs). */
+/* Whether place i is in the game with these settings (the extra challenges, races and arenas only
+ * with theirs). */
 static int active(const rando_settings* s, size_t i) {
-    return r2_locations[i].kind != R2K_CHALLENGE || (s->rac2 & R2O_CHALLENGES) != 0;
+    const int kind = r2_locations[i].kind;
+    return (kind != R2K_CHALLENGE || (s->rac2 & R2O_CHALLENGES) != 0)
+           && (kind != R2K_RACE || (s->rac2 & R2O_RACES) != 0)
+           && (kind != R2K_ARENA || (s->rac2 & R2O_ARENAS) != 0);
 }
 
 int r2_location_shuffled(const rando_settings* s, size_t i) {
@@ -113,6 +117,10 @@ int r2_location_shuffled(const rando_settings* s, size_t i) {
             return (s->rac2 & R2O_GADGETRON) != 0;
         case R2K_CHALLENGE:
             return (s->rac2 & R2O_CHALLENGES) != 0;
+        case R2K_RACE:
+            return (s->rac2 & R2O_RACES) != 0;
+        case R2K_ARENA:
+            return (s->rac2 & R2O_ARENAS) != 0;
         case R2K_COORD:
             return (s->rac2 & R2O_COORDS) != 0;
         case R2K_NANOTECH:
@@ -207,6 +215,14 @@ int r2_beatable(const r2_plan* plan, int* spheres) {
     r2_sweep w;
     memset(&w, 0, sizeof w);
     w.planets = plan->start_planets;
+    // With the arenas, the starting weapons are had from the start (their Heavy Lancer and Mini-Nuke
+    // challenges need the Lancer and the Gravity Bomb). Without, as before 2.9, so a code places as
+    // it did.
+    for (int k = 0; (s->rac2 & R2O_ARENAS) && k < 2; ++k) {
+        if (plan->start[k] > 0 && plan->start[k] < R2_ITEM_COUNT) {
+            w.items |= R2_BIT(plan->start[k]);
+        }
+    }
     int goal = 0;
 
     for (size_t i = 0; spheres != NULL && i < r2_location_count; ++i) {
@@ -338,6 +354,14 @@ static int fill(const rando_settings* s, r2_plan* plan, rando_rng* rng) {
             }
         }
     }
+    // With the arenas, a tutorial weapon with no starting weapon's slot to take (that weapon not in
+    // the pool): a bolt pack's, so it is still somewhere (their Heavy Lancer and Mini-Nuke
+    // challenges need it).
+    for (size_t p = count; (s->rac2 & R2O_ARENAS) && p > 0 && frees > 0; --p) {
+        if (pool[p - 1].kind == R2R_BOLTS) {
+            pool[p - 1] = (r2_reward){R2R_ITEM, freed[--frees]};
+        }
+    }
 
     for (size_t i = count; i > 1; --i) {
         const size_t j = rando_below(rng, (uint32_t)i);
@@ -452,13 +476,15 @@ size_t r2_spoiler(const r2_plan* plan, const char* mod_version, char* out, size_
     rando_encode(s, code);
     snprintf(line, sizeof line,
              "Going Commando item randomizer %s\nSeed code: %s\nLogic: %s\n"
-             "Shuffled: %s%s%s%s%s%s%s\nStarting weapons (%s): %s, %s\n",
+             "Shuffled: %s%s%s%s%s%s%s%s%s\nStarting weapons (%s): %s, %s\n",
              mod_version, code, rando_difficulty_name(s->difficulty),
              (s->pools & POOL_GADGETS) ? "gadgets " : "", (s->pools & POOL_WEAPONS) ? "weapons " : "",
              (s->rac2 & R2O_PLATINUM) ? "platinum-bolts " : "",
              (s->rac2 & R2O_MEGACORP) ? "megacorp-vendor " : "",
              (s->rac2 & R2O_GADGETRON) ? "gadgetron-vendor " : "",
              (s->rac2 & R2O_CHALLENGES) ? "spaceship-challenges " : "",
+             (s->rac2 & R2O_RACES) ? "hoverbike-races " : "",
+             (s->rac2 & R2O_ARENAS) ? "arena-challenges " : "",
              (s->rac2 & R2O_COORDS) ? "coordinates" : "",
              k_starts[r2_start_choice(s)], r2_item_name(plan->start[0]), r2_item_name(plan->start[1]));
     put(&o, line);

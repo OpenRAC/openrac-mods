@@ -54,6 +54,8 @@ EXPENSIVE = {43, 44}
 # What every vendor slot and the Hypnomatic's maker are: purchases, kept out of Relaxed's way on.
 PRICEY_ITEMS = {55, 49}
 CHALLENGE_BASE = {0x1000: 0, 0x2000: 3, 0x3000: 6}  # Feltzin, Hrugis Cloud, Gorn: 3 each
+RACE_BASE = {0x4000: 0, 0x5000: 4}  # Barlow's and Joba's hoverbike races after the first: 4 each
+ARENA_BASE = 0x6000  # the arenas' challenges after the story's: key the win count's byte of the story's
 
 
 # ---- import ----
@@ -72,6 +74,7 @@ class Options:
     randomize_megacorp_vendor = 1  # the Spiderbot Glove is an item (its slot gives it otherwise)
     randomize_gadgetron_vendor = 1
     extra_spaceship_challenge_locations = 1
+    extra_hoverbike_race_locations = 1
 
 
 class State:
@@ -191,8 +194,11 @@ def import_table(apworld: Path, archipelago: Path):
                 for r in contract['check_maps']['NANOTECH_OFFSET_TO_LOCATION_ID']}
 
     ram = types.SimpleNamespace(secondary_inventory=0, feltzin_challenge_wins=0x1000,
-                                hrugis_challenge_wins=0x2000, gorn_challenge_wins=0x3000)
+                                hrugis_challenge_wins=0x2000, gorn_challenge_wins=0x3000,
+                                barlow_race_wins=0x4000, joba_race_wins=0x5000, game_flags=ARENA_BASE)
     rows = []
+    races = []  # after every other place: a place's row is its index in a save (the Item Log's order)
+    arenas = []  # and after the races
 
     def row(name, kind, level, key, vanilla, need, flags=()):
         names = sorted({n for w in need for n in w})
@@ -231,12 +237,21 @@ def import_table(apworld: Path, archipelago: Path):
                 flags = ['R2F_PRICEY'] + (['R2F_EXPENSIVE'] if item in EXPENSIVE else [])
                 kind = 'R2K_MEGACORP' if loc in megacorp else 'R2K_GADGETRON'
                 row(name, kind, planet.number, item, ('R2R_ITEM', item), need, tuple(flags))
+            elif loc.enable_if is not None and loc.checked_flag_address(ram) & ~0xFFF == ARENA_BASE:
+                arenas.append((loc.location_id, name, planet.number, loc.checked_flag_address(ram) & 0xFFF, need))
+            elif loc.enable_if is not None and loc.checked_flag_address(ram) & ~0xFFF in RACE_BASE:
+                at = loc.checked_flag_address(ram)
+                races.append((name, planet.number, RACE_BASE[at & ~0xFFF] + (at & 0xFFF) - 1, need))
             elif loc.enable_if is not None:
                 at = loc.checked_flag_address(ram)
                 key = CHALLENGE_BASE[at & ~0xFFF] + (at & 0xFFF) - 1
                 row(name, 'R2K_CHALLENGE', planet.number, key, ('R2R_BOLTS', 0), need)
             else:
                 raise SystemExit(f'{name}: a location of no kind the item randomizer knows')
+    for name, level, key, need in sorted(races, key=lambda r: r[2]):
+        row(name, 'R2K_RACE', level, key, ('R2R_BOLTS', 0), need)
+    for _, name, level, key, need in sorted(arenas):
+        row(name, 'R2K_ARENA', level, key, ('R2R_BOLTS', 0), need)
     # Every location of the APWorld is a place, and nothing else is.
     assert sorted(r[0] for r in rows) == sorted(rule_of), set(rule_of) ^ {r[0] for r in rows}
     return rows, dict(equipment, **{PARTS: PARTS_BIT}), coords
@@ -289,6 +304,8 @@ KINDS = {
     'R2K_WRENCH': 'OmniWrench upgrade',
     'R2K_PART': 'Hypnomatic Part',
     'R2K_GOAL': 'Goal',
+    'R2K_RACE': 'Extra hoverbike race',
+    'R2K_ARENA': 'Extra arena challenge',
 }
 PLANETS = ['Aranos', 'Oozla', 'Maktar Nebula', 'Endako', 'Barlow', 'Feltzin System', 'Notak',
            'Siberius', 'Tabora', 'Dobbo', 'Hrugis Cloud', 'Joba', 'Todano', 'Boldan',
@@ -389,8 +406,9 @@ def render(rows):
         'bolt with *Shuffle platinum bolts*, the Nanotech Boosts, the OmniWrench upgrades and the '
         'Hypnomatic Parts always (APRac2 has them in every seed), the '
         'vendors with *Randomize Megacorp Vendor* and *Randomize Gadgetron Vendor*, and the extra '
-        'spaceship challenges with *Extra Spaceship Challenge Locations* (they give a bolt pack in the '
-        'game\'s place). Places not shuffled give what the game gives there, and the logic counts it.',
+        'spaceship challenges with *Extra Spaceship Challenge Locations*, the extra hoverbike races '
+        'with *Extra Hoverbike Race Locations* and the extra arena challenges with *Extra Arena Challenge '
+        'Locations* (they give a bolt pack in the game\'s place). Places not shuffled give what the game gives there, and the logic counts it.',
         '',
         'Goal: Yeedil: Defeat Mutated Protopet.',
         '',

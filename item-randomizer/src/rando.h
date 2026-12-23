@@ -225,7 +225,7 @@ typedef struct rando_settings {
     uint8_t start_weapons; /* RANDO_START_WEAPONS_*: with keep_start, a random starting weapon */
     uint8_t gold_progression; /* gold bolts may hold progression (G: codes); 0: never, as before */
     uint8_t rac2_code;     /* Going Commando: the code has its "C" prefix (rac2's R2O_* below) */
-    uint8_t rac2;          /* Going Commando's own settings, R2O_* (rac2/rando2.h) */
+    uint16_t rac2;         /* Going Commando's own settings, R2O_* (rac2/rando2.h) */
     /* Panda291's RAC1 options (the code's X: prefix): 0 in each is what a code without one means */
     uint8_t keep_gadgets;   /* RANDO_KEEP_*: gadget rows left as the game has them (0) */
     uint8_t skill_points;   /* the skill points are locations, with 30 gold bolts more (0) */

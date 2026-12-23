@@ -116,6 +116,8 @@ enum {
     R2K_WRENCH,    /* an OmniWrench upgrade's seller: key 0 Tabora's, 1 Aranos Prison's */
     R2K_PART,      /* a Hypnomatic Part: key 0..2 (Smolg's, Damosel's, Grelbin's) */
     R2K_GOAL,      /* the end of the game */
+    R2K_RACE,      /* a hoverbike race after the first: key 0..7 (Barlow's races 2..5, Joba's 2..5) */
+    R2K_ARENA,     /* an arena challenge after the story's: key its win count's byte in the story's */
 };
 
 /* What a place gives. */
@@ -184,7 +186,9 @@ extern const size_t r2_start_weapon_count;
 #define R2O_START_SHIFT 5              /* Starting weapons, two bits: R2_START_* */
 #define R2O_START_MASK 0x60u
 #define R2O_COORDS 0x80u              /* Shuffle coordinates (a game starts at the Ship Shack) */
-#define R2O_ALL 0xFFu
+#define R2O_RACES 0x100u              /* Extra Hoverbike Race Locations */
+#define R2O_ARENAS 0x200u             /* Extra Arena Challenge Locations */
+#define R2O_ALL 0x3FFu
 
 enum { R2_START_VANILLA, R2_START_BALANCED, R2_START_NON_BROKEN, R2_START_UNRESTRICTED };
 
@@ -194,7 +198,7 @@ static inline int r2_start_choice(const rando_settings* s) {
 
 /* ---- the placement (solver2.c) ---- */
 
-#define R2_MAX_LOCATIONS 128
+#define R2_MAX_LOCATIONS 160
 
 typedef struct r2_plan {
     rando_settings settings;

@@ -139,9 +139,13 @@ static uint64_t payload_of(const rando_settings* s) {
            | ((uint64_t)(s->pools & POOL_ALL) << CODE_POOLS_SHIFT) | (s->seed & RANDO_SEED_MASK);
 }
 
-/* Going Commando's settings in the checksum, so a mistyped prefix is no code; nothing for others. */
+/* Going Commando's settings in the checksum, so a mistyped prefix is no code; nothing for others.
+ * Their ninth and tenth bits (R2O_RACES, R2O_ARENAS, since 2.9) are bits 63 and 53, so a code
+ * without them is as before. */
 static uint64_t rac2_salt(int rac2_code, int rac2) {
-    return rac2_code ? (uint64_t)(0x100 | rac2) << 54 : 0;
+    return rac2_code ? (uint64_t)(0x100 | (rac2 & 0xFF)) << 54 | (uint64_t)((rac2 >> 8) & 1) << 63
+                           | (uint64_t)((rac2 >> 9) & 1) << 53
+                     : 0;
 }
 
 /* Panda291's RAC1 options as the X: prefix's 20 bits; 0 when all are as a code before them meant. */
@@ -264,7 +268,7 @@ int rando_decode(const char* text, rando_settings* s) {
             return 0;
         }
         rac2 = (hi << CODE_CHAR_BITS) | lo;
-        if (rac2 & ~0xFF) {
+        if (rac2 & ~0x3FF) {
             return 0;
         }
         rac2_code = 1;
@@ -371,7 +375,7 @@ int rando_decode(const char* text, rando_settings* s) {
     rando_settings* const dst = s;
     s = &read;
     s->rac2_code = (uint8_t)rac2_code;
-    s->rac2 = (uint8_t)rac2;
+    s->rac2 = (uint16_t)rac2;
     s->random_start = (uint8_t)random_start;
     s->start_weapons = (uint8_t)start_weapons;
     s->gold_progression = (uint8_t)gold_progression;

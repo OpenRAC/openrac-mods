@@ -19,7 +19,7 @@ What each place needs in the item randomizer's Going Commando seeds. The places 
 - *Expert only*: the RYNO II's and the Zodiac's slots, the most expensive purchases (APRac2's Exclude Very Expensive Items, now part of Logic).
 - *with Mandatory items on platinum bolts*: a platinum bolt's place holds what you need only with that setting on. Otherwise it holds a weapon, a platinum bolt or a bolt pack.
 
-**Kind** is when the place is shuffled: an NPC or pickup with *Shuffle gadgets* or *Shuffle weapons* (by what the game gives there), coordinates with *Shuffle coordinates*, a platinum bolt with *Shuffle platinum bolts*, the Nanotech Boosts, the OmniWrench upgrades and the Hypnomatic Parts always (APRac2 has them in every seed), the vendors with *Randomize Megacorp Vendor* and *Randomize Gadgetron Vendor*, and the extra spaceship challenges with *Extra Spaceship Challenge Locations* (they give a bolt pack in the game's place). Places not shuffled give what the game gives there, and the logic counts it.
+**Kind** is when the place is shuffled: an NPC or pickup with *Shuffle gadgets* or *Shuffle weapons* (by what the game gives there), coordinates with *Shuffle coordinates*, a platinum bolt with *Shuffle platinum bolts*, the Nanotech Boosts, the OmniWrench upgrades and the Hypnomatic Parts always (APRac2 has them in every seed), the vendors with *Randomize Megacorp Vendor* and *Randomize Gadgetron Vendor*, and the extra spaceship challenges with *Extra Spaceship Challenge Locations*, the extra hoverbike races with *Extra Hoverbike Race Locations* and the extra arena challenges with *Extra Arena Challenge Locations* (they give a bolt pack in the game's place). Places not shuffled give what the game gives there, and the logic counts it.
 
 Goal: Yeedil: Defeat Mutated Protopet.
 
@@ -71,6 +71,17 @@ Goal: Yeedil: Defeat Mutated Protopet.
 | Maktar: Deactivate Jamming Array | Coordinates | Maktar Nebula Coordinates, Tractor Beam | every Logic |
 | Maktar: Jamming Array - Platinum Bolt | Platinum bolt | Maktar Nebula Coordinates, Tractor Beam, *Jump* | with *Mandatory items on platinum bolts* |
 | Maktar: Crane - Platinum Bolt | Platinum bolt | Maktar Nebula Coordinates | with *Mandatory items on platinum bolts* |
+| Maktar: Arena Hazard Challenge | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Chainblade Challenge | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Time Challenge - 30 Enemies | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena B2 Brawler Battle | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Time Challenge - 60 Enemies | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Mega Challenge | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Heavy Lancer Challenge | Extra arena challenge | Lancer, Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Mini-Nuke Challenge | Extra arena challenge | Gravity Bomb, Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Tag Team Battle | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Endurance Challenge | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
+| Maktar: Arena Ultimate Challenge | Extra arena challenge | Maktar Nebula Coordinates | every Logic |
 
 ## Endako
 
@@ -101,6 +112,10 @@ Goal: Yeedil: Defeat Mutated Protopet.
 | Barlow: Gadgetron Vendor - Weapon 4 | Gadgetron vendor | Barlow Coordinates | Standard, Expert |
 | Barlow: Gadgetron Vendor - Weapon 5 | Gadgetron vendor | Barlow Coordinates | Expert only |
 | Barlow: Gadgetron Vendor - Weapon 6 | Gadgetron vendor | Barlow Coordinates | Standard, Expert |
+| Barlow: Hoverbike Race 2 | Extra hoverbike race | Barlow Coordinates, Electrolyzer, *Jump* | every Logic |
+| Barlow: Hoverbike Race 3 | Extra hoverbike race | Barlow Coordinates, Electrolyzer, *Jump* | every Logic |
+| Barlow: Hoverbike Race 4 | Extra hoverbike race | Barlow Coordinates, Electrolyzer, *Jump* | every Logic |
+| Barlow: Hoverbike Race 5 | Extra hoverbike race | Barlow Coordinates, Electrolyzer, *Jump* | every Logic |
 
 ## Feltzin System
 
@@ -175,13 +190,26 @@ Goal: Yeedil: Defeat Mutated Protopet.
 | Joba: First Hoverbike Race - Charge Boots | NPC or pickup | Joba Coordinates, Swingshot | every Logic |
 | Joba: Shady Salesman - Levitator | NPC or pickup | Dynamo, Joba Coordinates, *Jump* | every Logic |
 | Joba: Arena Battle - Gravity Boots | NPC or pickup | Dynamo, Joba Coordinates, Levitator, *Jump* | every Logic |
-| Joba: Arena Cage Match - Infiltrator | NPC or pickup | Dynamo, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Cage Match - Infiltrator | NPC or pickup | Dynamo, Gravity Boots, Joba Coordinates, Levitator, *Jump* | every Logic |
 | Joba: Hidden Cliff - Platinum Bolt | Platinum bolt | Dynamo, Joba Coordinates, Swingshot | with *Mandatory items on platinum bolts* |
 | Joba: Levitator Tower - Platinum Bolt | Platinum bolt | Dynamo, Joba Coordinates, Levitator, *Jump* | with *Mandatory items on platinum bolts* |
 | Joba: Hoverbike Race Shortcut - Nanotech Boost | Nanotech Boost | Joba Coordinates, Swingshot | every Logic |
 | Joba: Timed Dynamo Course - Nanotech Boost | Nanotech Boost | Dynamo, Joba Coordinates | every Logic |
 | Joba: Megacorp Vendor - New Weapon 1 | Megacorp vendor | Joba Coordinates | Standard, Expert |
 | Joba: Megacorp Vendor - New Weapon 2 | Megacorp vendor | Joba Coordinates | Standard, Expert |
+| Joba: Hoverbike Race 2 | Extra hoverbike race | Joba Coordinates, Swingshot | every Logic |
+| Joba: Hoverbike Race 3 | Extra hoverbike race | Joba Coordinates, Swingshot | every Logic |
+| Joba: Hoverbike Race 4 | Extra hoverbike race | Joba Coordinates, Swingshot | every Logic |
+| Joba: Hoverbike Race 5 | Extra hoverbike race | Joba Coordinates, Swingshot | every Logic |
+| Joba: Arena Arachnoid Battle | Extra arena challenge | Dynamo, Gravity Boots, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Damage Avoidance Challenge | Extra arena challenge | Dynamo, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Hazard Cage Match | Extra arena challenge | Dynamo, Gravity Boots, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Time Challenge - 90 Enemies | Extra arena challenge | Dynamo, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Megapede Battle | Extra arena challenge | Dynamo, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Wrench Challenge | Extra arena challenge | Dynamo, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Heavy Lancer Challenge | Extra arena challenge | Dynamo, Joba Coordinates, Lancer, Levitator, *Jump* | every Logic |
+| Joba: Arena Megapede Time Challenge | Extra arena challenge | Dynamo, Joba Coordinates, Levitator, *Jump* | every Logic |
+| Joba: Arena Impossible Challenge | Extra arena challenge | Dynamo, Gravity Boots, Joba Coordinates, Levitator, *Jump* | every Logic |
 
 ## Todano
 

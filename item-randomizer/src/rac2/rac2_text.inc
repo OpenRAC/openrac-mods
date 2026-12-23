@@ -15,10 +15,11 @@
  *     number ("Reward: "). The first challenge's menu draws that line only for a replay's bolts, so
  *     before its first win its description ends with it, in two slots side by side for its length.
  *   - The hoverbike races' menus (Barlow's, Joba's): the first race's reward line, its "Prize:",
- *     names its place's reward before the bolts the race pays too ("Prize: X + 2000 Bolts"). Joba's
- *     first race pays no bolts the first time: its line is the game's "%s ?", whose " ?" is cut
- *     while the line is drawn ("Prize: X"). Each level keeps its own race index: Joba's copy of the
- *     race code reads its own, not Barlow's.
+ *     names its place's reward alone ("Prize: X"), and so does each other race's with Extra
+ *     Hoverbike Race Locations, until it is won. The line is the game's "%s %d %s" (the word, the
+ *     bolts it pays), or its "%s ?" for a prize of no bolts (Joba's first, the first time): both are
+ *     cut after the "%s" while the line is drawn. Each level keeps its own race index: Joba's copy
+ *     of the race code reads its own, not Barlow's.
  *   - The Giant Clank pads (Dobbo's, Damosel's) and Maktar's portal to the Jamming Array: their
  *     notice (giant_clank_pad_update, portal_update) ends with ": X", the reward of the
  *     place the challenge beyond them is, as the item randomizer's RAC1 Giant Clank has it; so do
@@ -75,38 +76,112 @@ static const struct {
     int telescreen[2];    /* Smolg's telescreen transmission seller: his prompts (too few bolts, enough) */
     int mystic[2];        /* Grelbin's Mystic (a Hypnomatic Part for 16 moonstones): his prompts */
     uint32_t race_index_joba; /* Joba's copy of g_selected_race_index */
-    uint32_t race_unknown_joba; /* Joba's race menu's "%s ?" (a prize of no bolts) */
+    uint32_t arena_times[2];      /* the arena menus' "%s %d" (the times won): Maktar, Joba */
+    uint32_t arena_glyphs[2];     /* the arena levels' medium font (each glyph's advance: its 4th byte) */
 } k_text_discs[] = {
     {"ntsc", "func_00288FB8", 0x2FE0,
      {{0x2FD6, 0x2FD8, 0x2FD7, 0x2FDA}, {0x2FE2, 0x2FE3, 0x2FE5, 0x2FE6}, {0x2FF4, 0x2FF5, 0x2FF6, 0x2FF7}},
      0x2F7D, 0x001B0904u, {0x27C6, 0x27ED, 0x27B4}, {0x27B0, 0x27CD}, {0x27D1, 0x27D2}, {0x27CE, 0x27CF},
-     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}, {0x27D7, 0x27D8}, {0x27DE, 0x27DF}, 0x001B0894u, 0x001B08E0u},
+     {0x27BB, 0x27BC}, {0x27D9, 0x27DA, 0x27DB}, {0x27D5, 0x27D6}, {0x27D3, 0x27D4}, 0x2F3F, 0x2FC6, {0x2FDB, 0x2FE7, 0x2FEF}, {0x2F46, 0x2F96, 0x2F97}, {0x27D7, 0x27D8}, {0x27DE, 0x27DF}, 0x001B0894u,
+     {0x001B1328u, 0x001B16E8u}, {0x0028ED30u, 0x002A3E70u}},
     {"pal", "func_002898E8", 0xF04,
      {{0xEFA, 0xEFC, 0xEFB, 0xEFE}, {0xF06, 0xF07, 0xF09, 0xF0A}, {0xF18, 0xF19, 0xF1A, 0xF1B}},
      0xEA2, 0x001B0934u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}, {0x1329, 0x132A}, {0x1330, 0x1331}, 0x001B08C4u, 0x001B0910u},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0xE64, 0xEEB, {0xEFF, 0xF0B, 0xF13}, {0xE6B, 0xEBB, 0xEBC}, {0x1329, 0x132A}, {0x1330, 0x1331}, 0x001B08C4u,
+     {0x001B1398u, 0x001B1788u}, {0x0028EB30u, 0x002A3CF0u}},
     {"ntsc2", "func_002899F8", 0x2E76,
      {{0x2E6C, 0x2E6E, 0x2E6D, 0x2E70}, {0x2E78, 0x2E79, 0x2E7B, 0x2E7C}, {0x2E8A, 0x2E8B, 0x2E8C, 0x2E8D}},
      0x2E13, 0x001B08B4u, {0x1318, 0x133F, 0x1306}, {0x1302, 0x131F}, {0x1323, 0x1324}, {0x1320, 0x1321},
-     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}, {0x1329, 0x132A}, {0x1330, 0x1331}, 0x001B0844u, 0x001B0890u},
+     {0x130D, 0x130E}, {0x132B, 0x132C, 0x132D}, {0x1327, 0x1328}, {0x1325, 0x1326}, 0x2DD5, 0x2E5C, {0x2E71, 0x2E7D, 0x2E85}, {0x2DDC, 0x2E2C, 0x2E2D}, {0x1329, 0x132A}, {0x1330, 0x1331}, 0x001B0844u,
+     {0x001B1328u, 0x001B1708u}, {0x0028EDB0u, 0x002A3F70u}},
 };
 static int s_text_disc = -1;
 static uint32_t s_text_frame;       /* the ticks (text_tick) */
 static uint32_t s_arena_seen = ~0u; /* the tick an arena's challenge menu was last on screen */
 
-static uint32_t s_race_cut; /* Joba's "%s ?" whose " ?" is cut (its space a NUL), or 0 */
+/* The race menu's two formats, at the same distance after the level's race index on every disc: the
+ * word with the bolts ("%s %d %s") and with a prize of no bolts ("%s ?"). */
+static const uint32_t k_race_formats[2] = {0x3Cu, 0x4Cu};
+static uint32_t s_race_cut[2]; /* each cut after its "%s" (its space a NUL), or 0: a race menu's, or
+                                * an arena menu's (arena_times) */
+static int s_race_cut_level = -1;
+static int s_arena_cut; /* the cut is an arena menu's: back at the next text, not the next tick */
 
-/* Joba's race menu's " ?" back, as the game has it. */
-static void race_uncut(void) {
-    if (s_race_cut != 0 && s_level == R2_JOBA && *(char*)OPENRAC_G(s_api, s_race_cut + 2u) == '\0') {
-        *(char*)OPENRAC_G(s_api, s_race_cut + 2u) = ' ';
+/* A menu's "Prize:" line at most, its word included: the space it has beside the word, and the menus
+ * make it in 64 bytes of their own. */
+#define PRIZE_LINE 38
+
+/* The arenas' menus (Extra Arena Challenge Locations): a challenge whose place is to be had names its
+ * reward in the box of the times won, which the menu draws only for a challenge won. On every disc the
+ * menu fetches "Prize:" (the footer's id + 5) and the bolts' word, asks the challenge's prize
+ * (rac2.arena.prize), makes and draws that line, reads the win count, then, unless it is 0, fetches
+ * "Times won" (the footer's id - 1), reads the count again and makes "%s %d" of the two. So a count
+ * of 0 is 1 from the prize's asking to that fetch, and the format is cut to the word, the reward, for
+ * the line. The prize is asked at a win too, where the count is the game's to add to: only one asked
+ * right after those two texts is the menu's. Each challenge's win count is a byte of the story's, by
+ * its index in the menu (arena_get_challenge_save_index, Maktar's; arena_get_challenge_flag_index,
+ * Joba's): an R2K_ARENA place's key. */
+static const uint8_t k_arena_flags_maktar[14] = {49, 52, 50, 51, 53, 54, 55, 56, 145, 57, 58, 59, 146, 147};
+static const uint8_t k_arena_flags_joba[13] = {61, 62, 63, 64, 65, 66, 67, 68, 71, 69, 70, 72, 75};
+static int32_t (*s_arena_prize)(int32_t challenge);
+static int s_arena_words;            /* the menu's texts just fetched: "Prize:" (1), then the bolts' word (2) */
+static int s_arena_box = -1;         /* the place the times won's box is to name next */
+static uint32_t s_arena_win;         /* the win count made 1 until then, or 0 */
+static int s_box_place = -1;         /* the place it named last, on tick s_box_seen, since s_box_since */
+static uint32_t s_box_seen, s_box_since;
+
+/* The times won's box: its text begins at x 275, and has this much width. A longer reward scrolls: it
+ * waits BOX_HOLD ticks, goes a letter each BOX_STEP, waits at its end and begins again. */
+#define BOX_WIDTH 150
+#define BOX_HOLD 75u
+#define BOX_STEP 10u
+
+/* The win count made 1 for the menu, back at 0. */
+static void arena_win_back(void) {
+    if (s_arena_win != 0 && *byte_at(s_arena_win) == 1) {
+        *byte_at(s_arena_win) = 0;
     }
-    s_race_cut = 0;
+    s_arena_win = 0;
+}
+
+/* The menu's formats back, as the game has them. */
+static void race_uncut(void) {
+    s_arena_cut = 0;
+    for (int k = 0; k < 2; ++k) {
+        if (s_race_cut[k] != 0 && s_level == s_race_cut_level) {
+            char* f = (char*)OPENRAC_G(s_api, s_race_cut[k]);
+
+            if (memcmp(f, "%s", 3) == 0) {
+                f[2] = ' ';
+            }
+        }
+
+        s_race_cut[k] = 0;
+    }
+}
+
+/* The menu's two formats, each cut to its "%s" while the line is drawn (race_uncut). */
+static void race_cut(uint32_t first, uint32_t second) {
+    race_uncut();
+    s_race_cut_level = s_level;
+
+    for (int k = 0; k < 2; ++k) {
+        const uint32_t at = s_api->relocate_level_data(s_level, k == 0 ? first : second);
+        char* f = (char*)OPENRAC_G(s_api, at);
+
+        if (memcmp(f, "%s ", 3) == 0) {
+            f[2] = '\0';
+            s_race_cut[k] = at;
+        }
+    }
 }
 
 static void text_tick(void) {
     ++s_text_frame;
     race_uncut();
+    s_arena_box = -1;
+    s_arena_words = 0;
+    arena_win_back();
 }
 
 /* An id among n. */
@@ -665,7 +740,88 @@ static int32_t text_got(int i) {
     return text_put(out);
 }
 
+/* "<word> <name>" for a "Prize:" line, a name too long for it cut short with "...". */
+static void prize_line(const char* word, const char* name, char* out, size_t size) {
+    const int n = snprintf(out, size, "%s %s", word, name);
+    if (n > PRIZE_LINE && size > PRIZE_LINE) {
+        memcpy(out + PRIZE_LINE - 3, "...", 4);
+    }
+}
+
+/* Challenge c's place, by its index in the arena's menu, while it is to be had; else -1. */
+static int arena_place(int c) {
+    const int maktar = s_level == R2_MAKTAR;
+
+    return (maktar || s_level == R2_JOBA) && c >= 0 && c < (maktar ? 14 : 13)
+               ? text_place_of(R2K_ARENA, maktar ? k_arena_flags_maktar[c] : k_arena_flags_joba[c])
+               : -1;
+}
+
+static int box_advance(const uint8_t* glyphs, char c) {
+    return glyphs != NULL ? (int8_t)glyphs[(uint8_t)c * 4 + 3] : 9;
+}
+
+/* As much of `name` as the times won's box has room for, `ticks` after it came up. */
+static void box_scroll(const char* name, uint32_t ticks, char* out, size_t size) {
+    const uint8_t* glyphs = NULL;
+    if (s_text_disc >= 0 && s_api->relocate_level_data != NULL) {
+        const uint32_t at = k_text_discs[s_text_disc].arena_glyphs[s_level == R2_MAKTAR ? 0 : 1];
+        glyphs = (const uint8_t*)OPENRAC_G(s_api, s_api->relocate_level_data(s_level, at));
+        if (box_advance(glyphs, ' ') <= 0 || box_advance(glyphs, 'R') <= 0) {
+            glyphs = NULL;
+        }
+    }
+    size_t last = strlen(name); /* the first letter shown at the end */
+    for (int width = 0; last > 0 && (width += box_advance(glyphs, name[last - 1])) <= BOX_WIDTH;) {
+        --last;
+    }
+    size_t from = 0;
+    if (last > 0) {
+        const uint32_t t = ticks % (2u * BOX_HOLD + (uint32_t)last * BOX_STEP);
+        from = t < BOX_HOLD ? 0 : (t - BOX_HOLD) / BOX_STEP + 1u;
+        from = from < last ? from : last;
+    }
+    size_t n = 0;
+    for (int width = 0; name[from + n] != '\0' && n + 1 < size
+                        && (width += box_advance(glyphs, name[from + n])) <= BOX_WIDTH;) {
+        out[n] = name[from + n];
+        ++n;
+    }
+    out[n] = '\0';
+}
+
+/* rac2.arena.prize: asked by the menu for challenge c, its reward named in the times won's box next. */
+static int32_t arena_prize_hook(int32_t c) {
+    const int32_t bolts = s_arena_prize(c);
+    const int menu = s_arena_words == 2;
+
+    s_arena_words = 0;
+    if (menu && s_text_disc >= 0 && s_api->relocate_level_data != NULL && rando_on()
+        && (s_plan.settings.rac2 & R2O_ARENAS)) {
+        const int i = arena_place(c);
+        if (i >= 0) {
+            const uint32_t count = s_disc->progress + (uint32_t)r2_locations[i].key;
+            s_arena_box = i;
+            if (*byte_at(count) == 0) {
+                *byte_at(count) = 1;
+                s_arena_win = count;
+            }
+        }
+    }
+    return bolts;
+}
+
 static int32_t text_hook(int32_t id) {
+    const int box = s_arena_box;
+    s_arena_box = -1;
+    arena_win_back();
+    s_arena_words = s_text_disc >= 0 && id == k_text_discs[s_text_disc].arena_footer + 5 ? 1
+                    : s_arena_words == 1                                               ? 2
+                                                                                        : 0;
+    if (s_arena_cut) { /* the arena's box is made. The race menu fetches its bolts' word before it
+                        * makes its line, so its cut stays. */
+        race_uncut();
+    }
     if (!rando_on() || (id >= TEXT_SLOT && id < TEXT_SLOT + TEXT_SLOTS)) {
         return s_text_original(id);
     }
@@ -888,34 +1044,48 @@ static int32_t text_hook(int32_t id) {
         }
     }
 
-    // The hoverbike races' menus: the first race's "Prize:", its place's reward before its bolts
-    // (Barlow's), or its reward alone (Joba's, the game's " ?" cut while the line is drawn).
+    // The hoverbike races' menus: a race's "Prize:", then its place's reward alone (the game's bolts
+    // or " ?" cut while the line is drawn, race_cut). Races 2 to 5 are
+    // places with Extra Hoverbike Race Locations (R2K_RACE: Barlow's keys 0..3, Joba's 4..7).
     if (s_text_disc >= 0 && id == k_text_discs[s_text_disc].race_reward
         && (s_level == R2_BARLOW || s_level == R2_JOBA) && s_api->relocate_level_data != NULL) {
         const int joba = s_level == R2_JOBA;
-        const uint32_t at = s_api->relocate_level_data(s_level, joba ? k_text_discs[s_text_disc].race_index_joba
-                                                                     : k_text_discs[s_text_disc].race_index);
+        const uint32_t index = joba ? k_text_discs[s_text_disc].race_index_joba
+                                    : k_text_discs[s_text_disc].race_index;
+        const uint32_t at = s_api->relocate_level_data(s_level, index);
         int32_t race;
         memcpy(&race, OPENRAC_G(s_api, at), 4);
-        const int i = race != 0 ? -1
-                      : joba ? text_place_of(R2K_GIVE, R2_CHARGE_BOOTS)
-                             : text_place_of(R2K_COORD, R2_FELTZIN); /* the Transmission */
+        const int i = race >= 1 && race <= 4 ? text_place_of(R2K_RACE, (joba ? 4 : 0) + race - 1)
+                      : race != 0 ? -1
+                      : joba      ? text_place_of(R2K_GIVE, R2_CHARGE_BOOTS)
+                                  : text_place_of(R2K_COORD, R2_FELTZIN); /* the Transmission */
         const char* word = text_game(id);
         if (i >= 0 && word != NULL) {
             reward_text(s_plan.reward[i], name, sizeof name);
-            snprintf(out, sizeof out, joba ? "%s %s" : "%s %s +", word, name);
+            prize_line(word, name, out, sizeof out);
             const int32_t put = text_put(out);
             if (put != 0) { /* a game address: the port's slots may be past 0x7FFFFFFF */
-                if (joba) {
-                    const uint32_t fmt = s_api->relocate_level_data(R2_JOBA, k_text_discs[s_text_disc].race_unknown_joba);
-                    char* f = (char*)OPENRAC_G(s_api, fmt);
-                    if (memcmp(f, "%s ?", 5) == 0) {
-                        f[2] = '\0';
-                        s_race_cut = fmt;
-                    }
-                }
+                race_cut(index + k_race_formats[0], index + k_race_formats[1]);
                 return put;
             }
+        }
+    }
+
+    // The arenas' menus: a challenge's reward in the times won's box (arena_prize_hook).
+    if (box >= 0 && s_text_disc >= 0 && id == k_text_discs[s_text_disc].arena_footer - 1) {
+        if (box != s_box_place || s_text_frame - s_box_seen > 2u) {
+            s_box_place = box;
+            s_box_since = s_text_frame;
+        }
+        s_box_seen = s_text_frame;
+        reward_text(s_plan.reward[box], name, sizeof name);
+        box_scroll(name, s_text_frame - s_box_since, out, sizeof out);
+        const int32_t put = text_put(out);
+        if (put != 0) {
+            const uint32_t f = k_text_discs[s_text_disc].arena_times[s_level == R2_MAKTAR ? 0 : 1];
+            race_cut(f, f);
+            s_arena_cut = 1;
+            return put;
         }
     }
 
@@ -1049,4 +1219,11 @@ static void text_install(const openrac_api* api, openrac_mod* mod) {
         return;
     }
     s_text_game = (int32_t (*)(int32_t))api->function(k_text_discs[s_text_disc].text_fn);
+    // The arenas' prize, for the reward in their menus: without it, the game's menu.
+    s_arena_words = 0;
+    s_arena_box = s_box_place = -1;
+    s_arena_win = 0;
+    if (!try_hook(api, mod, "rac2.arena.prize", "i32(i32)", (void*)arena_prize_hook, (void**)&s_arena_prize)) {
+        s_arena_prize = NULL;
+    }
 }

@@ -286,15 +286,18 @@ options (ArchipelagoRAC2's yaml), by the same names.
 | Shuffle platinum bolts | on | The 40 platinum bolts join the pool. The platinum bolts you can spend are the ones you have had as rewards |
 | Mandatory items on platinum bolts | on | With platinum bolts shuffled: a platinum bolt's place may hold an item you need to go on. Off: only weapons, platinum bolts and bolt packs |
 | Randomize Megacorp Vendor | off | Each weapon the Megacorp vendor sells is a slot that gives something else. A planet's slots are for sale once you have its coordinates (or are on it), at every planet's vendor, the one you are at too. The slots for sale are listed first, then ammunition |
-| Show what places give | on | Going Commando: the game names what a shuffled place gives (off: the game's own words, a reward a surprise): a vendor's slot under the cursor (its name and description), an NPC's sale (its prompt), a spaceship challenge's reward line, the first hoverbike race's reward line ("Reward: X + 2000 Bolts"), the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's and Aranos Prison's plumber's prompts (": X" after them), and the arenas' challenge titles (Maktar's Electrolyzer, Joba's Gravity Boots and Infiltrator). Aranos Prison's plumber and Todano's Qwark Statuette trade are places of Shuffle gadgets (the Qwark Statuette and the Armor Magnetizer join the pool; trading keeps the statuette). An item in the game's own words; needs the hook point `rac2.text.by_id` |
+| Show what places give | on | Going Commando: the game names what a shuffled place gives (off: the game's own words, a reward a surprise): a vendor's slot under the cursor (its name and description), an NPC's sale (its prompt), a spaceship challenge's reward line, a hoverbike race's reward line ("Prize: X": the first race's, and races 2 to 5's with Extra Hoverbike Race Locations), the Giant Clank pads', the Jamming Array portal's Dobbo's Facility Terminal's, Notak's worker bots', Joba's Shady Salesman's, Damosel's Hypnotist's and Aranos Prison's plumber's prompts (": X" after them), and the arenas' challenge titles (Maktar's Electrolyzer, Joba's Gravity Boots and Infiltrator). Aranos Prison's plumber and Todano's Qwark Statuette trade are places of Shuffle gadgets (the Qwark Statuette and the Armor Magnetizer join the pool; trading keeps the statuette). An item in the game's own words; needs the hook point `rac2.text.by_id` |
 | Randomize Gadgetron Vendor | off | The same for the Gadgetron vendor's slots, Barlow's: for sale once you have Barlow's coordinates |
 | Extra Spaceship Challenge Locations | off | Every spaceship challenge gives a reward (a bolt pack in the game's place) the first time you win it |
+| Extra Arena Challenge Locations | off | Every arena challenge on Maktar Nebula and Joba gives a reward (a bolt pack in the game's place) the first time you win it, its menu names it in the box of the times you won, until you win it, and every challenge can be chosen from the start (needs OpenRAC mod API 1.40). The New Game+ challenges (Maktar's last two, Joba's last two) are not places; the Heavy Lancer and Mini-Nuke challenges show once the Lancer or the Gravity Bomb is upgraded, and the logic asks for the weapon |
+| Extra Hoverbike Race Locations | off | Every hoverbike race on Barlow and Joba gives a reward (a bolt pack in the game's place) the first time you win it; its menu's Prize line names it ("Prize: X") |
 | Shuffle coordinates | off | Every planet's coordinates join the pool, and the 20 places that give coordinates (Notak's telescreen too) give something else. A game starts at the Ship Shack with the coordinates of three random planets of Oozla, Maktar Nebula, Endako, Feltzin System, Notak and Todano (APRac2's starting planets) |
 | Start at the Ship Shack | off | A new game skips the tutorial: the tutorial's weapons are given, Oozla goes on the ship's map and you fly to Slim Cognito's Ship Shack. A game that plays the tutorial anyway goes to the Ship Shack when it leaves Aranos. Always on with Shuffle coordinates |
 | Skip Wupash Nebula | on | The Wupash Nebula ship section is skipped |
 | Enable Bolt Multiplier | off | The bolt multiplier works without New Game+ |
 | Remove Revisit Rewards Change | off | Enemies give the same bolts and experience when you come back to a planet |
 | Remove Kill Rewards Degradation | off | An enemy kind's rewards do not drop each time you kill one |
+| Remove Arena Rewards Degradation | off | An arena challenge's kills give as much experience as the planet's other enemies, about 4 points on Maktar Nebula and 12 on Joba (5 in its timed swarm challenges), however many you kill (the game gives about 1 to 3, and less once a challenge's kills pass its cap); arena bolts are a fixed amount either way |
 | Free Challenge Selection | off | Every hoverbike and spaceship challenge can be chosen right away |
 | Nanotech / Weapon XP Multiplier | 100 | The experience for nanotech and weapon levels, in percent (20..600, 30..600) |
 | Extended Weapon Progression | off | Level-2 weapons upgrade to level 3 and 4 with experience, as in New Game+, each upgrade with the game's message (the RaC1 weapons' third versions their own). A weapon's experience bar is red while its version has experience to reach, else blue (needs the hook point `rac2.item.colors`) |
@@ -351,6 +354,8 @@ placement cannot be made again. Start a new game, or clear the Seed setting.
   would sell now (its own stock and the planets reached) not yet bought, each with the slot
   weapon's own model, at its price; buying one gives its reward.
 - The extra spaceship challenges: a challenge's first win (the game's own count) is that place had.
+- The extra hoverbike races: a race's first win (the game's own count, Barlow's and Joba's) is that place had.
+- The extra arena challenges: a challenge's first win (the game's own count, a byte of the story's) is that place had.
 - Nanotech Boosts and Hypnomatic Parts: the game keeps a byte per boost and per part picked up; one
   that turns on is that place had. The hero's collection progress
   (`rac2.hero.update_collection_progress`) counts the boosts had as rewards, the Hypnotist the parts
@@ -401,6 +406,18 @@ codes and New games only).
 
 ## History
 
+- 2.9.0: Going Commando: an Extra Hoverbike Race Locations option: Barlow's and Joba's races 2 to 5
+  each give a reward the first time you win them (a bolt pack in the game's place), and their Prize
+  line names it ("Prize: X", without the bolts the race pays too). Barlow's first race gives its
+  reward when it is won, with Feltzin on the map already too. An Extra Arena Challenge Locations
+  option: Maktar's and Joba's arena challenges past the story's (20, the New Game+ ones aside) each
+  give a reward the first time you win them, their menu names it in the box of the times won until
+  you do, and every arena challenge can be chosen from the start. Both are in the seed code (its
+  prefix's ninth and tenth bits: codes without them are as before). Joba's Cage Match (the
+  Infiltrator's) and its Arachnoid Battle, Hazard Cage Match and Impossible Challenge need the
+  Gravity Boots in the logic (the cage's walls), so an older code may place differently. A Remove
+  Arena Rewards Degradation option gives an arena challenge's kills the planet's other enemies'
+  experience, and never less.
 - 2.8.6: Going Commando: Oozla's Dynamo pickup lets you move again when you have the Dynamo already, or
   have seen its hint: the scene that shows how it is used plays every time.
 - 2.8.5: Going Commando: with Clank's part of Endako done and neither the Heli-Pack nor the

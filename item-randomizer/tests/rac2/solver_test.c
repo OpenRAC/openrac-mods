@@ -5,7 +5,7 @@
  * shuffled places' own rewards (the starting weapons' swap aside), places that must not hold what
  * the way on needs never do, a seed places the same way twice, its code reads back, and the
  * table holds together. With Shuffle coordinates a game starts with three of APRac2's starting
- * planets' coordinates, and every planet's coordinates are somewhere. The places are APRac2's 124
+ * planets' coordinates, and every planet's coordinates are somewhere. The places are APRac2's 152
  * locations, and three Hypnomatic Parts had open the need R2_PARTS. Arguments: how many seeds per setting (default 300) and the first seed.
  */
 #include <stdio.h>
@@ -41,7 +41,7 @@ static int keyed_by_item(int kind) {
 static void tables(void) {
     CHECK(r2_location_count <= R2_MAX_LOCATIONS);
     int goals = 0, platinum = 0, megacorp = 0, gadgetron = 0, challenges = 0, coords = 0;
-    int nanotech = 0, wrenches = 0, parts = 0;
+    int nanotech = 0, wrenches = 0, parts = 0, races = 0, arenas = 0;
     for (size_t i = 0; i < r2_location_count; ++i) {
         const r2_location* l = &r2_locations[i];
         goals += (l->flags & R2F_GOAL) != 0;
@@ -53,6 +53,8 @@ static void tables(void) {
         nanotech += l->kind == R2K_NANOTECH;
         wrenches += l->kind == R2K_WRENCH;
         parts += l->kind == R2K_PART;
+        races += l->kind == R2K_RACE;
+        arenas += l->kind == R2K_ARENA;
         // A place on a planet needs that planet's coordinates (the tutorial's aside).
         for (int w = 0; w < l->ways; ++w) {
             CHECK(l->level == R2_ARANOS || (l->planets[w] & R2_PLANET(l->level)));
@@ -82,7 +84,8 @@ static void tables(void) {
     CHECK(challenges == 9);
     CHECK(coords == 20); /* 19 planets' (Oozla's is the start's) and the Ship Shack's */
     CHECK(nanotech == R2_NANOTECH_COUNT && wrenches == R2_WRENCH_COUNT && parts == R2_PART_COUNT);
-    CHECK(r2_location_count == 124); /* APRac2's locations, every one */
+    CHECK(races == 8 && arenas == 20); /* Barlow's and Joba's races 2 to 5; the arenas' 11 and 9 */
+    CHECK(r2_location_count == 152); /* APRac2's locations, every one */
     // The Hypnotist needs the three parts, and no part needs them.
     const int hypnotist = find("Damosel: Hypnotist");
     CHECK(hypnotist >= 0 && (r2_locations[hypnotist].need[0] & R2_PARTS));
@@ -162,7 +165,8 @@ static void one(const rando_settings* s) {
             CHECK(l->kind != R2K_PLATINUM || (s->rac2 & R2O_PLATINUM_PROGRESSION));
         }
     }
-    // The pool is the places' own, a starting weapon's swapped for a tutorial weapon.
+    // The pool is the places' own, a starting weapon's (or with the arenas a bolt pack's) swapped for a
+    // tutorial weapon.
     for (int k = 0; k < SLOTS; ++k) {
         int expect = pool[k];
         for (int w = 0; w < 2; ++w) {
@@ -172,6 +176,9 @@ static void one(const rando_settings* s) {
         }
         if (k == R2_LANCER || k == R2_GRAVITY_BOMB) {
             CHECK(placed[k] <= expect + 1);
+        } else if (k == R2_ITEM_COUNT + R2R_BOLTS && (s->rac2 & R2O_ARENAS)) {
+            // With the arenas, a tutorial weapon with no starting weapon's slot takes a bolt pack's.
+            CHECK(placed[k] <= expect && placed[k] + 2 >= expect);
         } else {
             CHECK(placed[k] == expect);
         }
@@ -213,7 +220,7 @@ int main(int argc, char** argv) {
     const uint64_t first = argc > 2 ? strtoull(argv[2], NULL, 10) : 1;
     tables();
 
-    static char spoiler[16384];
+    static char spoiler[24576];
     size_t longest = 0;
     for (unsigned rac2 = 0; rac2 <= R2O_ALL; ++rac2) {
         // Mandatory items on platinum bolts means nothing without their shuffle.
@@ -229,7 +236,7 @@ int main(int argc, char** argv) {
                     s.seed = (first + (uint64_t)k * 7919u) & RANDO_SEED_MASK;
                     s.pools = (uint8_t)pools;
                     s.difficulty = (uint8_t)d;
-                    s.rac2 = (uint8_t)rac2;
+                    s.rac2 = (uint16_t)rac2;
                     s.rac2_code = 1;
                     one(&s);
                     if (k == 0) {
@@ -244,7 +251,7 @@ int main(int argc, char** argv) {
         }
     }
     printf("longest spoiler %zu bytes\n", longest);
-    CHECK(longest < 12288); /* rac2.c's buffer is 16384 */
+    CHECK(longest < 18432); /* rac2.c's buffer is 24576 */
     if (s_failures) {
         fprintf(stderr, "%d failures\n", s_failures);
         return 1;

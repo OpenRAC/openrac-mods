@@ -62,7 +62,7 @@ static uint32_t vendor_root(void);
 #define MARK_TAG (s_disc->progress + 0xC0u)
 #define MARK_BITS (s_disc->progress + 0xC4u)
 #define MEMORY_SIZE 0x00300000u
-#define BASE_HOOKS 24 /* Gameplay hooks; logging-only check hooks are deferred. */
+#define BASE_HOOKS 25 /* Gameplay hooks; logging-only check hooks are deferred. */
 
 static uint8_t* s_memory;
 static char s_failed[256];
@@ -71,15 +71,15 @@ static const char* s_seed = "going commando";
 static const char* s_start = "vanilla";
 static const char* s_shack = "L1+R1+L2+R2+Start";
 static int s_new_game_only;
-static int s_platinum, s_platinum_progression = 1, s_megacorp, s_gadgetron, s_challenges;
-static int s_wupash, s_multiplier, s_kills, s_extend, s_revisit;
+static int s_platinum, s_platinum_progression = 1, s_megacorp, s_gadgetron, s_challenges, s_races, s_arenas;
+static int s_wupash, s_multiplier, s_kills, s_extend, s_revisit, s_arena_xp;
 static int s_weapon_xp = 100, s_nanotech_xp = 100, s_raritanium = 1;
 
 typedef struct hooked {
     const char* name;
     void* replacement;
 } hooked;
-static hooked s_hooks[64];
+static hooked s_hooks[96];
 static int s_hook_count;
 static openrac_frame_fn s_frame;
 static openrac_play_status s_status;
@@ -260,6 +260,11 @@ static void game_set_message(int32_t text, int32_t arg) {
 #define TEXT_SLOTS_BASE 0x002F0000u
 #define PROMPT_TEXT 0x27A0
 static int s_text_ring;
+/* rac2.arena.prize: the challenge's prize, as the menu asks it. */
+static int32_t game_arena_prize(int32_t challenge) {
+    return 1000 + challenge;
+}
+
 static int32_t game_text(int32_t id) {
     if (id >= 0x7F10 && id < 0x7F18) {
         return (int32_t)(TEXT_SLOTS_BASE + (uint32_t)(id - 0x7F10) * 96u);
@@ -479,10 +484,13 @@ static int setting_bool(openrac_mod* mod, const char* key) {
         {"randomize_megacorp_vendor", &s_megacorp},
         {"randomize_gadgetron_vendor", &s_gadgetron},
         {"extra_spaceship_challenge_locations", &s_challenges},
+        {"extra_hoverbike_race_locations", &s_races},
+        {"extra_arena_challenge_locations", &s_arenas},
         {"skip_wupash_nebula", &s_wupash},
         {"enable_bolt_multiplier", &s_multiplier},
         {"no_kill_reward_degradation", &s_kills},
         {"no_revisit_reward_change", &s_revisit},
+        {"no_arena_reward_degradation", &s_arena_xp},
         {"extend_weapon_progression", &s_extend},
         {"start_at_ship_shack", &s_shack_start},
         {"shuffle_coordinates", &s_coords},
@@ -540,7 +548,7 @@ static int host_hook(openrac_mod* mod, const char* name, const char* signature, 
         host_fail(mod, "this OpenRAC has no hook point");
         return OPENRAC_HOOK_UNKNOWN;
     }
-    CHECK(s_hook_count < 64);
+    CHECK(s_hook_count < 96);
     s_hooks[s_hook_count].name = name;
     s_hooks[s_hook_count].replacement = replacement;
     ++s_hook_count;
@@ -561,6 +569,7 @@ static int host_hook(openrac_mod* mod, const char* name, const char* signature, 
                 : strcmp(name, "rac2.player.update") == 0              ? (void*)game_hero_update
                 : strcmp(name, "rac2.moby.thermanator_seller.update") == 0 ? (void*)game_inventor
                 : strcmp(name, "rac2.text.by_id") == 0                 ? (void*)game_text
+                : strcmp(name, "rac2.arena.prize") == 0                ? (void*)game_arena_prize
                 : strcmp(name, "rac2.moby.prison_plumber.update") == 0 ? (void*)game_plumber
                 : strcmp(name, "rac2.moby.todano_trader.update") == 0  ? (void*)game_trader
                 : strcmp(name, "rac2.moby.item_reward_trigger.update") == 0 ? (void*)game_trigger
@@ -792,7 +801,7 @@ static unsigned own_rac2(void) {
     }
     return (s_platinum ? R2O_PLATINUM : 0) | (s_platinum && s_platinum_progression ? R2O_PLATINUM_PROGRESSION : 0)
            | (s_megacorp ? R2O_MEGACORP : 0) | (s_gadgetron ? R2O_GADGETRON : 0)
-           | (s_challenges ? R2O_CHALLENGES : 0) | (s_coords ? R2O_COORDS : 0)
+           | (s_challenges ? R2O_CHALLENGES : 0) | (s_races ? R2O_RACES : 0) | (s_arenas ? R2O_ARENAS : 0) | (s_coords ? R2O_COORDS : 0)
            | (choice << R2O_START_SHIFT);
 }
 
@@ -802,7 +811,7 @@ static void plan_of(r2_plan* plan) {
     rando_settings s;
     rando_settings_of(&o, NULL, 0, &s);
     s.rac2_code = 1;
-    s.rac2 = (uint8_t)own_rac2();
+    s.rac2 = (uint16_t)own_rac2();
     s.pools &= (uint8_t)(POOL_GADGETS | POOL_WEAPONS);
     CHECK(r2_solve(&s, plan) == 0);
 }
@@ -984,14 +993,14 @@ static void play_disc(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc*
 /* Platinum bolts, the vendors' slots, the challenges and the starting weapons. */
 static void new_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
     s_disc = disc;
-    s_platinum = s_megacorp = s_challenges = 1;
+    s_platinum = s_megacorp = s_challenges = s_races = s_arenas = 1;
     s_start = "unrestricted";
     openrac_api api = make_api(disc->version);
     CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0);
     CHECK(hook_named("rac2.collectibles.platinum_count") != NULL);
     CHECK(hook_named("rac2.vendor.build_list") != NULL && hook_named("rac2.vendor.price") != NULL);
     if (s_frame == NULL || hook_named("rac2.vendor.build_list") == NULL) {
-        s_platinum = s_megacorp = s_challenges = 0;
+        s_platinum = s_megacorp = s_challenges = s_races = s_arenas = 0;
         s_start = "vanilla";
         return;
     }
@@ -1101,6 +1110,54 @@ static void new_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc
 #endif
     }
 
+    // Extra hoverbike races: each of the 8 shuffled; one won (its course's win count, Barlow's from
+    // the story's +0x4D, Joba's from +0x57) gives its reward, once.
+    int races = 0, rc = -1;
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == R2K_RACE) {
+            ++races;
+            CHECK(plan.shuffled[i]);
+            if (rc < 0 && plan.reward[i].kind == R2R_BOLTS) {
+                rc = (int)i;
+            }
+        }
+    }
+    CHECK(races == 8);
+    if (rc >= 0) {
+        const int key = r2_locations[rc].key;
+        set32(disc->bolts, 100000);
+        s_memory[disc->progress + (key < 4 ? 0x4Du : 0x57u) + (uint32_t)(key % 4) + 1u] = 1;
+        tick(R2_OOZLA, 2);
+        CHECK(get32(disc->bolts) == 120000);
+        tick(R2_OOZLA, 2);
+        CHECK(get32(disc->bolts) == 120000);
+#ifdef OPENRAC_UI_LIST
+        CHECK(s_log_count > 0 && strcmp(s_log_items[0].label, r2_locations[rc].name) == 0);
+#endif
+    }
+
+    // Extra arena challenges: the 20 shuffled; one won (its win count, a byte of the story's) gives its
+    // reward, once.
+    int arenas = 0, ac = -1;
+    for (size_t i = 0; i < r2_location_count; ++i) {
+        if (r2_locations[i].kind == R2K_ARENA) {
+            ++arenas;
+            CHECK(plan.shuffled[i]);
+            if (ac < 0 && plan.reward[i].kind == R2R_BOLTS) {
+                ac = (int)i;
+            }
+        }
+    }
+    CHECK(arenas == 20);
+    if (ac >= 0) {
+        set32(disc->bolts, 100000);
+        s_memory[disc->progress + r2_locations[ac].key] = 1;
+        tick(R2_OOZLA, 2);
+        CHECK(get32(disc->bolts) == 120000);
+        tick(R2_OOZLA, 2);
+        CHECK(get32(disc->bolts) == 120000);
+    }
+
     // The Megacorp vendor on Endako: its slots not bought, each with the slot weapon's own model.
     void (*build)(int32_t) = (void (*)(int32_t))hook_named("rac2.vendor.build_list");
     int32_t (*price)(void) = (int32_t (*)(void))hook_named("rac2.vendor.price");
@@ -1191,7 +1248,7 @@ static void new_places(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc
     CHECK(s_save_size >= 16 && get32_of(s_save) == 0x52325633u); /* the order may be after */
     s_table_moves = 0;
 
-    s_platinum = s_megacorp = s_challenges = 0;
+    s_platinum = s_megacorp = s_challenges = s_races = s_arenas = 0;
     s_start = "vanilla";
 }
 
@@ -1220,7 +1277,7 @@ static int32_t revisit(uint32_t kind, int32_t again, int32_t first) {
 
 static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
     s_disc = disc;
-    s_wupash = s_multiplier = s_kills = s_extend = s_revisit = 1;
+    s_wupash = s_multiplier = s_kills = s_extend = s_revisit = s_arena_xp = 1;
     s_query = NULL;
     s_weapon_xp = 200;
     s_nanotech_xp = 50;
@@ -1239,6 +1296,18 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
         CHECK(revisit(OPENRAC_PLAY_QUERY_REVISIT_BOLTS, 36, 0) == 36
               && revisit(OPENRAC_PLAY_QUERY_REVISIT_XP, 47, 0) == 47);
         CHECK(s_memory[disc->kill_scale] == 100 && s_memory[disc->kill_scale + 31] == 100);
+        // Remove Arena Rewards Degradation: the arenas' experience caps (20 shorts after them), none a
+        // challenge's kills pass.
+        for (uint32_t i = 0; i < 20; ++i) {
+            CHECK(s_memory[disc->kill_scale + 32u + 2u * i] == 0xFF
+                  && s_memory[disc->kill_scale + 33u + 2u * i] == 0x7F);
+        }
+        // Their base, the planet's other enemies' experience; the short after (an arena kill's bolts)
+        // is left alone.
+        for (uint32_t i = 0; i < 20; ++i) {
+            const int want = i < 10 ? 143 : i == 19 ? 0 : i == 14 || i >= 17 ? 172 : 386;
+            CHECK(s_memory[disc->kill_scale + 72u + 2u * i] + 256 * s_memory[disc->kill_scale + 73u + 2u * i] == want);
+        }
         // The kill scale tables' own place (the executable's 100, 50, 40, ...), not APRac2's disc
         // offset made a RAM address (0x001A8858 on NTSC-U, 0x001A8908 on PAL: text).
         CHECK(disc->kill_scale == (strcmp(disc->version, "pal") == 0 ? 0x001A8728u : 0x001A8678u));
@@ -1395,7 +1464,7 @@ static void tweaks(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* di
         }
     }
     s_table_moves = 0;
-    s_wupash = s_multiplier = s_kills = s_extend = s_revisit = 0;
+    s_wupash = s_multiplier = s_kills = s_extend = s_revisit = s_arena_xp = 0;
     s_weapon_xp = s_nanotech_xp = 100;
 }
 
@@ -1759,6 +1828,33 @@ static void coordinates(openrac_mod_load_fn load, openrac_mod* mod, const r2_dis
         const int silo = location_of(R2K_COORD, 13);
         CHECK(silo >= 0 && log_row("Todano: Search Rocket Silo") == NULL);
 #endif
+        // Barlow's first hoverbike race: its scene's trigger is a copy too (Feltzin off the map as
+        // Barlow loads), and the race won is the place had without the scene, once.
+        {
+            const uint32_t feltzin = disc->map + R2_FELTZIN;
+            const uint8_t was = s_memory[feltzin];
+            const int first = location_of(R2K_COORD, R2_FELTZIN);
+            CHECK(first >= 0 && plan.shuffled[first]);
+            s_memory[feltzin] = 1;
+            tick(R2_BARLOW, 13);
+            CHECK(s_memory[feltzin] == 0);
+#ifdef OPENRAC_UI_LIST
+            CHECK(log_row("Barlow: Hoverbike Race Transmission") == NULL);
+#endif
+            s_memory[disc->progress + 0x4Du] = 1;
+            tick(R2_BARLOW, 13);
+#ifdef OPENRAC_UI_LIST
+            CHECK(log_row("Barlow: Hoverbike Race Transmission") != NULL);
+            const int rows = s_log_count;
+            tick(R2_BARLOW, 13);
+            CHECK(log_row("Barlow: Hoverbike Race Transmission") != NULL && s_log_count == rows);
+#endif
+            s_memory[feltzin] = 1;
+            tick(R2_BARLOW, 14);
+            CHECK(s_memory[feltzin] == 1); /* had: the map the player's */
+            s_memory[disc->progress + 0x4Du] = 0;
+            s_memory[feltzin] = was;
+        }
         unlock(R2_BOLDAN); /* its scene played: the place had */
         s_memory[boldan] = 1;
         tick(12 /* Todano */, 14);
@@ -2749,13 +2845,13 @@ static void expected_name(r2_reward r, char* out, size_t size) {
 /* The vendors, the NPCs' sales and the spaceship challenges name the seed's rewards. */
 static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_disc* disc) {
     s_disc = disc;
-    s_megacorp = s_challenges = s_coords = 1;
+    s_megacorp = s_challenges = s_coords = s_races = s_arenas = 1;
     openrac_api api = make_api(disc->version);
     CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && s_frame != NULL);
     int32_t (*text)(int32_t) = (int32_t (*)(int32_t))hook_named("rac2.text.by_id");
     CHECK(text != NULL);
     if (text == NULL || s_frame == NULL) {
-        s_megacorp = s_challenges = 0;
+        s_megacorp = s_challenges = s_races = s_arenas = 0;
         return;
     }
     r2_plan plan;
@@ -2929,10 +3025,10 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         CHECK(strcmp(text_at(text(mystic)), "You need 16 \x0cMoonstones\x08 for the \x0cHypnomatic\x08 part.") == 0);
     }
     // The Giant Clank pads and Maktar's portal to the Jamming Array: their notice, then the reward.
-    static const struct { const char* version; int dobbo, damosel, portal, race; uint32_t race_index; int terminal, bots, telescreen; uint32_t race_joba, unknown_joba; } k_ids[] = {
-        {"ntsc", 0x27C6, 0x27ED, 0x27B0, 0x2F7D, 0x001B0904u, 0x27D2, 0x27CF, 0x27D8, 0x001B0894u, 0x001B08E0u},
-        {"pal", 0x1318, 0x133F, 0x1302, 0xEA2, 0x001B0934u, 0x1324, 0x1321, 0x132A, 0x001B08C4u, 0x001B0910u},
-        {"ntsc2", 0x1318, 0x133F, 0x1302, 0x2E13, 0x001B08B4u, 0x1324, 0x1321, 0x132A, 0x001B0844u, 0x001B0890u}};
+    static const struct { const char* version; int dobbo, damosel, portal, race; uint32_t race_index; int terminal, bots, telescreen; uint32_t race_joba, unknown_joba; int arena_prize; uint32_t arena_times; } k_ids[] = {
+        {"ntsc", 0x27C6, 0x27ED, 0x27B0, 0x2F7D, 0x001B0904u, 0x27D2, 0x27CF, 0x27D8, 0x001B0894u, 0x001B08E0u, 0x2F44, 0x001B1328u},
+        {"pal", 0x1318, 0x133F, 0x1302, 0xEA2, 0x001B0934u, 0x1324, 0x1321, 0x132A, 0x001B08C4u, 0x001B0910u, 0xE69, 0x001B1398u},
+        {"ntsc2", 0x1318, 0x133F, 0x1302, 0x2E13, 0x001B08B4u, 0x1324, 0x1321, 0x132A, 0x001B0844u, 0x001B0890u, 0x2DDA, 0x001B1328u}};
     for (size_t k = 0; k < 3; ++k) {
         if (strcmp(k_ids[k].version, disc->version) != 0) {
             continue;
@@ -2954,8 +3050,9 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
                 // Notak's worker bots and Smolg's seller: the reward in place of their "transmission".
                 const char* end = k_notices[n].notice_index == 4 ? "." : "";
                 expected_name(plan.reward[place], want, sizeof want);
-                if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A' && want[1] == ' ') {
-                    want[0] = 'a';
+                if (plan.reward[place].kind != R2R_ITEM && want[0] == 'A'
+                    && (want[1] == ' ' || (want[1] == 'n' && want[2] == ' '))) {
+                    want[0] = 'a'; /* "a bolt pack", "an OmniWrench Upgrade" */
                 }
                 snprintf(line, sizeof line, "\x12 Buy %s for %%d bolts%s", want, end);
                 CHECK(strcmp(text_at(text(id)), line) == 0);
@@ -3159,6 +3256,12 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
         CHECK(race >= 0 && plan.shuffled[race]);
         char* unknown = (char*)s_memory + k_ids[k].unknown_joba;
         memcpy(unknown, "%s ?", 5);
+        /* The formats with bolts, Joba's and Barlow's, and Barlow's own "%s ?". */
+        char* bolts_joba = (char*)s_memory + k_ids[k].race_joba + 0x3Cu;
+        char* bolts_barlow = (char*)s_memory + k_ids[k].race_index + 0x3Cu;
+        CHECK(k_ids[k].unknown_joba == k_ids[k].race_joba + 0x4Cu);
+        memcpy(bolts_joba, "%s %d %s", 9);
+        memcpy(bolts_barlow, "%s %d %s", 9);
         set32(k_ids[k].race_index, 1); /* Barlow's: not Joba's */
         set32(k_ids[k].race_joba, 0);
         snprintf(line, sizeof line, "T%X", (unsigned)k_ids[k].race);
@@ -3171,23 +3274,102 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
             tick(11, 620);
             CHECK(strcmp(unknown, "%s ?") == 0);
         }
+        // Joba's second race (Extra Hoverbike Race Locations): its reward, the bolts it pays cut while
+        // the line is drawn and back the next tick; past the fifth: the game's.
         set32(k_ids[k].race_joba, 1);
+        const int joba2 = location_of(R2K_RACE, 4);
+        CHECK(joba2 >= 0 && plan.shuffled[joba2]);
+        if (joba2 >= 0) {
+            expected_name(plan.reward[joba2], want, sizeof want);
+            char named[128];
+            snprintf(named, sizeof named, "T%X %s", (unsigned)k_ids[k].race, want);
+            CHECK(strcmp(text_at(text(k_ids[k].race)), named) == 0 && strcmp(bolts_joba, "%s") == 0);
+            CHECK(strcmp(bolts_barlow, "%s %d %s") == 0);
+            tick(11, 620);
+            CHECK(strcmp(bolts_joba, "%s %d %s") == 0 && strcmp(unknown, "%s ?") == 0);
+        }
+        set32(k_ids[k].race_joba, 5);
         CHECK(strcmp(text_at(text(k_ids[k].race)), line) == 0 && strcmp(unknown, "%s ?") == 0);
-        // Barlow's first race (its Transmission's place): the reward, then the bolts it pays.
+        CHECK(strcmp(bolts_joba, "%s %d %s") == 0);
+        // Barlow's first race (its Transmission's place): the reward, the bolts it pays cut.
         tick(R2_BARLOW, 621);
         set32(k_ids[k].race_index, 0);
         const int transmission = location_of(R2K_COORD, R2_FELTZIN);
         if (transmission >= 0 && plan.shuffled[transmission]) {
             expected_name(plan.reward[transmission], want, sizeof want);
             char named[128];
-            snprintf(named, sizeof named, "T%X %s +", (unsigned)k_ids[k].race, want);
-            CHECK(strcmp(text_at(text(k_ids[k].race)), named) == 0);
+            snprintf(named, sizeof named, "T%X %s", (unsigned)k_ids[k].race, want);
+            CHECK(strcmp(text_at(text(k_ids[k].race)), named) == 0 && strcmp(bolts_barlow, "%s") == 0);
+            text(1); /* the bolts' word, before the menu makes the line */
+            CHECK(strcmp(bolts_barlow, "%s") == 0);
+            tick(R2_BARLOW, 621);
+            CHECK(strcmp(bolts_barlow, "%s %d %s") == 0);
         }
-        set32(k_ids[k].race_index, 1);
-        CHECK(strcmp(text_at(text(k_ids[k].race)), line) == 0);
+        // Maktar's arena (Extra Arena Challenge Locations): the menu fetches "Prize:" (the footer + 5)
+        // and the bolts' word, asks its challenge's prize (rac2.arena.prize), then, for a win count that
+        // is not 0, "Times won" (the footer - 1): challenge 2 (the Chainblade's, its win count the
+        // story's 50), its reward in that box, the count 1 until then, the line's format cut until the
+        // next text. The prize's own line stays the game's.
+        {
+            int32_t (*prize)(int32_t) = (int32_t (*)(int32_t))hook_named("rac2.arena.prize");
+            CHECK(prize != NULL);
+            const int word = k_ids[k].arena_prize;
+            const int chain = location_of(R2K_ARENA, 50);
+            CHECK(chain >= 0 && plan.shuffled[chain]);
+            tick(R2_MAKTAR, 622);
+            char prize_word[16], times_word[16];
+            snprintf(prize_word, sizeof prize_word, "T%X", (unsigned)word);
+            snprintf(times_word, sizeof times_word, "T%X", (unsigned)word - 6u);
+            if (prize != NULL && chain >= 0) {
+                expected_name(plan.reward[chain], want, sizeof want);
+                want[16] = '\0'; /* as much as the box has room for */
+                char* times = (char*)s_memory + k_ids[k].arena_times;
+                uint8_t* won = &s_memory[disc->progress + 50u];
+                memcpy(times, "%s %d", 6);
+                *won = 0;
+                CHECK(strcmp(text_at(text(word)), prize_word) == 0);
+                text(1);
+                CHECK(prize(2) == 1002 && *won == 1 && strcmp(times, "%s %d") == 0);
+                CHECK(strcmp(text_at(text(word - 6)), want) == 0 && *won == 0 && strcmp(times, "%s") == 0);
+                text(1);
+                CHECK(strcmp(times, "%s %d") == 0);
+                CHECK(prize(2) == 1002 && *won == 0); /* asked at a win: the count is the game's */
+                text(word);
+                text(1);
+                CHECK(prize(2) == 1002 && *won == 1);
+                tick(R2_MAKTAR, 622); /* no box drawn */
+                CHECK(*won == 0 && strcmp(text_at(text(word - 6)), times_word) == 0);
+                text(word);
+                text(1);
+                CHECK(prize(0) == 1000 && strcmp(text_at(text(word - 6)), times_word) == 0); /* the story's */
+                *won = 1; /* won: the game's boxes */
+                CHECK(strcmp(text_at(text(word)), prize_word) == 0);
+                text(1);
+                CHECK(prize(2) == 1002 && *won == 1);
+                CHECK(strcmp(text_at(text(word - 6)), times_word) == 0 && strcmp(times, "%s %d") == 0);
+                *won = 0;
+            }
+            tick(R2_BARLOW, 623); /* back to Barlow's races */
+        }
+        // Barlow's fifth race: its reward, its bolts cut; won, the game's line, its bolts there.
+        set32(k_ids[k].race_index, 4);
+        const int barlow5 = location_of(R2K_RACE, 3);
+        CHECK(barlow5 >= 0 && plan.shuffled[barlow5]);
+        if (barlow5 >= 0) {
+            expected_name(plan.reward[barlow5], want, sizeof want);
+            char named[128];
+            snprintf(named, sizeof named, "T%X %s", (unsigned)k_ids[k].race, want);
+            CHECK(strcmp(text_at(text(k_ids[k].race)), named) == 0);
+            tick(R2_BARLOW, 623);
+            s_memory[disc->progress + 0x4Du + 4u] = 1;
+            CHECK(strcmp(text_at(text(k_ids[k].race)), line) == 0 && strcmp(bolts_barlow, "%s %d %s") == 0);
+            s_memory[disc->progress + 0x4Du + 4u] = 0;
+        }
         set32(k_ids[k].race_index, 0);
         set32(k_ids[k].race_joba, 0);
         memset(unknown, 0, 5);
+        memset(bolts_joba, 0, 9);
+        memset(bolts_barlow, 0, 9);
     }
 
     // A coordinates place's notice ("Downloading coordinates to X", 0x11EF + the planet), its place
@@ -3250,7 +3432,7 @@ static void reward_texts(openrac_mod_load_fn load, openrac_mod* mod, const r2_di
     s_show_rewards = 0;
     CHECK(load_fresh(load, mod, &api) == 0 && s_failed[0] == 0 && hook_named("rac2.text.by_id") == NULL);
     s_show_rewards = 1;
-    s_megacorp = s_challenges = s_coords = 0;
+    s_megacorp = s_challenges = s_coords = s_races = s_arenas = 0;
 }
 
 /* The race's menu (NTSC, Feltzin's): its reward line is drawn as the box's 7th line, at its bottom,

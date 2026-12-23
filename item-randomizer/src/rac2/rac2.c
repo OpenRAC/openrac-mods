@@ -117,7 +117,7 @@ static const r2_disc* s_disc;
 #define DIR_SIZE 512
 #define PATH_SIZE 640
 #define NOTICE_SIZE 160
-#define SPOILER_SIZE 16384
+#define SPOILER_SIZE 24576
 #define PLATINUM_MAX 40
 
 /* ---- state ---- */
@@ -561,6 +561,11 @@ static int had(int location) {
                        + 1u
                    )
                    != 0;
+        case R2K_RACE: /* the race's win count (Barlow's from +0x4D, Joba's from +0x57) */
+            return *byte_at(PROGRESS + (l->key < 4 ? 0x4Du : 0x57u) + (uint32_t)(l->key % 4) + 1u)
+                   != 0;
+        case R2K_ARENA: /* the challenge's win count, a byte of the story's */
+            return *byte_at(PROGRESS + l->key) != 0;
         case R2K_NANOTECH:
             return *byte_at(s_disc->nanotech + l->key) != 0;
         case R2K_PART:
@@ -2241,15 +2246,16 @@ static void booth_hold(int level) {
     }
 }
 
-/* Three scenes are their level's own copy of the reward trigger (requirement_trigger_update, class
+/* Four scenes are their level's own copy of the reward trigger (requirement_trigger_update, class
  * 3950), which the reward trigger's hook point does not see: Todano's Rocket Silo (the place Todano:
  * Search Rocket Silo, Boldan's coordinates), Oozla's at the Megacorp store's end (the place Oozla:
- * End of Store Cutscene, Maktar Nebula's, func_L01_00410AD0) and Boldan's at Fizzwidget, the path's
- * end (the place Boldan: Find Fizzwidget, Aranos Prison's, func_L13_0041CD20). At its first update,
+ * End of Store Cutscene, Maktar Nebula's, func_L01_00410AD0), Boldan's at Fizzwidget, the path's
+ * end (the place Boldan: Find Fizzwidget, Aranos Prison's, func_L13_0041CD20) and, as far as play
+ * shows, Barlow's after the first hoverbike race (Feltzin's; race_tick too). At its first update,
  * as the level loads, each deletes itself when its planet is on the map. So, its place not had, its
  * planet is off the map while its level loads and for LANDING_HIDE_TICKS of play after; then the
  * ship's map is the player's. */
-static const int k_silo_planets[] = {R2_BOLDAN, R2_MAKTAR, R2_ARANOS_PRISON};
+static const int k_silo_planets[] = {R2_BOLDAN, R2_MAKTAR, R2_ARANOS_PRISON, R2_FELTZIN};
 #define SILO_COUNT (sizeof k_silo_planets / sizeof k_silo_planets[0])
 static int s_silo_from = -1, s_silo_ticks[SILO_COUNT];
 static uint32_t s_silo_loads = ~0u;
@@ -2882,7 +2888,7 @@ static void endako_sets(void) {
     }
 }
 
-/* Platinum bolts, challenges, boosts and parts: a record that turns on is that place had now. At a load the
+/* Platinum bolts, challenges, races, arenas, boosts and parts: a record that turns on is that place had now. At a load the
  * records are taken as they are (a save loaded is not a pickup). */
 static void records_tick(uint32_t loads) {
     const int fresh = loads != s_known_loads;
@@ -2892,8 +2898,8 @@ static void records_tick(uint32_t loads) {
         const int kind = r2_locations[i].kind;
 
         if (!s_plan.shuffled[i]
-            || (kind != R2K_PLATINUM && kind != R2K_CHALLENGE && kind != R2K_NANOTECH
-                && kind != R2K_PART)) {
+            || (kind != R2K_PLATINUM && kind != R2K_CHALLENGE && kind != R2K_RACE
+                && kind != R2K_ARENA && kind != R2K_NANOTECH && kind != R2K_PART)) {
             continue;
         }
 
@@ -2909,6 +2915,17 @@ static void records_tick(uint32_t loads) {
         }
 
         s_known[i] = (uint8_t)now;
+    }
+}
+
+/* Barlow's first hoverbike race won (its win count, the story's +0x4D) is its Transmission's place
+ * had, as the other races' are: the scene after it, which puts Feltzin on the map, did not play with
+ * Feltzin on the map already, and the race gave nothing. A save with the race won has it too. */
+static void race_tick(void) {
+    const int i = s_coord_of[R2_FELTZIN];
+
+    if (i >= 0 && live((size_t)i) && !had(i) && *byte_at(PROGRESS + 0x4Du) != 0) {
+        check(i);
     }
 }
 
@@ -3085,6 +3102,7 @@ static void each_tick(void* user) {
     }
 
     records_tick(st.loads);
+    race_tick();
     order_tick(st.loads);
     platinum_quick(st.level);
 
@@ -3210,7 +3228,7 @@ static void publish_rules(void) {
     snprintf(
         text,
         sizeof text,
-        "Logic: %s%s%s%s%s%s%s%s",
+        "Logic: %s%s%s%s%s%s%s%s%s%s",
         rando_difficulty_name(s_plan.settings.difficulty),
         (s_plan.settings.pools & POOL_GADGETS) ? "\nShuffles gadgets" : "",
         (s_plan.settings.pools & POOL_WEAPONS) ? "\nShuffles weapons" : "",
@@ -3218,6 +3236,8 @@ static void publish_rules(void) {
         (r & R2O_MEGACORP) ? "\nRandomizes the Megacorp vendor" : "",
         (r & R2O_GADGETRON) ? "\nRandomizes the Gadgetron vendor" : "",
         (r & R2O_CHALLENGES) ? "\nExtra spaceship challenges" : "",
+        (r & R2O_RACES) ? "\nExtra hoverbike races" : "",
+        (r & R2O_ARENAS) ? "\nExtra arena challenges" : "",
         (r & R2O_COORDS) ? "\nShuffles coordinates" : ""
     );
     s_api->party_rules_publish(s_mod, s_code, (uint32_t)strlen(s_code), text);
@@ -3377,7 +3397,7 @@ static void write_files(int source) {
 }
 
 /* Going Commando's own settings (R2O_*), from the launcher's. */
-static uint8_t own_options(const openrac_api* api, openrac_mod* mod) {
+static uint16_t own_options(const openrac_api* api, openrac_mod* mod) {
     static const char* const k_starts[] = {"vanilla", "balanced", "non_broken", "unrestricted"};
     const char* start = api->setting_string(mod, "rac2_starting_weapons");
     unsigned choice = 0;
@@ -3389,7 +3409,7 @@ static uint8_t own_options(const openrac_api* api, openrac_mod* mod) {
     }
 
     const int platinum = api->setting_bool(mod, "shuffle_platinum_bolts");
-    return (uint8_t)((platinum ? R2O_PLATINUM : 0)
+    return (uint16_t)((platinum ? R2O_PLATINUM : 0)
                      | (platinum && api->setting_bool(mod, "platinum_bolt_progression")
                             ? R2O_PLATINUM_PROGRESSION
                             : 0)
@@ -3398,6 +3418,8 @@ static uint8_t own_options(const openrac_api* api, openrac_mod* mod) {
                      | (api->setting_bool(mod, "extra_spaceship_challenge_locations")
                             ? R2O_CHALLENGES
                             : 0)
+                     | (api->setting_bool(mod, "extra_hoverbike_race_locations") ? R2O_RACES : 0)
+                     | (api->setting_bool(mod, "extra_arena_challenge_locations") ? R2O_ARENAS : 0)
                      | (api->setting_bool(mod, "shuffle_coordinates") ? R2O_COORDS : 0)
                      | (choice << R2O_START_SHIFT));
 }

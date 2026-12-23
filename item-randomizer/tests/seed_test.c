@@ -70,8 +70,8 @@ static void combined_game_codes(void) {
     s.start_weapons = RANDO_START_WEAPONS_NON_BROKEN;
     s.gold_progression = 1;
     s.rac2_code = 1;
-    for (int options = 0; options <= 255; ++options) {
-        s.rac2 = (uint8_t)options;
+    for (int options = 0; options <= 0x3FF; ++options) { /* 0x100, 0x200: R2O_RACES, R2O_ARENAS (2.9) */
+        s.rac2 = (uint16_t)options;
         code.guard = 0xA5;
         rando_encode(&s, code.text);
         CHECK(code.guard == 0xA5 && strlen(code.text) == RANDO_CODE_SIZE - 1 - 6); /* no X: */
@@ -79,6 +79,11 @@ static void combined_game_codes(void) {
         CHECK(rando_decode(code.text, &back) && same(&s, &back));
         CHECK(back.random_start == 1 && back.rac2_code == 1 && back.rac2 == options);
     }
+    /* A prefix past the ninth bit is no code. */
+    s.rac2 = 0;
+    rando_encode(&s, code.text);
+    code.text[1] = 'Z';
+    CHECK(!rando_decode(code.text, &back));
     /* A RAC1 code clears any previous RAC2 prefix settings in the destination. */
     s.rac2_code = 0;
     rando_encode(&s, code.text);

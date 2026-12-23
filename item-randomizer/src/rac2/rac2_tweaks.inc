@@ -48,6 +48,8 @@ static const struct { const char* version; const char* message; const char* set;
 #define RAC1_MEGA_TEXT 0x268C
 static uint8_t* table_at(int32_t offset);
 static int s_tweak_wupash, s_tweak_multiplier, s_tweak_revisit, s_tweak_kills, s_tweak_challenges;
+static int s_tweak_arenas; /* Extra Arena Challenge Locations: every arena challenge chosen from the start */
+static int s_tweak_arena_xp; /* Remove Arena Rewards Degradation */
 static int s_tweak_extend, s_tweak_weapon_xp = 100, s_tweak_nanotech_xp = 100;
 static int s_tweak_raritanium = 1;
 static int32_t s_raritanium_last = -1;
@@ -116,8 +118,10 @@ static void query_hook(void* user, openrac_play_query* query) {
     if (query == NULL || query->size < sizeof(openrac_play_query) || !rando_on()) {
         return;
     }
-    if (query->kind == OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE && s_tweak_challenges) {
-        query->value = 1;
+    if (query->kind == OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE
+        && (s_tweak_challenges
+            || (query->index == 0 && s_tweak_arenas && (s_plan.settings.rac2 & R2O_ARENAS)))) {
+        query->value = 1; /* index 0: an arena's (its previous challenge won), 1 a ship's, 2 a race's */
     } else if ((query->kind == OPENRAC_PLAY_QUERY_REVISIT_BOLTS
                 || query->kind == OPENRAC_PLAY_QUERY_REVISIT_XP)
                && s_tweak_revisit && query->alternate > 0) {
@@ -191,6 +195,27 @@ static void tweaks_level(void) {
         static const uint8_t base[8] = {100, 50, 40, 30, 25, 20, 15, 10};
         for (uint32_t i = 0; i < 32; ++i) {
             *byte_at(s_disc->kill_scale + i) = base[i % 8];
+        }
+    }
+    // An arena challenge's kill's experience is its base until its kills times two pass its cap
+    // (g_reward_cap_table, the 20 shorts after the kill scale tables: SetDeathBits), then shrinks.
+    // Remove Arena Rewards Degradation: a cap no count passes keeps it the base (Maktar's and Joba's
+    // copy, relocated). The base itself (g_base_reward_table, the 19 shorts after the caps) is 27 or
+    // 81 in 32nds of a point, under a point a kill on Maktar, and none in two of Joba's challenges. So
+    // it is raised to what the planet's own enemies give: a Thugs-4-Less Brute's 143 on Maktar, a Joba
+    // Tribesman's 386 on Joba. Their bolts are a fixed amount either way.
+    if (s_tweak_arena_xp) {
+        uint8_t* cap = field_at(s_disc->kill_scale + 32u, 0);
+        for (int i = 0; i < 20; ++i) {
+            cap[2 * i] = 0xFF;
+            cap[2 * i + 1] = 0x7F;
+        }
+        for (int i = 0; i < 19; ++i) {
+            // Maktar's 10, then Joba's 9: its three timed swarms (90 in 90 seconds, worth 36 of the
+            // others' 81 in the game; the Lancer's; 100 in 100 seconds) are worth that part.
+            const int xp = i < 10 ? 143 : i == 14 || i >= 17 ? 172 : 386;
+            cap[40 + 2 * i] = (uint8_t)xp;
+            cap[41 + 2 * i] = (uint8_t)(xp >> 8);
         }
     }
     experience_tables();
@@ -346,8 +371,10 @@ static void tweaks_install(const openrac_api* api, openrac_mod* mod) {
     s_set_message = NULL;
     s_tweak_wupash = api->setting_bool(mod, "skip_wupash_nebula");
     s_tweak_kills = api->setting_bool(mod, "no_kill_reward_degradation");
+    s_tweak_arena_xp = api->setting_bool(mod, "no_arena_reward_degradation");
     s_tweak_revisit = api->setting_bool(mod, "no_revisit_reward_change");
     s_tweak_challenges = api->setting_bool(mod, "free_challenge_selection");
+    s_tweak_arenas = api->setting_bool(mod, "extra_arena_challenge_locations");
     s_tweak_multiplier = api->setting_bool(mod, "enable_bolt_multiplier");
     s_tweak_extend = api->setting_bool(mod, "extend_weapon_progression");
     s_tweak_weapon_xp = clamp_setting(api, mod, "weapon_xp_multiplier", 30, 600);
@@ -387,7 +414,7 @@ static void tweaks_install(const openrac_api* api, openrac_mod* mod) {
         }
     }
 
-    uint32_t kinds = (s_tweak_challenges ? OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE : 0)
+    uint32_t kinds = (s_tweak_challenges || s_tweak_arenas ? OPENRAC_PLAY_QUERY_CHALLENGE_AVAILABLE : 0)
                      | (s_tweak_revisit ? OPENRAC_PLAY_QUERY_REVISIT_BOLTS | OPENRAC_PLAY_QUERY_REVISIT_XP : 0);
     if (kinds != 0) {
         const play_query_api* q = play_query_host(api);
@@ -395,6 +422,11 @@ static void tweaks_install(const openrac_api* api, openrac_mod* mod) {
             if (s_tweak_challenges) {
                 tweak_off("Free Challenge Selection", "it needs OpenRAC mod API 1.40 (the dev launcher for now)");
                 s_tweak_challenges = 0;
+            }
+            if (s_tweak_arenas) {
+                tweak_off("Extra Arena Challenge Locations' unlock of every arena challenge",
+                          "it needs OpenRAC mod API 1.40 (the dev launcher for now)");
+                s_tweak_arenas = 0;
             }
             if (s_tweak_revisit) {
                 tweak_off("Remove Revisit Rewards Change's revisit bolts and experience",
