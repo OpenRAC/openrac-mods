@@ -5,12 +5,15 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mod_release as r  # noqa: E402
+from test_online_map_file import map_file  # noqa: E402
 
 MOD = {"id": "difficulty", "folder": "difficulty-mod", "version": "1.5.3", "type": "native"}
 
@@ -59,7 +62,29 @@ class Rules(unittest.TestCase):
         self.assertIn("difficulty-1.5.3-android-arm64.zip", native)
         self.assertEqual(native[0], "difficulty-1.5.3.zip")
         self.assertEqual(r.expected({**MOD, "type": "script"}, "1.5.3"), ["difficulty-1.5.3.zip", "SHA256SUMS"])
+        planet = {**MOD, "type": "map", "games": {"rac1": ["pal", "ntsc"]}}
+        self.assertEqual(r.expected(planet, "1.0.0"), ["difficulty-1.0.0-pal.openrac-map", "difficulty-1.0.0-ntsc.openrac-map",
+                                                       "SHA256SUMS"])
+        planet["games"] = {"rac3": ["pal", "ntsc"]}
+        self.assertEqual(r.expected(planet, "1.0.0"), ["difficulty-1.0.0-online.openrac-map", "SHA256SUMS"])
+        self.assertEqual(r.systems(planet), ["scripts"])
         self.assertIn("rac1.apworld", r.expected({**MOD, "id": "archipelago"}, "2.5.15"))
+
+    def test_a_planet_is_checked_and_packed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            planet = {**MOD, "folder": "arena", "version": "1.0.0", "type": "map", "games": {"rac3": ["pal"]}}
+            name = "difficulty-1.0.0-online.openrac-map"
+            (root / "arena").mkdir()
+            with mock.patch.object(r, "ROOT", root):
+                for data in (None, b"hello"):
+                    if data:
+                        (root / "arena" / name).write_bytes(data)
+                    with self.assertRaises(r.ReleaseError):
+                        r.pack_map(planet, root / "dist")
+                (root / "arena" / name).write_bytes(map_file())
+                r.pack_map(planet, root / "dist")
+            self.assertEqual((root / "dist" / name).read_bytes(), map_file())
 
 
 if __name__ == "__main__":

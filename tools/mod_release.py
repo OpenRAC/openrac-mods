@@ -7,6 +7,7 @@
     mod_release.py notes MOD VERSION SHA
     mod_release.py expect MOD
     mod_release.py systems MOD
+    mod_release.py pack-map MOD --out DIR
 
 plan writes the releases of this pipeline to FILE (JSON, default .crow-out/release.json) and prints
 them. One release per mod: <id>-v<version> on the commit. A release comes only from a manual run
@@ -19,7 +20,8 @@ refused: bump the version. A tag already on this commit is built again: the draf
 published, a published release is left as it is.
 
 notes prints a release's text. expect prints the files a release must hold. systems prints the
-CI jobs that stage its files (forge_release.py), comma separated. Stdlib only.
+CI jobs that stage its files (forge_release.py), comma separated. pack-map checks
+a planet's files and copies them to DIR. Stdlib only.
 """
 
 from __future__ import annotations
@@ -36,6 +38,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_retry  # noqa: E402
+import map_check  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SEMVER = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?"
@@ -93,7 +96,7 @@ def mods() -> dict[str, dict]:
     for manifest in sorted(ROOT.glob("*/openrac-mod.json")):
         data = json.loads(manifest.read_text(encoding="utf-8"))
         found[data["id"]] = {"id": data["id"], "folder": manifest.parent.name, "version": data["version"],
-                             "type": data.get("type", "native")}
+                             "type": data.get("type", "native"), "games": data.get("games", {})}
     return found
 
 
@@ -172,6 +175,8 @@ def expected(mod: dict, version: str) -> list[str]:
     stem = f"{mod['id']}-{version}"
     if mod["type"] == "script":
         files = [f"{stem}.zip"]
+    elif mod["type"] == "map":
+        files = [map_check.asset_name(mod["id"], version, key) for key in map_check.file_keys(mod["games"])]
     else:
         files = [f"{stem}.zip"] + [f"{stem}-{system}.zip" for system in SYSTEMS]
     if mod["id"] == "archipelago":
@@ -181,7 +186,7 @@ def expected(mod: dict, version: str) -> list[str]:
 
 def systems(mod: dict) -> list[str]:
     """The CI jobs that stage MOD's files on its draft."""
-    jobs = ["scripts"] if mod["type"] == "script" else list(BUILD_JOBS)
+    jobs = ["scripts"] if mod["type"] in ("script", "map") else list(BUILD_JOBS)
     return jobs + (["apworld"] if mod["id"] == "archipelago" else [])
 
 
@@ -189,6 +194,18 @@ def notes(mod: str, version: str, sha: str) -> str:
     sdk = json.loads((ROOT / "sdk.lock").read_text(encoding="utf-8"))["version"]
     return (f"{mod} {version}, built by Crow CI from {sha}, against the OpenRAC mod SDK {sdk}.\n\n"
             "Install: OpenRAC launcher, Mods tab. Or add the .zip there.\n")
+
+
+def pack_map(mod: dict, out: Path) -> None:
+    """Checks the files of a planet and copies them to OUT."""
+    out.mkdir(parents=True, exist_ok=True)
+    for name in expected(mod, mod["version"])[:-1]:
+        try:
+            data = (ROOT / mod["folder"] / name).read_bytes()
+            map_check.check(data, name.removesuffix(map_check.SUFFIX).rpartition("-")[2])
+        except (OSError, map_check.MapError) as error:
+            raise ReleaseError(f"{mod['folder']}/{name}: {error}") from None
+        (out / name).write_bytes(data)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -199,6 +216,9 @@ def main(argv: list[str] | None = None) -> int:
     p = commands.add_parser("notes")
     for name in ("mod", "version", "sha"):
         p.add_argument(name)
+    p = commands.add_parser("pack-map")
+    p.add_argument("mod")
+    p.add_argument("--out", type=Path, required=True)
     for name in ("expect", "systems"):
         commands.add_parser(name).add_argument("mod")
     args = parser.parse_args(argv)
@@ -213,10 +233,13 @@ def main(argv: list[str] | None = None) -> int:
             if not result["releases"]:
                 print(f"no release: {result.get('why', 'nothing asked for')}")
         elif args.command == "notes":
-            print(notes(args.mod, args.version, args.sha), end="")
+            planet = find_mod(args.mod, mods())["type"] == "map"
+            print(f"{args.mod} {args.version}\n" if planet else notes(args.mod, args.version, args.sha), end="")
         elif args.command == "expect":
             mod = find_mod(args.mod, mods())
             print("\n".join(expected(mod, mod["version"])))
+        elif args.command == "pack-map":
+            pack_map(find_mod(args.mod, mods()), args.out)
         elif args.command == "systems":
             print(",".join(systems(find_mod(args.mod, mods()))))
     except (ReleaseError, subprocess.CalledProcessError, KeyError, ValueError) as error:

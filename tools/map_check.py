@@ -9,6 +9,9 @@ data/<n>.bin. It runs no code: the launcher rebuilds the level from the player's
 and nothing else: only those members, no path out of the pack, sizes in bounds, every part
 inside its data, every source named, a usable map id and the disc the release says.
 
+An online map of Up Your Arsenal is one file for every disc, in a form of its own
+(tools/online_map_file.py): its DISC is "online".
+
     python3 tools/map_check.py FILE.openrac-map DISC
 """
 from __future__ import annotations
@@ -18,10 +21,16 @@ import json
 import re
 import sys
 import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import online_map_file  # noqa: E402
 
 FORMAT = "openrac-map"
 VERSION = 2  # the map format the launcher reads (maps.rs VERSION)
-GAMES = {"rac1": ["pal", "ntsc", "pal1", "jp"]}  # the discs maps.rs can rebuild a map from
+ONLINE = "online"  # stands for the disc in the name of a file that fits every disc
+# The discs maps.rs can rebuild a map from, and those a game server's map can be played with.
+GAMES = {"rac1": ["pal", "ntsc", "pal1", "jp"], "rac3": ["pal", "ntsc"]}
 SUFFIX = ".openrac-map"
 MAX_DOWNLOAD = 256 * 1024 * 1024  # the largest map file listed
 MAX_BYTES = 2 << 30  # what the map's members unpack to, and what it makes (maps.rs MOST_BYTES)
@@ -43,6 +52,11 @@ class MapError(Exception):
 def asset_name(mid: str, version: str, disc: str) -> str:
     """The release file of one disc's map."""
     return f"{mid}-{version}-{disc}{SUFFIX}"
+
+
+def file_keys(games: dict) -> list[str]:
+    """The files a map for `games` has: one per disc, or one for all where game servers hand it out."""
+    return [ONLINE] if "rac3" in games else [d for discs in games.values() for d in discs]
 
 
 def safe_path(rel) -> bool:
@@ -111,8 +125,14 @@ def check_sources(sources) -> None:
             raise MapError(f"{where} must name an earlier source")
 
 
-def check(data: bytes, disc: str, game: str = "rac1") -> dict:
-    """map.json of a map file, once it is safe to list for `disc`. Raises MapError."""
+def check(data: bytes, disc: str) -> dict:
+    """map.json of a map file, once it is safe to list for `disc`; an online map has only its name.
+    Raises MapError."""
+    if disc == ONLINE:
+        try:
+            return {"name": online_map_file.read(data).name}
+        except online_map_file.MapFileError as e:
+            raise MapError(str(e)) from None
     if len(data) > MAX_DOWNLOAD:
         raise MapError(f"the map is over {MAX_DOWNLOAD >> 20} MiB")
     try:
@@ -155,8 +175,8 @@ def check(data: bytes, disc: str, game: str = "rac1") -> dict:
                        "export it again with the current OpenRAC Editor")
     if not isinstance(doc.get("id"), str) or not MAP_ID.match(doc["id"]) or not doc["id"].strip(".-"):
         raise MapError("map.json has no usable id: export it again with OpenRAC Editor")
-    if doc.get("game") != game or game not in GAMES:
-        raise MapError(f"map.json is for {doc.get('game')!r}, not {game}")
+    if doc.get("game") != "rac1":
+        raise MapError(f"map.json is for {doc.get('game')!r}, not rac1")
     if doc.get("disc") != disc:
         raise MapError(f"map.json is for the {doc.get('disc')!r} disc, but the file is named for {disc!r}")
     for key in ("name", "author"):
@@ -198,7 +218,7 @@ def main(argv: list[str]) -> int:
     except (MapError, OSError) as e:
         print(f"{argv[1]}: {e}", file=sys.stderr)
         return 1
-    print(f"{argv[1]}: ok, map {doc['id']} ({doc.get('name') or 'no name'}), {len(doc['files'])} files")
+    print(f"{argv[1]}: ok, map {doc.get('id', 'online')} ({doc.get('name') or 'no name'})")
     return 0
 
 

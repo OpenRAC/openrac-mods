@@ -45,6 +45,8 @@ Manual run variables:
 A Linux library may need only glibc 2.35 and the libstdc++ of GCC 12 (Ubuntu 22.04). The build
 checks it. Linux arm64 and Windows arm64 are not built.
 
+`scripts` packages the script mods and checks the planets (folders with `"type": "map"`).
+
 A batch runs only what its change can affect. `ci.sh` compares the batch with the `master` commit
 it starts from; a check that is not needed ends green with "not needed". `build` builds and tests
 only the native mods the batch changed, and those whose `CMakeLists.txt` uses one of them

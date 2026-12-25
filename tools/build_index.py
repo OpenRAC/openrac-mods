@@ -921,7 +921,9 @@ def manifest_fields(m: dict, where: str) -> dict:
 
 
 def check_map_manifest(games: dict, requires: list, hooks: list, where: str) -> None:
-    """A map's openrac-mod.json: discs the launcher can rebuild a map from, and nothing it would run."""
+    """A map's openrac-mod.json: one game, discs the map can be for, and nothing the launcher would run."""
+    if len(games) > 1:
+        raise ReleaseError(f"{where}: a map is for one game")
     for game, discs in games.items():
         known = map_check.GAMES.get(game)
         if known is None:
@@ -933,48 +935,49 @@ def check_map_manifest(games: dict, requires: list, hooks: list, where: str) -> 
 
 
 def map_assets(mid: str, f: dict, tag: str, assets: dict, sums: dict, gh: GitHub, checked: dict | None) -> dict:
-    """A map release's files, one per disc: {disc: {asset, sha256, size, mapId}}. Each needs a hash,
+    """A map release's files, {disc: {asset, sha256, size, mapId}}: one per disc, or "online" alone
+    for a map that game servers hand out (map_check.file_keys). Each needs a hash,
     and is downloaded and checked (tools/map_check.py) unless `checked` (the last index's) has it
-    already. mapId is the id in its map.json, which names the player's pack."""
+    already. mapId is the id in its map.json, which names the player's pack; an online map has none
+    and takes the mod's."""
     out = {}
-    for game, discs in f["games"].items():
-        for disc in discs:
-            name = map_check.asset_name(mid, f["version"], disc)
-            a = assets.get(name)
-            if a is None:
-                continue
-            digest = (a.get("digest") or "").lower().removeprefix("sha256:")
-            digest = digest if HEX64.match(digest) else None
-            listed = sums.get(name)
-            if digest and listed and digest != listed:
-                raise ReleaseError(f"{tag}: {name}'s SHA256SUMS line differs from the uploaded file")
-            sha = digest or listed
-            if sha is None:
-                raise ReleaseError(f"{tag}: {name} has no digest and no line in SHA256SUMS")
-            size = int(a.get("size", 0))
-            if size > map_check.MAX_DOWNLOAD:
-                raise ReleaseError(f"{tag}: {name} is over {map_check.MAX_DOWNLOAD >> 20} MiB")
-            record = {"asset": name, "sha256": sha, "size": size}
-            before = (checked or {}).get(disc) or {}
-            if {k: before.get(k) for k in record} == record and isinstance(before.get("mapId"), str):
-                record["mapId"] = before["mapId"]
-            else:
-                data = gh.download(a["browser_download_url"], map_check.MAX_DOWNLOAD)
-                if data is None:
-                    raise ReleaseError(f"{tag}: {name} cannot be downloaded")
-                if hashlib.sha256(data).hexdigest() != sha:
-                    raise ReleaseError(f"{tag}: {name} is not the file its hash names")
-                try:
-                    doc = map_check.check(data, disc, game)
-                except map_check.MapError as e:
-                    raise ReleaseError(f"{tag}: {name}: {e}") from None
-                record["size"] = len(data)
-                record["mapId"] = doc["id"]
-            out[disc] = record
+    for disc in map_check.file_keys(f["games"]):
+        name = map_check.asset_name(mid, f["version"], disc)
+        a = assets.get(name)
+        if a is None:
+            continue
+        digest = (a.get("digest") or "").lower().removeprefix("sha256:")
+        digest = digest if HEX64.match(digest) else None
+        listed = sums.get(name)
+        if digest and listed and digest != listed:
+            raise ReleaseError(f"{tag}: {name}'s SHA256SUMS line differs from the uploaded file")
+        sha = digest or listed
+        if sha is None:
+            raise ReleaseError(f"{tag}: {name} has no digest and no line in SHA256SUMS")
+        size = int(a.get("size", 0))
+        if size > map_check.MAX_DOWNLOAD:
+            raise ReleaseError(f"{tag}: {name} is over {map_check.MAX_DOWNLOAD >> 20} MiB")
+        record = {"asset": name, "sha256": sha, "size": size}
+        before = (checked or {}).get(disc) or {}
+        if {k: before.get(k) for k in record} == record and isinstance(before.get("mapId"), str):
+            record["mapId"] = before["mapId"]
+        else:
+            data = gh.download(a["browser_download_url"], map_check.MAX_DOWNLOAD)
+            if data is None:
+                raise ReleaseError(f"{tag}: {name} cannot be downloaded")
+            if hashlib.sha256(data).hexdigest() != sha:
+                raise ReleaseError(f"{tag}: {name} is not the file its hash names")
+            try:
+                doc = map_check.check(data, disc)
+            except map_check.MapError as e:
+                raise ReleaseError(f"{tag}: {name}: {e}") from None
+            record["size"] = len(data)
+            record["mapId"] = doc.get("id", mid)
+        out[disc] = record
     if len({r["mapId"] for r in out.values()}) > 1:
         raise ReleaseError(f"{tag}: the discs' files are different maps: export each from the same project")
     if not out:
-        discs = ", ".join(d for ds in f["games"].values() for d in ds)
+        discs = ", ".join(map_check.file_keys(f["games"]))
         raise ReleaseError(f"{tag}: no {map_check.asset_name(mid, f['version'], '<disc>')} file (discs: {discs})")
     return out
 
@@ -1046,7 +1049,7 @@ def build_version(entry: dict, rel: dict, gh: GitHub, by_id_tag: bool,
     mine = [a for n, a in assets.items() if n != "SHA256SUMS" and (by_id_tag or n.startswith(f"{mid}-{ver}"))]
     counts = {"downloads": sum(int(a.get("download_count", 0)) for a in mine)}
     games = f["games"]
-    if maps is not None:  # the discs it has a file for
+    if maps is not None and map_check.ONLINE not in maps:  # the discs it has a file for
         games = {g: [d for d in ds if d in maps] for g, ds in games.items()}
     version = {
         "version": ver,
@@ -1922,7 +1925,7 @@ def validate_index(ix: dict, outside: set | frozenset = frozenset(), maps: bool 
                      f"{vw}: platform {k} is malformed")
             if m.get("type") == "map":
                 files = v.get("maps")
-                discs = [d for ds in (v.get("games") or {}).values() for d in ds]
+                discs = map_check.file_keys(v.get("games") or {})
                 need(not plats and not v.get("requires") and not v.get("hooks"), f"{vw}: a map has no archives, requires or hooks")
                 need(isinstance(files, dict) and files and sorted(files) == sorted(discs), f"{vw}: maps must be one file per disc")
                 for d, p in (files or {}).items() if isinstance(files, dict) else []:

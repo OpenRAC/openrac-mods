@@ -23,8 +23,9 @@ Ratchet & Clank. Install them in the OpenRAC launcher's **Mods** tab.
 - **Native mods** are small libraries built with the mod SDK. They run with
   the game's rights.
 - **Script mods** are Luau files. They run in a sandbox and need no build.
-- **Maps** are levels made in [OpenRAC Editor](https://github.com/OpenRAC/OpenRAC-Editor).
-  See [docs/MAPS.md](docs/MAPS.md).
+- **Planets** are levels made in [OpenRAC Editor](https://github.com/OpenRAC/OpenRAC-Editor).
+  The launcher installs those of Ratchet & Clank; game servers hand out those of
+  Up Your Arsenal's online mode. See [docs/MAPS.md](docs/MAPS.md).
 
 ## Mods here
 
@@ -57,6 +58,8 @@ mode** in Settings starts the game with no mods. Install native mods only
 from sources you trust.
 
 ## Add your mod to the list
+
+First put it in a repository of your own and make a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 Fill in the [Submit a mod](https://git.openrac.dev/OpenRAC/openrac-mods/issues/new?template=.github%2fISSUE_TEMPLATE%2fsubmit-mod.yml) form on **Forgejo issues**. Do not use
 GitHub issues. A bot checks the form and opens a pull request within the hour.

@@ -120,7 +120,7 @@ release_plan() {
     cat "$out/release.log" 2> /dev/null || true
 }
 
-# The releases of one kind (native, script) in the plan: "id folder version tag" per line.
+# The releases of one kind (native, script, map) in the plan: "id folder version tag" per line.
 releases_of() {
     python3 - "$out/release.json" "$1" <<'PY'
 import json, sys
@@ -149,7 +149,7 @@ job_lint() {
     for folder in */; do
         folder=${folder%/}
         [ -f "$folder/openrac-mod.json" ] || continue
-        grep -q '"type": *"script"' "$folder/openrac-mod.json" && continue
+        grep -Eq '"type": *"(script|map)"' "$folder/openrac-mod.json" && continue
         grep -qx "openrac_mod_folder($folder)" CMakeLists.txt || { echo "$folder is not in CMakeLists.txt" >&2; missing=1; }
     done
     [ "$missing" = 0 ]
@@ -226,14 +226,18 @@ check_linux_floor() {
     [ "$bad" = 0 ] || { echo "a library needs a newer glibc or libstdc++ than Ubuntu 22.04 has" >&2; exit 1; }
 }
 
-# Each release's files of one kind (native, script) that this system built, staged on its draft
+# Each release's files of one kind (native, script, map) that this system built, staged on its draft
 # (never on a published release): upload_system KIND SYSTEM.
 upload_system() {
     releasing || return 0
     local id folder version tag files
     while read -r id folder version tag; do
-        # A native mod has one archive per platform; a script mod one for all.
-        if [ "$1" = native ]; then files="dist/$id-$version-*.zip"; else files="dist/$id-$version.zip"; fi
+        # A native mod has one archive per platform, a script mod one for all, a planet one file per disc.
+        case $1 in
+            native) files="dist/$id-$version-*.zip" ;;
+            map) files="dist/$id-$version-*.openrac-map" ;;
+            *) files="dist/$id-$version.zip" ;;
+        esac
         compgen -G "$files" > /dev/null || { echo "no archive of $id $version was built" >&2; exit 1; }
         if dry_run; then
             # shellcheck disable=SC2086 # the pattern is meant to expand
@@ -311,26 +315,35 @@ job_build() {
 }
 
 job_scripts() {
-    local folders=()
+    local folders=() planets=() planet
     setup_pixi
     if release_pipeline; then
         release_plan
         releasing || { say "no release in this run"; return 0; }
         mapfile -t folders < <(releases_of script | awk '{ print $2 }')
-        [ ${#folders[@]} -gt 0 ] || { say "the release has no script mod"; return 0; }
+        mapfile -t planets < <(releases_of map | awk '{ print $2 }')
+        [ $((${#folders[@]} + ${#planets[@]})) -gt 0 ] || { say "the release has no script mod or planet"; return 0; }
     else
-        touches '*/openrac-mod.json' '*.luau' '*/scripts/*' '.crow/scripts.yaml' || { say "no script mod changed: not needed"; return 0; }
+        touches '*/openrac-mod.json' '*.luau' '*/scripts/*' '*.openrac-map' '.crow/scripts.yaml' || { say "no script mod or planet changed: not needed"; return 0; }
         local manifest
         for manifest in */openrac-mod.json; do
-            grep -q '"type": *"script"' "$manifest" && folders+=("$(dirname "$manifest")")
+            if grep -q '"type": *"script"' "$manifest"; then folders+=("$(dirname "$manifest")"); fi
+            if grep -q '"type": *"map"' "$manifest"; then planets+=("$(dirname "$manifest")"); fi
         done
     fi
     rm -rf dist
-    SDK=$(sdk_dir)
-    say "package ${folders[*]}"
-    python3 "$SDK/tools/package_mod.py" "${folders[@]}" -o dist
+    if [ ${#folders[@]} -gt 0 ]; then
+        SDK=$(sdk_dir)
+        say "package ${folders[*]}"
+        python3 "$SDK/tools/package_mod.py" "${folders[@]}" -o dist
+    fi
+    for planet in ${planets[@]+"${planets[@]}"}; do
+        say "planet $planet"
+        python3 tools/mod_release.py pack-map "$planet" --out dist
+    done
     ls -l dist
     upload_system script scripts
+    upload_system map scripts
 }
 
 # The Archipelago world: packed, Archipelago's own checks on the zip and the world's tests on the

@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE))
 import build_index as b  # noqa: E402
 import map_check  # noqa: E402
 from test_build_index import NOW, Fixture  # noqa: E402
+from test_online_map_file import map_file  # noqa: E402
 
 SHA = "ab" * 32
 REPO = "https://github.com/maker/museum"
@@ -255,6 +256,59 @@ class Index(unittest.TestCase):
         self.publish()
         self.assert_skipped("different maps")
 
+    def online(self) -> dict:
+        """The record of the listed online planet."""
+        out = Path(tempfile.mkdtemp())
+        try:
+            _, errors, warnings, _ = self.build(out)
+            maps = json.loads((out / "maps.json").read_text())
+        finally:
+            shutil.rmtree(out)
+        self.assertEqual(errors, [])
+        self.assertEqual(b.validate_index(maps, maps=True), [])
+        self.assertEqual(len(maps["mods"]), 1, warnings)
+        return maps["mods"][0]
+
+    def test_online_map_is_one_file_for_every_disc(self):
+        self.manifest["games"] = {"rac3": ["pal", "ntsc"]}
+        self.files = {"online": map_file()}
+        self.publish()
+        m = self.online()
+        self.assertEqual((m["repo"], m["games"]), (REPO, {"rac3": ["pal", "ntsc"]}))
+        self.assertEqual(m["versions"][0]["maps"], {"online": {
+            "asset": "museum-1.0.0-online.openrac-map", "sha256": hashlib.sha256(map_file()).hexdigest(),
+            "size": len(map_file()), "mapId": "museum"}})
+
+    def test_bad_online_map(self):
+        self.manifest["games"] = {"rac3": ["pal", "ntsc"]}
+        self.files = {"online": map_zip()}
+        self.publish()
+        self.assert_skipped("not an online map")
+
+    def test_planet_of_this_repository(self):
+        (self.fx.repo / "index" / "museum.json").unlink()
+        self.manifest["games"] = {"rac3": ["pal", "ntsc"]}
+        folder = self.fx.repo / "museum"
+        folder.mkdir()
+        (folder / "openrac-mod.json").write_text(json.dumps(self.manifest))
+        listed = self.fx.repo / "openrac-mods.json"
+        if listed.is_file():
+            listed.write_text(json.dumps({"mods": [*json.loads(listed.read_text())["mods"], "museum"]}))
+        tag, name = "museum-v1.0.0", "museum-1.0.0-online.openrac-map"
+        url = f"{b.SOURCE}/releases/download/{tag}/{name}"
+        self.put(url, map_file())
+        sums = f"{b.SOURCE}/releases/download/{tag}/SHA256SUMS"
+        self.put(sums, f"{hashlib.sha256(map_file()).hexdigest()}  {name}\n".encode())
+        forge = f"{b.FORGE}/api/v1/repos/OpenRAC/openrac-mods"
+        releases = f"{forge}/releases?limit=50&page=1"
+        self.fx.route(releases, json.loads((self.fx.dir / self.fx.routes[releases]).read_text()) + [
+            {"tag_name": tag, "draft": False, "prerelease": False, "published_at": "2026-10-30T10:00:00Z", "body": "First",
+             "assets": [{"name": name, "browser_download_url": url, "size": len(map_file())},
+                        {"name": "SHA256SUMS", "browser_download_url": sums, "size": 100}]}])
+        self.put(f"{forge}/raw/museum/openrac-mod.json?ref={tag}", json.dumps(self.manifest).encode())
+        m = self.online()
+        self.assertEqual((m["repo"], m["path"], list(m["versions"][0]["maps"])), (b.SOURCE, "museum", ["online"]))
+
     def test_map_id_has_one_owner(self):
         (self.fx.repo / "index" / "copycat.json").write_text(json.dumps(
             {"id": "copycat", "repo": "https://github.com/maker/copycat", "path": ""}))
@@ -282,8 +336,9 @@ class Index(unittest.TestCase):
         self.assert_skipped("no museum-1.0.0-<disc>.openrac-map")
 
     def test_manifest_rules(self):
-        for change, text in (({"games": {"rac2": ["pal"]}}, "maps are for rac1 only"),
+        for change, text in (({"games": {"rac2": ["pal"]}}, "maps are for rac1, rac3 only"),
                              ({"games": {"rac1": ["us"]}}, "a map's discs"),
+                             ({"games": {"rac1": ["pal"], "rac3": ["pal"]}}, "for one game"),
                              ({"requires": [{"id": "lock-strafe"}]}, "needs no other mods"),
                              ({"hooks": ["rac1.pad.process_report"]}, "needs no other mods")):
             self.manifest = dict(self.manifest, **change)
