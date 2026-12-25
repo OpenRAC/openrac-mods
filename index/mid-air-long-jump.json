@@ -1,0 +1,18 @@
+{
+  "id": "mid-air-long-jump",
+  "repo": "https://github.com/Promises/openrac-mid-air-long-jump",
+  "path": "",
+  "description": "The first Ratchet & Clank's Thruster-Pack long jump in mid-air, back in Going Commando. With the Thruster-Pack on, hold R1 (or R2) and press X during a jump, a double jump or a fall. It follows the first game's own rules, and the rest of the pack is unchanged.",
+  "tags": [
+    "gameplay",
+    "controls"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://github.com/Promises/openrac-mid-air-long-jump/issues"
+  },
+  "readmeFile": "HUB.md"
+}
