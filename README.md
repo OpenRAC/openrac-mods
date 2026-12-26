@@ -42,6 +42,7 @@ Ratchet & Clank. Install them in the OpenRAC launcher's **Mods** tab.
 | [xbox-icons](xbox-icons/README.md) | native | Xbox button icons |
 | [multiplayer](multiplayer/README.md) | native | Online co-op for up to 4 players |
 | [cheats](cheats/README.md) | native | Invincibility, infinite ammo, bolts |
+| [save-states](save-states/README.md) | native | Save and load the whole game at any moment |
 | [archipelago](archipelago/README.md) | native | Play in an Archipelago multiworld |
 | [NG++](ng-plus-plus/README.md) | native | Eight more weapon tiers in Going Commando |
 

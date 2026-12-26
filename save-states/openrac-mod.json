@@ -1,0 +1,46 @@
+{
+  "format": 2,
+  "id": "save-states",
+  "name": "Save states",
+  "version": "0.1.0",
+  "author": "Lynder063",
+  "description": "Save the whole game at any moment and go back to it: ten slots a disc, with keys or from the Save states tab of OpenRAC's own menu (the ` key). An OpenRAC update can make old states stop working, so keep saving in the game too.",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/OpenRAC/openrac-mods/tree/master/save-states",
+  "api": "1.43",
+  "multiplayer": "solo",
+  "games": {
+    "rac1": ["pal", "ntsc"],
+    "rac2": ["ntsc", "pal", "ntsc2"],
+    "rac3": ["pal", "ntsc"]
+  },
+  "hooks": [],
+  "settings": [
+    {
+      "key": "key_save",
+      "name": "Save state",
+      "type": "keybind",
+      "default": "Home",
+      "description": "Saves the game into the slot in use."
+    },
+    {
+      "key": "key_load",
+      "name": "Load state",
+      "type": "keybind",
+      "default": "End",
+      "description": "Loads the slot in use. A state of another planet takes you there first."
+    },
+    {
+      "key": "key_previous",
+      "name": "Slot before",
+      "type": "keybind",
+      "default": "PageUp"
+    },
+    {
+      "key": "key_next",
+      "name": "Slot after",
+      "type": "keybind",
+      "default": "PageDown"
+    }
+  ]
+}

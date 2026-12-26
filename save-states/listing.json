@@ -1,0 +1,23 @@
+{
+  "description": "Save the whole game at any moment and go back to it: ten slots, with keys or from OpenRAC's own menu.",
+  "tags": [
+    "qol"
+  ],
+  "impact": [
+    "gameplay"
+  ],
+  "aiAssisted": true,
+  "links": {
+    "bugs": "https://git.openrac.dev/OpenRAC/openrac-mods/issues"
+  },
+  "recommends": [],
+  "suggests": [],
+  "aliases": [],
+  "featured": false,
+  "media": {
+    "icon": null,
+    "banner": null,
+    "screenshots": [],
+    "videos": []
+  }
+}
