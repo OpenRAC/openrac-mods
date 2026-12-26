@@ -1,4 +1,7 @@
 {
+  "omni-controls": [
+    "reaches other processes"
+  ],
   "rac2-model-swap-framework": [
     "mentions cmd.exe"
   ]
